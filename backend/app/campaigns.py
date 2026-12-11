@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_employee
 from app.db import get_db
-from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, Department, Employee, OutboxJob, TestDefinition, TestQuestion
+from app.knowledge import require_active_folder
+from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, Department, Employee, FolderArticle, OutboxJob, TestDefinition, TestQuestion
 from app.permissions import ROLE_RANK, require_role
 from app.task_templates import render_task, validate_template
 
@@ -270,6 +271,12 @@ def create_campaign(payload: NewCampaign, db: Session = Depends(get_db), actor: 
         revision = db.get(ArticleRevision, payload.target_id)
         if revision is None or revision.deleted_at is not None:
             raise HTTPException(404)
+        article = db.get(Article, revision.article_id)
+        if article is None or article.deleted_at is not None:
+            raise HTTPException(404)
+        placement = db.get(FolderArticle, article.id)
+        if placement:
+            require_active_folder(db, placement.folder_id)
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
     selected_departments = set(payload.department_ids)
     if any(department_id not in departments for department_id in selected_departments):

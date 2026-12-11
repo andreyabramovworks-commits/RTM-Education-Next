@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_employee
 from app.db import get_db
 from app.google_documents import GoogleReadError, read_document, read_spreadsheet
-from app.knowledge import visible_article_ids
+from app.knowledge import active_folders, active_placements, visible_article_ids
 from app.models import Article, Assignment, AssignmentCampaign, Employee, FolderArticle, KnowledgeFolder
 from app.permissions import ROLE_RANK, require_role
 
@@ -39,6 +39,8 @@ def source_ids(value: object) -> set[tuple[str, str]]:
 
 
 def can_read_article(db: Session, employee: Employee, article: Article) -> bool:
+    if article.owner_course_id is None and article.deleted_at is not None:
+        return False
     if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["editor"]:
         return True
     folders = db.scalars(select(KnowledgeFolder)).all()
@@ -94,7 +96,9 @@ def verify_document(file_id: str, _actor: Employee = Depends(require_role("edito
 
 @router.get("/admin/sources")
 def knowledge_sources(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
-    articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None)).order_by(Article.title)).all()
+    active_ids = {row.article_id for row in active_placements(db, active_folders(db))}
+    articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None),
+        Article.id.in_(active_ids)).order_by(Article.title)).all()
     return [{"article_id": str(article.id), "article_title": article.title, "file_id": file_id,
              "source_kind": kind, "source_url": f"https://docs.google.com/{'document' if kind == 'google_document' else 'spreadsheets'}/d/{file_id}/edit"}
             for article in articles for kind, file_id in sorted(source_ids(article.body))]

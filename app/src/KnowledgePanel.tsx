@@ -11,6 +11,8 @@ type Catalog = { folders: Folder[]; articles: Article[] }
 type Department = { id: number; parent_id: number | null; title: string }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
 type CopyPreview = { title: string; folder_count: number; article_count: number; access: string }
+type TrashPreview = { title: string; folder_count: number; article_count: number; message: string }
+type TrashCatalog = { folders: (Folder & { deleted_at: string })[]; articles: (Article & { deleted_at: string })[] }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
 
@@ -186,6 +188,13 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [copyFolderSearch, setCopyFolderSearch] = useState('')
   const [copyPreview, setCopyPreview] = useState<CopyPreview | null>(null)
   const [copyBusy, setCopyBusy] = useState(false)
+  const [trashTarget, setTrashTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const [trashPreview, setTrashPreview] = useState<TrashPreview | null>(null)
+  const [trashBusy, setTrashBusy] = useState(false)
+  const [trashCatalog, setTrashCatalog] = useState<TrashCatalog | null>(null)
+  const [restoreTarget, setRestoreTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const [restoreTitle, setRestoreTitle] = useState('')
+  const [restoreDestinationId, setRestoreDestinationId] = useState('')
   const [articleDirty, setArticleDirty] = useState(false)
   const [importPreview, setImportPreview] = useState<{ folders: number; articles: number;
     already_imported?: boolean; imported_folders?: number; imported_articles?: number; new_folders: number; new_articles: number; google_documents?: number; google_spreadsheets?: number; external_links: number[];
@@ -378,6 +387,57 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     finally { setCopyBusy(false) }
   }
 
+  async function beginTrash(target: { type: 'folder' | 'article'; id: string }) {
+    setContextObject(null); setTrashTarget(target); setTrashPreview(null); setTrashBusy(true); setError('')
+    try {
+      setTrashPreview(await api<TrashPreview>('/admin/knowledge/trash-preview', { method: 'POST', body: JSON.stringify({
+        target_type: target.type, target_id: target.id,
+      }) }))
+    } catch (cause) { setTrashTarget(null); setError((cause as Error).message) }
+    finally { setTrashBusy(false) }
+  }
+
+  async function confirmTrash() {
+    if (!trashTarget || !trashPreview || trashBusy) return
+    setTrashBusy(true); setError('')
+    try {
+      await api('/admin/knowledge/trash', { method: 'POST', body: JSON.stringify({
+        target_type: trashTarget.type, target_id: trashTarget.id, confirmed: true,
+      }) })
+      setTrashTarget(null); setTrashPreview(null); setSelectedObjects([])
+      await reload()
+    } catch (cause) { setError((cause as Error).message) }
+    finally { setTrashBusy(false) }
+  }
+
+  async function openTrash() {
+    setError('')
+    try { setTrashCatalog(await api<TrashCatalog>('/admin/knowledge/trash')) }
+    catch (cause) { setError((cause as Error).message) }
+  }
+
+  function chooseRestore(target: { type: 'folder' | 'article'; id: string }) {
+    const item = target.type === 'folder' ? trashCatalog?.folders.find(row => row.id === target.id) : trashCatalog?.articles.find(row => row.id === target.id)
+    if (!item) return
+    setRestoreTarget(target); setRestoreTitle(item.title)
+    setRestoreDestinationId(target.type === 'folder' ? (item as Folder).parent_id ?? '' : (item as Article).folder_id ?? '')
+  }
+
+  async function confirmRestore() {
+    if (!restoreTarget || !restoreTitle.trim()) return
+    setTrashBusy(true); setError('')
+    try {
+      await api('/admin/knowledge/restore', { method: 'POST', body: JSON.stringify({
+        target_type: restoreTarget.type, target_id: restoreTarget.id, destination_id: restoreDestinationId || null,
+        title: restoreTitle.trim(), confirmed: true,
+      }) })
+      setRestoreTarget(null)
+      await reload()
+      setTrashCatalog(await api<TrashCatalog>('/admin/knowledge/trash'))
+    } catch (cause) { setError((cause as Error).message) }
+    finally { setTrashBusy(false) }
+  }
+
   const folderMap = new Map(catalog.folders.map(folder => [folder.id, folder]))
   const folderPath: Folder[] = []
   let pathCursor = folderId
@@ -489,6 +549,30 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     </section></div>
   }
 
+  function trashDialog() {
+    if (!trashTarget) return null
+    return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog knowledge-trash-dialog" role="dialog" aria-modal="true" aria-label="Перемещение в Корзину">
+      <h2>В Корзину — {trashPreview?.title ?? 'объект'}</h2>
+      {trashPreview ? <><p>Будет скрыто из Базы знаний: {trashPreview.folder_count} папок и {trashPreview.article_count} статей.</p><p>{trashPreview.message}</p></> : <p>Проверяем состав…</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="review-actions"><button onClick={() => { setTrashTarget(null); setTrashPreview(null) }}>Отмена</button><button className="primary" disabled={trashBusy || !trashPreview} onClick={() => void confirmTrash()}>Переместить в Корзину</button></div>
+    </section></div>
+  }
+
+  function trashCatalogDialog() {
+    if (!trashCatalog) return null
+    const items = [
+      ...trashCatalog.folders.map(item => ({ type: 'folder' as const, id: item.id, title: item.title, deleted_at: item.deleted_at })),
+      ...trashCatalog.articles.map(item => ({ type: 'article' as const, id: item.id, title: item.title, deleted_at: item.deleted_at })),
+    ].sort((a, b) => b.deleted_at.localeCompare(a.deleted_at))
+    return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog knowledge-trash-list" role="dialog" aria-modal="true" aria-label="Корзина Базы знаний">
+      <h2>Корзина Базы знаний</h2><p>Восстановление вернёт объект и его историю. Выберите новое имя или папку, если прежнее расположение занято.</p>
+      {!restoreTarget ? <div className="knowledge-move-list">{items.map(item => <button key={`${item.type}:${item.id}`} type="button" onClick={() => chooseRestore(item)}>{item.type === 'folder' ? '📁' : '▤'} {item.title} · {new Date(item.deleted_at).toLocaleString('ru-RU')}</button>)}{items.length === 0 && <p>Корзина пуста.</p>}</div>
+      : <div className="knowledge-restore-form"><label>Название<input value={restoreTitle} maxLength={240} onChange={event => setRestoreTitle(event.target.value)} /></label><label>Куда восстановить<select value={restoreDestinationId} onChange={event => setRestoreDestinationId(event.target.value)}>{restoreTarget.type === 'folder' && <option value="">Корень Базы знаний</option>}{catalog.folders.map(folder => <option key={folder.id} value={folder.id}>{folder.title}</option>)}</select></label><p>Если прежнее имя или место занято, выберите другое и повторите восстановление.</p>{error && <p role="alert" className="error">{error}</p>}<div className="review-actions"><button onClick={() => { setRestoreTarget(null); setError('') }}>Назад</button><button className="primary" disabled={trashBusy || !restoreTitle.trim() || restoreTarget.type === 'article' && !restoreDestinationId} onClick={() => void confirmRestore()}>Восстановить</button></div></div>}
+      <div className="review-actions"><button onClick={() => { setTrashCatalog(null); setRestoreTarget(null); setError('') }}>Закрыть</button></div>
+    </section></div>
+  }
+
   function explorer() {
     return <div className="knowledge-explorer" tabIndex={0} onKeyDown={event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
@@ -539,7 +623,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
                 <button role="menuitem" onClick={() => beginCopy({ type: item.type, id: item.id })}>Копировать</button>
                 <button role="menuitem" onClick={() => { setMoveTarget({ type: item.type, id: item.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null); setContextObject(null) }}>Переместить</button>
                 <button role="menuitem" onClick={() => { setGrantTarget({ type: item.type, id: item.id }); setContextObject(null) }}>Настроить доступ</button>
-                <button role="menuitem" disabled title="Корзина появится после завершения серверной операции">В Корзину</button>
+                <button role="menuitem" onClick={() => void beginTrash({ type: item.type, id: item.id })}>В Корзину</button>
               </div>}</div>
           </div>)}
           {visibleObjects.length === 0 && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
@@ -549,7 +633,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
 
   return <>
     <div className="crumb">{mode === 'admin' ? 'Рабочее пространство / ' : ''}База знаний</div>
-    <div className="heading"><div><h1>База знаний</h1><p>Статьи и папки компании.</p></div>{canManage && <div className="review-actions"><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button><button className="primary" onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button></div>}</div>
+    <div className="heading"><div><h1>База знаний</h1><p>Статьи и папки компании.</p></div>{canManage && <div className="review-actions"><button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button><button className="primary" onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button></div>}</div>
     {error && <div role="alert" className="error">{error}</div>}
     {createForm && <form className="panel create-knowledge-form" onSubmit={submitCreate}><h2>{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}<div className="review-actions"><button type="button" onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}
@@ -557,5 +641,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}><section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title"><div className="knowledge-grant-head"><div><small>База знаний · доступ</small><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2></div><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}>×</button></div><p>Добавьте сотрудника или подразделение. Доступ к папке распространяется на её содержимое.</p><label>Кому открыть<select value={subjectType} onChange={e => { setSubjectType(e.target.value as typeof subjectType); setSubjectId('') }}><option value="employee">Сотруднику</option><option value="department">Только сотрудникам отдела</option><option value="subdepartment">Отделу и всем подотделам</option></select></label>{subjectType === 'employee' ? <label>ID сотрудника в Битрикс24<input autoFocus value={subjectId} onChange={e => setSubjectId(e.target.value)} inputMode="numeric" placeholder="Введите ID сотрудника" /></label> : <label>Подразделение<select value={subjectId} onChange={e => setSubjectId(e.target.value)}><option value="">Выберите подразделение</option>{departments.map(department => <option key={department.id} value={department.id}>{department.title} · ID {department.id}</option>)}</select></label>}<div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!subjectId.trim()} onClick={grantAccess}>Открыть доступ</button></div></section></div>}
     {moveDialog()}
     {copyDialog()}
+    {trashDialog()}
+    {trashCatalogDialog()}
   </>
 }

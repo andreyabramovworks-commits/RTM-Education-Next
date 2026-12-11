@@ -109,52 +109,106 @@ class CopyKnowledge(BaseModel):
     confirmed: bool = False
 
 
+class TrashKnowledge(BaseModel):
+    target_type: str = Field(pattern="^(article|folder)$")
+    target_id: uuid.UUID
+    confirmed: bool = False
+
+
+class RestoreKnowledge(BaseModel):
+    target_type: str = Field(pattern="^(article|folder)$")
+    target_id: uuid.UUID
+    destination_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, max_length=240)
+    confirmed: bool = False
+
+
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
             "title": folder.title, "description": folder.description,
             "cover_asset_id": str(folder.cover_asset_id) if folder.cover_asset_id else None}
 
 
+def active_folders(db: Session) -> list[KnowledgeFolder]:
+    rows = db.scalars(select(KnowledgeFolder)).all()
+    by_id = {row.id: row for row in rows}
+    valid: dict[uuid.UUID, bool] = {}
+
+    def visible(folder_id: uuid.UUID, visiting: set[uuid.UUID]) -> bool:
+        if folder_id in valid:
+            return valid[folder_id]
+        row = by_id.get(folder_id)
+        if row is None or row.deleted_at is not None or folder_id in visiting:
+            return False
+        result = row.parent_id is None or visible(row.parent_id, visiting | {folder_id})
+        valid[folder_id] = result
+        return result
+
+    return [row for row in rows if visible(row.id, set())]
+
+
+def active_placements(db: Session, folders: list[KnowledgeFolder]) -> list[FolderArticle]:
+    folder_ids = {folder.id for folder in folders}
+    if not folder_ids:
+        return []
+    return db.scalars(select(FolderArticle).join(Article, Article.id == FolderArticle.article_id)
+        .where(FolderArticle.folder_id.in_(folder_ids), Article.deleted_at.is_(None))).all()
+
+
+def require_active_folder(db: Session, folder_id: uuid.UUID) -> KnowledgeFolder:
+    folder = next((row for row in active_folders(db) if row.id == folder_id), None)
+    if folder is None:
+        raise HTTPException(404, "Папка не найдена")
+    return folder
+
+
+def require_active_article(db: Session, article_id: uuid.UUID) -> tuple[Article, FolderArticle]:
+    article = db.get(Article, article_id)
+    placement = db.get(FolderArticle, article_id)
+    if article is None or article.owner_course_id is not None or article.deleted_at is not None or placement is None:
+        raise HTTPException(404, "Статья не найдена")
+    require_active_folder(db, placement.folder_id)
+    return article, placement
+
+
 def ensure_name_available(db: Session, parent_id: uuid.UUID | None, title: str,
                           except_type: str | None = None, except_id: uuid.UUID | None = None) -> None:
     """Prevent an implicit overwrite or ambiguous name in a destination folder."""
     normalized = title.strip().casefold()
-    folder_query = select(KnowledgeFolder)
-    folder_query = folder_query.where(KnowledgeFolder.parent_id == parent_id) if parent_id else folder_query.where(KnowledgeFolder.parent_id.is_(None))
-    folders = db.scalars(folder_query).all()
+    folders = active_folders(db)
+    if parent_id is not None and not any(folder.id == parent_id for folder in folders):
+        raise HTTPException(404, "Папка назначения не найдена")
     for folder in folders:
+        if folder.parent_id != parent_id:
+            continue
         if folder.title.strip().casefold() == normalized and (except_type != "folder" or folder.id != except_id):
             raise HTTPException(409, "В этой папке уже есть объект с таким именем. Выберите другое имя или расположение")
     if parent_id is None:
         return
     rows = db.execute(select(Article, FolderArticle).join(FolderArticle, FolderArticle.article_id == Article.id)
-                      .where(FolderArticle.folder_id == parent_id, Article.owner_course_id.is_(None))).all()
+                      .where(FolderArticle.folder_id == parent_id, Article.owner_course_id.is_(None),
+                             Article.deleted_at.is_(None))).all()
     for article, _placement in rows:
         if article.title.strip().casefold() == normalized and (except_type != "article" or article.id != except_id):
             raise HTTPException(409, "В этой папке уже есть объект с таким именем. Выберите другое имя или расположение")
 
 
 def copy_plan(db: Session, payload: CopyKnowledge) -> tuple[str, list[KnowledgeFolder], list[Article], dict[uuid.UUID, uuid.UUID]]:
-    if payload.destination_id and db.get(KnowledgeFolder, payload.destination_id) is None:
-        raise HTTPException(404, "Папка назначения не найдена")
+    if payload.destination_id:
+        require_active_folder(db, payload.destination_id)
     folders: list[KnowledgeFolder] = []
     articles: list[Article] = []
     placements: dict[uuid.UUID, uuid.UUID] = {}
     if payload.target_type == "article":
         if payload.destination_id is None:
             raise HTTPException(422, "Для статьи выберите папку назначения")
-        article = db.get(Article, payload.target_id)
-        placement = db.get(FolderArticle, payload.target_id)
-        if article is None or article.owner_course_id is not None or placement is None:
-            raise HTTPException(404, "Статья не найдена")
+        article, placement = require_active_article(db, payload.target_id)
         articles = [article]
         placements[article.id] = placement.folder_id
         source_title = article.title
     else:
-        source = db.get(KnowledgeFolder, payload.target_id)
-        if source is None:
-            raise HTTPException(404, "Папка не найдена")
-        all_folders = db.scalars(select(KnowledgeFolder)).all()
+        source = require_active_folder(db, payload.target_id)
+        all_folders = active_folders(db)
         children: dict[uuid.UUID, list[KnowledgeFolder]] = {}
         for folder in all_folders:
             if folder.parent_id is not None:
@@ -170,7 +224,7 @@ def copy_plan(db: Session, payload: CopyKnowledge) -> tuple[str, list[KnowledgeF
             queue.extend(children.get(folder.id, []))
         rows = db.execute(select(Article, FolderArticle).join(FolderArticle,
             FolderArticle.article_id == Article.id).where(FolderArticle.folder_id.in_(seen),
-            Article.owner_course_id.is_(None))).all()
+            Article.owner_course_id.is_(None), Article.deleted_at.is_(None))).all()
         articles = [article for article, _placement in rows]
         placements = {article.id: placement.folder_id for article, placement in rows}
         source_title = source.title
@@ -223,6 +277,97 @@ def copy_knowledge(payload: CopyKnowledge, db: Session = Depends(get_db),
             "folder_count": len(folders), "article_count": len(articles)}
 
 
+def trash_plan(db: Session, payload: TrashKnowledge) -> tuple[KnowledgeFolder | Article, int, int]:
+    folders = active_folders(db)
+    folder_ids = {folder.id for folder in folders}
+    if payload.target_type == "article":
+        article = db.get(Article, payload.target_id)
+        placement = db.get(FolderArticle, payload.target_id)
+        if article is None or article.owner_course_id is not None or article.deleted_at is not None or placement is None or placement.folder_id not in folder_ids:
+            raise HTTPException(404, "Статья не найдена")
+        return article, 0, 1
+    root = next((folder for folder in folders if folder.id == payload.target_id), None)
+    if root is None:
+        raise HTTPException(404, "Папка не найдена")
+    children: dict[uuid.UUID, list[KnowledgeFolder]] = {}
+    for folder in folders:
+        if folder.parent_id:
+            children.setdefault(folder.parent_id, []).append(folder)
+    subtree = {root.id}
+    queue = [root.id]
+    while queue:
+        current = queue.pop(0)
+        for child in children.get(current, []):
+            if child.id not in subtree:
+                subtree.add(child.id)
+                queue.append(child.id)
+    article_count = len(db.scalars(select(Article.id).join(FolderArticle, FolderArticle.article_id == Article.id)
+        .where(FolderArticle.folder_id.in_(subtree), Article.deleted_at.is_(None))).all())
+    return root, len(subtree), article_count
+
+
+@router.post("/admin/knowledge/trash-preview")
+def preview_trash(payload: TrashKnowledge, db: Session = Depends(get_db),
+                  _actor: Employee = Depends(require_role("admin"))):
+    item, folder_count, article_count = trash_plan(db, payload)
+    return {"title": item.title, "folder_count": folder_count, "article_count": article_count,
+            "message": "Объекты исчезнут из каталога; редакции, назначения и результаты сохранятся"}
+
+
+@router.post("/admin/knowledge/trash")
+def trash_knowledge(payload: TrashKnowledge, db: Session = Depends(get_db),
+                    actor: Employee = Depends(require_role("admin"))):
+    if not payload.confirmed:
+        raise HTTPException(422, "Подтвердите перенос в Корзину")
+    item, folder_count, article_count = trash_plan(db, payload)
+    item.deleted_at = datetime.now(timezone.utc)
+    item.deleted_by = actor.id
+    db.commit()
+    return {"target_type": payload.target_type, "id": str(item.id),
+            "folder_count": folder_count, "article_count": article_count}
+
+
+@router.get("/admin/knowledge/trash")
+def list_trash(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("admin"))):
+    folders = db.scalars(select(KnowledgeFolder).where(KnowledgeFolder.deleted_at.is_not(None))
+        .order_by(KnowledgeFolder.deleted_at.desc())).all()
+    articles = db.scalars(select(Article).where(Article.deleted_at.is_not(None),
+        Article.owner_course_id.is_(None)).order_by(Article.deleted_at.desc())).all()
+    placements = {row.article_id: row.folder_id for row in db.scalars(select(FolderArticle)).all()}
+    return {"folders": [{**folder_data(folder), "deleted_at": folder.deleted_at.isoformat()} for folder in folders],
+            "articles": [{**article_data(article, placements.get(article.id)),
+                          "deleted_at": article.deleted_at.isoformat()} for article in articles]}
+
+
+@router.post("/admin/knowledge/restore")
+def restore_knowledge(payload: RestoreKnowledge, db: Session = Depends(get_db),
+                      _actor: Employee = Depends(require_role("admin"))):
+    if not payload.confirmed:
+        raise HTTPException(422, "Подтвердите восстановление")
+    item = db.get(KnowledgeFolder if payload.target_type == "folder" else Article, payload.target_id)
+    if item is None or item.deleted_at is None or (payload.target_type == "article" and item.owner_course_id is not None):
+        raise HTTPException(404, "Объект не найден в Корзине")
+    placement = db.get(FolderArticle, item.id) if payload.target_type == "article" else None
+    original = item.parent_id if payload.target_type == "folder" else placement.folder_id if placement else None
+    destination = payload.destination_id if "destination_id" in payload.model_fields_set else original
+    if payload.target_type == "article" and destination is None:
+        raise HTTPException(422, "Для статьи выберите папку")
+    title = (payload.title if payload.title is not None else item.title).strip()
+    if not title:
+        raise HTTPException(422, "Укажите название")
+    ensure_name_available(db, destination, title)
+    item.title = title
+    item.deleted_at = None
+    item.deleted_by = None
+    if payload.target_type == "folder":
+        validate_folder_destination(item.id, destination, db.scalars(select(KnowledgeFolder)).all())
+        item.parent_id = destination
+    elif placement:
+        placement.folder_id = destination
+    db.commit()
+    return {"target_type": payload.target_type, "id": str(item.id), "destination_id": str(destination) if destination else None}
+
+
 def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:
     return {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary, "body": article.body,
@@ -230,6 +375,10 @@ def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:
 
 
 def visible_article_ids(db: Session, employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle]) -> set[uuid.UUID]:
+    active = {folder.id for folder in active_folders(db)}
+    folders = [folder for folder in folders if folder.id in active]
+    deleted = set(db.scalars(select(Article.id).where(Article.deleted_at.is_not(None))).all())
+    placements = [placement for placement in placements if placement.folder_id in active and placement.article_id not in deleted]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
     grants = db.scalars(select(KnowledgeGrant)).all()
     return visible_article_ids_with_data(employee, folders, placements, departments, grants)
@@ -238,6 +387,8 @@ def visible_article_ids(db: Session, employee: Employee, folders: list[Knowledge
 def granted_folder_ids(db: Session, employee: Employee, folders: list[KnowledgeFolder]) -> set[uuid.UUID]:
     # Reuse the same department inheritance rules without treating article-only
     # grants as permission to read an entire folder.
+    active = {folder.id for folder in active_folders(db)}
+    folders = [folder for folder in folders if folder.id in active]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
     grants = db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.target_type == "folder")).all()
     probes = [SimpleNamespace(article_id=folder.id, folder_id=folder.id) for folder in folders]
@@ -299,8 +450,8 @@ def validate_folder_destination(folder_id: uuid.UUID, parent_id: uuid.UUID | Non
 @router.post("/admin/knowledge/move-preview")
 def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
                  _actor: Employee = Depends(require_role("admin"))):
-    folders = db.scalars(select(KnowledgeFolder)).all()
-    placements = db.scalars(select(FolderArticle)).all()
+    folders = active_folders(db)
+    placements = active_placements(db, folders)
     next_folders = list(folders)
     next_placements = list(placements)
     if payload.target_type == "folder":
@@ -316,7 +467,7 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
             raise HTTPException(404)
         article = db.get(Article, payload.target_id)
         placement = next((row for row in placements if row.article_id == payload.target_id), None)
-        if article is None or article.owner_course_id is not None or placement is None:
+        if article is None or article.owner_course_id is not None or article.deleted_at is not None or placement is None:
             raise HTTPException(404)
         ensure_name_available(db, payload.destination_id, article.title, "article", article.id)
         changed = SimpleNamespace(article_id=placement.article_id, folder_id=payload.destination_id)
@@ -344,8 +495,8 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
 
 @router.get("/knowledge")
 def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
-    folders = db.scalars(select(KnowledgeFolder).order_by(KnowledgeFolder.title)).all()
-    placements = db.scalars(select(FolderArticle)).all()
+    folders = sorted(active_folders(db), key=lambda folder: folder.title)
+    placements = active_placements(db, folders)
     allowed = visible_article_ids(db, employee, folders, placements)
     placement_map = {placement.article_id: placement.folder_id for placement in placements}
     folder_map = {folder.id: folder for folder in folders}
@@ -369,10 +520,11 @@ def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(c
 
 @router.get("/admin/knowledge")
 def list_knowledge_admin(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
-    folders = db.scalars(select(KnowledgeFolder).order_by(KnowledgeFolder.title)).all()
-    placements = db.scalars(select(FolderArticle)).all()
+    folders = sorted(active_folders(db), key=lambda folder: folder.title)
+    placements = active_placements(db, folders)
     placement_map = {row.article_id: row.folder_id for row in placements}
-    articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None)).order_by(Article.title)).all()
+    articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None),
+        Article.id.in_([placement.article_id for placement in placements])).order_by(Article.title)).all()
     return {"folders": [folder_data(folder) for folder in folders],
             "articles": [article_data(article, placement_map.get(article.id)) for article in articles]}
 
@@ -413,8 +565,8 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
     title = payload.title.strip()
     if not title:
         raise HTTPException(422, "Title is required")
-    if payload.parent_id and db.get(KnowledgeFolder, payload.parent_id) is None:
-        raise HTTPException(404)
+    if payload.parent_id:
+        require_active_folder(db, payload.parent_id)
     ensure_name_available(db, payload.parent_id, title)
     folder = KnowledgeFolder(parent_id=payload.parent_id, title=title, description=payload.description)
     db.add(folder)
@@ -426,7 +578,7 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
 def set_folder_cover(folder_id: uuid.UUID, payload: FolderCover, db: Session = Depends(get_db),
                      _actor: Employee = Depends(require_role("admin"))):
     folder = db.scalar(select(KnowledgeFolder).where(KnowledgeFolder.id == folder_id).with_for_update())
-    if folder is None:
+    if folder is None or folder.id not in {row.id for row in active_folders(db)}:
         raise HTTPException(404)
     if payload.asset_id is not None:
         asset = db.get(MediaAsset, payload.asset_id)
@@ -439,8 +591,7 @@ def set_folder_cover(folder_id: uuid.UUID, payload: FolderCover, db: Session = D
 
 @router.post("/admin/knowledge/articles", status_code=201)
 def create_article(payload: NewArticle, db: Session = Depends(get_db), actor: Employee = Depends(require_role("editor"))):
-    if db.get(KnowledgeFolder, payload.folder_id) is None:
-        raise HTTPException(404)
+    require_active_folder(db, payload.folder_id)
     title = payload.title.strip()
     if not title:
         raise HTTPException(422, "Title is required")
@@ -458,11 +609,8 @@ def move_article(article_id: uuid.UUID, payload: MoveArticle, db: Session = Depe
                  _actor: Employee = Depends(require_role("admin"))):
     if not payload.confirmed:
         raise HTTPException(422, "Confirm access change")
-    article = db.get(Article, article_id)
-    if article is None or article.owner_course_id is not None:
-        raise HTTPException(404)
-    if db.get(KnowledgeFolder, payload.folder_id) is None:
-        raise HTTPException(404)
+    article, _original_placement = require_active_article(db, article_id)
+    require_active_folder(db, payload.folder_id)
     placement = db.scalar(select(FolderArticle).where(FolderArticle.article_id == article_id).with_for_update())
     if placement is None:
         raise HTTPException(404)
@@ -478,9 +626,9 @@ def move_folder(folder_id: uuid.UUID, payload: MoveFolder, db: Session = Depends
     if not payload.confirmed:
         raise HTTPException(422, "Confirm access change")
     folder = db.scalar(select(KnowledgeFolder).where(KnowledgeFolder.id == folder_id).with_for_update())
-    if folder is None:
+    if folder is None or folder.id not in {row.id for row in active_folders(db)}:
         raise HTTPException(404)
-    validate_folder_destination(folder_id, payload.parent_id, db.scalars(select(KnowledgeFolder)).all())
+    validate_folder_destination(folder_id, payload.parent_id, active_folders(db))
     ensure_name_available(db, payload.parent_id, folder.title, "folder", folder_id)
     folder.parent_id = payload.parent_id
     db.commit()
@@ -493,13 +641,14 @@ def update_article(article_id: uuid.UUID, payload: EditArticle, db: Session = De
     if not title or payload.body.get("type") != "doc":
         raise HTTPException(422, "Invalid article")
     article = db.scalar(select(Article).where(Article.id == article_id, Article.owner_course_id.is_(None)).with_for_update())
-    if article is None:
+    if article is None or article.deleted_at is not None:
         raise HTTPException(404)
     if article.row_version != payload.row_version:
         raise HTTPException(409, "Article changed; reload before saving")
     placement = db.get(FolderArticle, article_id)
     if placement is None:
         raise HTTPException(404)
+    require_active_folder(db, placement.folder_id)
     ensure_name_available(db, placement.folder_id, title, "article", article_id)
     article.title = title
     article.summary = payload.summary
@@ -530,18 +679,22 @@ def list_revisions(article_id: uuid.UUID, db: Session = Depends(get_db), _actor:
 @router.get("/admin/revisions/assignable")
 def assignable_revisions(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     rows = db.execute(select(ArticleRevision, Article).join(Article, Article.id == ArticleRevision.article_id)
-        .where(Article.owner_course_id.is_(None), ArticleRevision.deleted_at.is_(None))
+        .where(Article.owner_course_id.is_(None), Article.deleted_at.is_(None), ArticleRevision.deleted_at.is_(None))
         .order_by(ArticleRevision.published_at.desc())).all()
+    active_article_ids = {row.article_id for row in active_placements(db, active_folders(db))}
     return [{"id": str(revision.id), "article_title": article.title,
              "number": revision.revision_no, "date": revision.revision_date.isoformat()}
-            for revision, article in rows]
+            for revision, article in rows if article.id in active_article_ids]
 
 
 @router.post("/admin/knowledge/articles/{article_id}/revisions", status_code=201)
 def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Session = Depends(get_db), actor: Employee = Depends(require_role("editor"))):
     article = db.scalar(select(Article).where(Article.id == article_id, Article.owner_course_id.is_(None)).with_for_update())
-    if article is None:
+    if article is None or article.deleted_at is not None:
         raise HTTPException(404)
+    placement = db.get(FolderArticle, article_id)
+    if placement:
+        require_active_folder(db, placement.folder_id)
     if article.row_version != payload.row_version:
         raise HTTPException(409, "Article changed; reload before publishing")
     description = payload.description.strip()
@@ -606,10 +759,9 @@ def withdraw_revision(article_id: uuid.UUID, revision_id: uuid.UUID, payload: Wi
 @router.post("/admin/knowledge/grants", status_code=201)
 def add_grant(payload: AccessGrant, db: Session = Depends(get_db), actor: Employee = Depends(require_role("admin"))):
     if payload.target_type == "folder":
-        if db.get(KnowledgeFolder, payload.target_id) is None:
-            raise HTTPException(404)
-    elif db.get(FolderArticle, payload.target_id) is None:
-        raise HTTPException(404)
+        require_active_folder(db, payload.target_id)
+    else:
+        require_active_article(db, payload.target_id)
     try:
         bitrix_id = int(payload.subject_id)
     except ValueError as exc:

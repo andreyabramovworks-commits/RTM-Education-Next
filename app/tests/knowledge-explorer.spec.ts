@@ -110,3 +110,45 @@ test('copy dialog previews content and creates an independent folder', async ({ 
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Папка Копия — Исходная папка' })).toBeVisible()
 })
+
+test('trash dialog shows affected content and restores a folder', async ({ page }) => {
+  let trashed = false
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: trashed ? [] : [
+      { id: 'source', parent_id: null, title: 'Исходная папка', description: '' },
+    ], articles: [] } })
+    if (path.endsWith('/admin/knowledge/trash-preview')) return route.fulfill({ json: {
+      title: 'Исходная папка', folder_count: 2, article_count: 3, message: 'История сохранится',
+    } })
+    if (path.endsWith('/admin/knowledge/trash') && route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toMatchObject({ target_type: 'folder', target_id: 'source', confirmed: true })
+      trashed = true
+      return route.fulfill({ json: { id: 'source', folder_count: 2, article_count: 3 } })
+    }
+    if (path.endsWith('/admin/knowledge/trash')) return route.fulfill({ json: { folders: trashed ? [
+      { id: 'source', parent_id: null, title: 'Исходная папка', deleted_at: '2026-12-11T12:00:00Z' },
+    ] : [], articles: [] } })
+    if (path.endsWith('/admin/knowledge/restore')) {
+      expect(route.request().postDataJSON()).toMatchObject({ target_type: 'folder', target_id: 'source', confirmed: true })
+      trashed = false
+      return route.fulfill({ json: { id: 'source', destination_id: null } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Действия: Исходная папка' }).click()
+  await page.getByRole('menuitem', { name: 'В Корзину' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Перемещение в Корзину' })
+  await expect(confirm).toContainText('2 папок и 3 статей')
+  await confirm.getByRole('button', { name: 'Переместить в Корзину' }).click()
+  await expect(page.getByRole('button', { name: 'Папка Исходная папка' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Корзина', exact: true }).click()
+  const trash = page.getByRole('dialog', { name: 'Корзина Базы знаний' })
+  await trash.getByRole('button', { name: /Исходная папка/ }).click()
+  await trash.getByRole('button', { name: 'Восстановить' }).click()
+  await expect(page.getByRole('button', { name: 'Папка Исходная папка' })).toBeVisible()
+})
