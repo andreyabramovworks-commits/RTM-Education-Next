@@ -8,8 +8,8 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urlencode, urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 from google.auth import load_credentials_from_file
 from google.auth.exceptions import GoogleAuthError
@@ -22,6 +22,8 @@ SHEET_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly"
 FILE_ID = re.compile(r"^[A-Za-z0-9_-]{8,200}$")
 MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 MAX_SHEET_CELLS = 100_000
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+INLINE_OBJECT_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 
 
 class GoogleReadError(Exception):
@@ -64,6 +66,50 @@ def read_document(file_id: str) -> dict:
             "sha256": hashlib.sha256(text.encode()).hexdigest()}
 
 
+def read_document_image(file_id: str, object_id: str) -> tuple[bytes, str]:
+    if not FILE_ID.fullmatch(file_id) or not INLINE_OBJECT_ID.fullmatch(object_id):
+        raise GoogleReadError("INVALID_IMAGE_ID")
+    document = request_google_json(file_id, f"https://docs.googleapis.com/v1/documents/{file_id}?includeTabsContent=true")
+    objects = dict(document.get("inlineObjects") or {})
+
+    def gather(tabs: list[dict]) -> None:
+        for tab in tabs:
+            objects.update(tab.get("documentTab", {}).get("inlineObjects") or {})
+            gather(tab.get("childTabs") or [])
+
+    gather(document.get("tabs") or [])
+    image = objects.get(object_id, {}).get("inlineObjectProperties", {}).get("embeddedObject", {}).get("imageProperties", {})
+    uri = image.get("contentUri") if isinstance(image, dict) else None
+    if not isinstance(uri, str):
+        raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
+
+    def allowed(url: str) -> bool:
+        parsed = urlparse(url)
+        return parsed.scheme == "https" and (parsed.hostname == "googleusercontent.com" or
+            bool(parsed.hostname and parsed.hostname.endswith(".googleusercontent.com")))
+
+    if not allowed(uri):
+        raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
+
+    class SafeRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not allowed(newurl):
+                raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    try:
+        with build_opener(SafeRedirect).open(Request(uri), timeout=15) as response:
+            media_type = response.headers.get_content_type()
+            if media_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
+            data = response.read(MAX_IMAGE_BYTES + 1)
+        if len(data) > MAX_IMAGE_BYTES:
+            raise GoogleReadError("GOOGLE_IMAGE_TOO_LARGE")
+        return data, media_type
+    except (OSError, HTTPError, URLError, TimeoutError) as exc:
+        raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE") from exc
+
+
 def read_spreadsheet(file_id: str) -> dict:
     metadata = request_google_json(file_id, f"https://sheets.googleapis.com/v4/spreadsheets/{file_id}?" +
         urlencode({"fields": "properties(title),sheets(properties(title,gridProperties(rowCount,columnCount)))"}))
@@ -101,8 +147,8 @@ def block_text(block: dict) -> str:
     return block["text"]
 
 
-def content_text(elements: list[dict]) -> str:
-    return "\n".join(block_text(block) for block in structural_blocks(elements)).strip()
+def content_text(elements: list[dict], inline_objects: dict | None = None) -> str:
+    return "\n".join(block_text(block) for block in structural_blocks(elements, inline_objects)).strip()
 
 
 def css_color(value: object) -> str:
@@ -119,23 +165,33 @@ def css_color(value: object) -> str:
     return "#" + "".join(f"{part:02x}" for part in parts)
 
 
-def points(value: object) -> float | None:
+def points(value: object, maximum: float = 200) -> float | None:
     if not isinstance(value, dict) or value.get("unit") != "PT":
         return None
     try:
         amount = float(value["magnitude"])
     except (KeyError, TypeError, ValueError):
         return None
-    return round(amount, 2) if 0 <= amount <= 200 else None
+    return round(amount, 2) if 0 <= amount <= maximum else None
 
 
-def structural_blocks(elements: list[dict]) -> list[dict]:
+def structural_blocks(elements: list[dict], inline_objects: dict | None = None) -> list[dict]:
     result = []
     for element in elements:
         paragraph = element.get("paragraph")
         if paragraph is not None:
             runs = []
             for item in paragraph.get("elements", []):
+                inline = item.get("inlineObjectElement")
+                if isinstance(inline, dict):
+                    object_id = inline.get("inlineObjectId", "")
+                    embedded = (inline_objects or {}).get(object_id, {}).get("inlineObjectProperties", {}).get("embeddedObject", {})
+                    if isinstance(object_id, str) and INLINE_OBJECT_ID.fullmatch(object_id) and embedded.get("imageProperties"):
+                        size = embedded.get("size", {})
+                        runs.append({"text": "[Изображение]", "image_object_id": object_id,
+                                     "width_pt": points(size.get("width"), 2000), "height_pt": points(size.get("height"), 2000),
+                                     "alt": str(embedded.get("description") or embedded.get("title") or "Изображение")[:240]})
+                    continue
                 run = item.get("textRun", {})
                 content = run.get("content", "")
                 if not content:
@@ -165,13 +221,13 @@ def structural_blocks(elements: list[dict]) -> list[dict]:
                 result.append(block)
         table = element.get("table")
         if table is not None:
-            rows = [[content_text(cell.get("content", [])) for cell in row.get("tableCells", [])]
+            rows = [[content_text(cell.get("content", []), inline_objects) for cell in row.get("tableCells", [])]
                     for row in table.get("tableRows", [])]
             if rows:
                 result.append({"type": "table", "rows": rows})
         toc = element.get("tableOfContents")
         if toc is not None:
-            result.extend(structural_blocks(toc.get("content", [])))
+            result.extend(structural_blocks(toc.get("content", []), inline_objects))
     return result
 
 
@@ -180,13 +236,14 @@ def document_blocks(document: dict) -> list[dict]:
 
     def tabs(items: list[dict]) -> None:
         for tab in items:
-            result.extend(structural_blocks(tab.get("documentTab", {}).get("body", {}).get("content", [])))
+            result.extend(structural_blocks(tab.get("documentTab", {}).get("body", {}).get("content", []),
+                                            tab.get("documentTab", {}).get("inlineObjects", {})))
             tabs(tab.get("childTabs", []))
 
     if document.get("tabs"):
         tabs(document["tabs"])
     else:
-        result.extend(structural_blocks(document.get("body", {}).get("content", [])))
+        result.extend(structural_blocks(document.get("body", {}).get("content", []), document.get("inlineObjects", {})))
     return result
 
 

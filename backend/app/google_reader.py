@@ -2,13 +2,13 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_employee
 from app.db import get_db
-from app.google_documents import GoogleReadError, read_document, read_spreadsheet
+from app.google_documents import GoogleReadError, read_document, read_document_image, read_spreadsheet
 from app.knowledge import active_folders, active_placements, visible_article_ids
 from app.models import Article, Assignment, AssignmentCampaign, Employee, FolderArticle, KnowledgeFolder
 from app.permissions import ROLE_RANK, require_role
@@ -83,6 +83,19 @@ def live_spreadsheet(article_id: uuid.UUID, file_id: str, db: Session = Depends(
     except GoogleReadError as exc:
         raise HTTPException(503, "Google spreadsheet is unavailable") from exc
     return {key: data[key] for key in ("title", "revision_id", "blocks", "fetched_at")}
+
+
+@router.get("/articles/{article_id}/documents/{file_id}/images/{object_id}")
+def live_document_image(article_id: uuid.UUID, file_id: str, object_id: str, db: Session = Depends(get_db),
+                        employee: Employee = Depends(current_employee)):
+    article = db.get(Article, article_id)
+    if article is None or not contains_source(article.body, file_id, "google_document") or not can_read_article(db, employee, article):
+        raise HTTPException(404)
+    try:
+        data, media_type = read_document_image(file_id, object_id)
+    except GoogleReadError as exc:
+        raise HTTPException(503, "Google document image is unavailable") from exc
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/admin/documents/{file_id}/verify")

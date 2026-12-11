@@ -262,12 +262,17 @@ test('knowledge article renders a live Google document inside the app', async ({
     if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: {
       folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [article],
     } })
+    if (path.endsWith('/google/articles/article-google/documents/doc123456/images/image-1'))
+      return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2cAAAAASUVORK5CYII=', 'base64') })
     if (path.endsWith('/google/articles/article-google/documents/doc123456')) return route.fulfill({ json: {
       title: 'Исходный регламент', revision_id: 'google-rev-1', fetched_at: '2026-11-26T00:00:00Z',
       blocks: [{ type: 'paragraph', style: 'HEADING_1', text: 'Правила работы' },
         { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Текст из Google Docs', alignment: 'CENTER',
           line_spacing: 150, space_above_pt: 12, runs: [{ text: 'Текст из Google Docs', bold: true,
-            italic: false, underline: false, link: '', font_family: 'Arial', font_size_pt: 16, color: '#ff0000', highlight: '#ffff00' }] }],
+            italic: false, underline: false, link: '', font_family: 'Arial', font_size_pt: 16, color: '#ff0000', highlight: '#ffff00' }] },
+        { type: 'paragraph', style: 'NORMAL_TEXT', text: '[Изображение]', runs: [
+          { text: '[Изображение]', image_object_id: 'image-1', width_pt: 120, height_pt: 60, alt: 'Схема' }] }],
     } })
     return route.fulfill({ json: [] })
   })
@@ -282,6 +287,8 @@ test('knowledge article renders a live Google document inside the app', async ({
   await expect(paragraph).toHaveCSS('text-align', 'center')
   await expect(paragraph).toHaveCSS('line-height', '32px')
   await expect(paragraph.locator('span')).toHaveCSS('color', 'rgb(255, 0, 0)')
+  await expect(page.locator('.google-document-text img[alt="Схема"]')).toHaveAttribute('src',
+    '/education-next/api/google/articles/article-google/documents/doc123456/images/image-1')
 })
 
 test('editor reads and searches a saved knowledge revision', async ({ page }) => {
@@ -345,7 +352,7 @@ test('old revisions link without an article opens knowledge search', async ({ pa
     if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [], articles: [] } })
     return route.fulfill({ json: [] })
   })
-  await page.goto('/?section=revisions')
+  await page.goto('/?section=revisions', { waitUntil: 'domcontentloaded' })
   await expect(page.getByText('Прежний раздел редакций находится внутри статей.')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Поиск в Базе знаний' })).toHaveAttribute('placeholder', 'Поиск по всей Базе знаний')
 })

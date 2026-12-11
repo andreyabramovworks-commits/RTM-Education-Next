@@ -15,9 +15,12 @@ def test_google_reader_checks_article_acl_before_fetch(monkeypatch):
     marker = uuid.uuid4().hex
     token = f"google-reader-{marker}"
     called = []
+    image_called = []
     monkeypatch.setattr("app.google_reader.read_document", lambda file_id: called.append(file_id) or {
         "title": "Private document", "revision_id": "rev-1", "blocks": [{"type": "paragraph", "text": "Content"}],
         "fetched_at": "2026-11-26T00:00:00Z"})
+    monkeypatch.setattr("app.google_reader.read_document_image", lambda file_id, object_id:
+        image_called.append((file_id, object_id)) or (b"image", "image/png"))
     with SessionLocal() as db:
         admin = Employee(bitrix_id=1_500_000_000 + int(marker[:6], 16), first_name="Test", last_name="Admin", bitrix_admin=True)
         reader = Employee(bitrix_id=1_600_000_000 + int(marker[:6], 16), first_name="Test", last_name="Reader")
@@ -39,6 +42,8 @@ def test_google_reader_checks_article_acl_before_fetch(monkeypatch):
         headers = {"Cookie": f"rtm_next_session={token}"}
         endpoint = f"/google/articles/{ids[3]}/documents/source12345"
         assert client.get(endpoint, headers=headers).status_code == 404
+        image_endpoint = f"{endpoint}/images/image-1"
+        assert client.get(image_endpoint, headers=headers).status_code == 404
         assert client.get(f"/google/articles/{ids[3]}/documents/other12345", headers=headers).status_code == 404
         assert called == []
         assert client.get("/google/admin/sources", headers=headers).status_code == 403
@@ -50,6 +55,11 @@ def test_google_reader_checks_article_acl_before_fetch(monkeypatch):
         assert response.status_code == 200, response.text
         assert response.json()["blocks"][0]["text"] == "Content"
         assert called == ["source12345"]
+        image_response = client.get(image_endpoint, headers=headers)
+        assert image_response.status_code == 200
+        assert image_response.content == b"image"
+        assert image_response.headers["content-type"] == "image/png"
+        assert image_called == [("source12345", "image-1")]
     finally:
         with SessionLocal() as db:
             db.execute(delete(KnowledgeGrant).where(KnowledgeGrant.target_id == ids[3]))

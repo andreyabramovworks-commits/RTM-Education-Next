@@ -72,6 +72,31 @@ def test_document_preserves_visual_paragraph_and_run_style():
     assert block["runs"][0]["highlight"] == "#ffff00"
 
 
+def test_document_keeps_inline_image_position_without_exposing_google_uri():
+    document = {"tabs": [{"documentTab": {"inlineObjects": {
+        "image-1": {"inlineObjectProperties": {"embeddedObject": {
+            "imageProperties": {"contentUri": "https://lh3.googleusercontent.com/private"},
+            "size": {"width": {"magnitude": 300, "unit": "PT"}, "height": {"magnitude": 120, "unit": "PT"}},
+            "description": "Схема"}}}},
+        "body": {"content": [{"paragraph": {"elements": [
+            {"textRun": {"content": "До "}}, {"inlineObjectElement": {"inlineObjectId": "image-1"}},
+            {"textRun": {"content": " после\n"}},
+        ]}}]}}}]}
+    block = google_documents.document_blocks(document)[0]
+    assert block["runs"][1]["image_object_id"] == "image-1"
+    assert block["runs"][1]["width_pt"] == 300
+    assert block["runs"][1]["alt"] == "Схема"
+    assert "contentUri" not in str(block)
+
+
+def test_image_proxy_rejects_non_google_content_uri(monkeypatch):
+    monkeypatch.setattr(google_documents, "request_google_json", lambda *_args: {
+        "inlineObjects": {"image-1": {"inlineObjectProperties": {"embeddedObject": {
+            "imageProperties": {"contentUri": "https://example.com/private"}}}}}})
+    with pytest.raises(google_documents.GoogleReadError, match="GOOGLE_IMAGE_UNAVAILABLE"):
+        google_documents.read_document_image("source12345", "image-1")
+
+
 def test_reads_all_sheet_tabs_without_truncating(monkeypatch):
     calls = []
 

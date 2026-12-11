@@ -2,7 +2,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 
 type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
-  font_family?: string; font_size_pt?: number | null; color?: string; highlight?: string }
+  font_family?: string; font_size_pt?: number | null; color?: string; highlight?: string;
+  image_object_id?: string; width_pt?: number | null; height_pt?: number | null; alt?: string }
 type Paragraph = { type: 'paragraph'; style: string; text: string; runs?: TextRun[]; alignment?: string;
   line_spacing?: number; space_above_pt?: number | null; space_below_pt?: number | null;
   indent_start_pt?: number | null; indent_first_line_pt?: number | null }
@@ -10,9 +11,13 @@ type Block = Paragraph | { type: 'table'; rows: string[][] } | { type: 'sheet'; 
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
 type Snapshot = { text: string; fetched_at: string; revision_id: string }
 
-function paragraphContent(block: Paragraph) {
+function paragraphContent(block: Paragraph, articleId: string, fileId: string) {
   if (!block.runs) return block.text
   return block.runs.map((run, index) => {
+    if (run.image_object_id) return <img key={index} alt={run.alt || 'Изображение документа'}
+      src={`/education-next/api/google/articles/${encodeURIComponent(articleId)}/documents/${encodeURIComponent(fileId)}/images/${encodeURIComponent(run.image_object_id)}`}
+      style={{ maxWidth: '100%', width: run.width_pt ? `${run.width_pt}pt` : undefined,
+        height: run.height_pt ? `${run.height_pt}pt` : undefined, objectFit: 'contain' }} />
     let content: ReactNode = run.text
     if (run.bold) content = <strong>{content}</strong>
     if (run.italic) content = <em>{content}</em>
@@ -74,7 +79,7 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
       : !document ? <p>Загружаем актуальный документ…</p>
       : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => block.type === 'table' || block.type === 'sheet'
         ? <div key={index}>{block.type === 'sheet' && <h3>{block.title}</h3>}<table><tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
-        : /^HEADING_[1-3]$/.test(block.style) ? <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block)}</h3>
-        : <p key={index} style={paragraphStyle(block)}>{paragraphContent(block)}</p>)}</div>}
+        : /^HEADING_[1-3]$/.test(block.style) ? <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</h3>
+        : <p key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</p>)}</div>}
   </NodeViewWrapper>
 }
