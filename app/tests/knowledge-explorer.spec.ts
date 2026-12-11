@@ -47,3 +47,31 @@ test('folders move into each other by left-button drag and through the location 
   await page.getByRole('navigation', { name: 'Путь по Базе знаний' }).getByRole('button', { name: 'База знаний' }).click()
   await expect(folderA).toBeVisible()
 })
+
+test('explorer actions open in a row menu and access opens in a dialog', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'folder-one', parent_id: null, title: 'Папка с очень длинным названием, которое должно оставаться внутри карточки сетки', description: '' },
+    ], articles: [] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  const title = 'Папка с очень длинным названием, которое должно оставаться внутри карточки сетки'
+  await page.getByRole('button', { name: `Действия: ${title}` }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Настроить доступ' }).click()
+  await expect(page.getByRole('dialog', { name: `Доступ — ${title}` })).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть окно доступа' }).click()
+  await page.getByRole('button', { name: 'Сетка' }).click()
+  const card = page.getByRole('button', { name: `Папка ${title}` })
+  const cardBox = await card.boundingBox()
+  const titleBox = await card.locator('.knowledge-object-title b').boundingBox()
+  expect(cardBox && titleBox && titleBox.x + titleBox.width <= cardBox.x + cardBox.width).toBeTruthy()
+  const search = await page.getByRole('textbox', { name: 'Поиск в Базе знаний' }).boundingBox()
+  const scope = await page.getByRole('button', { name: /Эта папка/ }).boundingBox()
+  expect(search && scope && scope.x - (search.x + search.width) < 20).toBeTruthy()
+})
