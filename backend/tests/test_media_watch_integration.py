@@ -7,8 +7,16 @@ from sqlalchemy import delete
 
 from app.db import SessionLocal
 from app.main import app
+from app.media_watch import merge_range
 from app.models import (Article, Assignment, AssignmentCampaign, BrowserSession, Course,
                         Employee, MediaAsset, MediaWatchProgress)
+
+
+def test_watch_ranges_do_not_count_replays_or_unwatched_gaps():
+    assert merge_range([[0, 5]], 2, 4) == [[0, 5]]
+    assert merge_range([[0, 5]], 5, 7) == [[0, 7]]
+    assert merge_range([[0, 5]], 5.2, 7) == [[0, 5], [5.2, 7]]
+    assert merge_range([[0, 5], [5.2, 7]], 4, 6) == [[0, 7]]
 
 
 def test_seek_does_not_confirm_required_video(monkeypatch):

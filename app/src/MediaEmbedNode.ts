@@ -19,5 +19,7 @@ export const mediaEmbedNode = (assignmentId?: string) => Node.create({
   },
   parseHTML() { return [{ tag: 'div[data-type="media-embed"]' }] },
   renderHTML({ HTMLAttributes }) { return ['div', { ...HTMLAttributes, 'data-type': 'media-embed' }] },
-  addNodeView() { return ReactNodeViewRenderer(props => createElement(MediaBlock, { ...props, assignmentId })) },
+  addNodeView() { return ReactNodeViewRenderer(props => createElement(MediaBlock, {
+    ...props, assignmentId, key: `${assignmentId || 'editor'}:${props.node.attrs.assetId}`,
+  })) },
 })

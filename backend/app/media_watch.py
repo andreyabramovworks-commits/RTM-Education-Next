@@ -74,7 +74,7 @@ def covered_seconds(progress: MediaWatchProgress | None) -> float:
 def merge_range(ranges: list, start: float, end: float) -> list[list[float]]:
     merged = []
     for left, right in sorted([*ranges, [start, end]]):
-        if merged and left <= merged[-1][1] + 0.25:
+        if merged and left <= merged[-1][1]:
             merged[-1][1] = max(merged[-1][1], right)
         else:
             merged.append([left, right])

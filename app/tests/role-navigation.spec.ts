@@ -387,6 +387,11 @@ test('editor groups videos and sets a server-video watch threshold', async ({ pa
     if (path.endsWith('/admin/knowledge') && route.request().method() === 'GET') return route.fulfill({ json: {
       folders: [{ id: 'folder-1', parent_id: null, title: 'Инструкции', description: '' }], articles: [article],
     } })
+    if (path.endsWith('/admin/media/upload')) return route.fulfill({ json: { id: 'video-replaced' } })
+    if (path.endsWith('/media/video-replaced/info')) return route.fulfill({ json: {
+      id: 'video-replaced', kind: 'video', source_type: 'upload', title: 'Новое видео',
+      duration_seconds: 30, file_url: null, embed_url: null,
+    } })
     if (path.endsWith('/media/video-1/info') || path.endsWith('/media/video-2/info')) return route.fulfill({ json: {
       id: path.includes('video-1') ? 'video-1' : 'video-2', kind: 'video', source_type: 'upload',
       title: 'Видео', duration_seconds: 120, file_url: null, embed_url: null,
@@ -413,6 +418,11 @@ test('editor groups videos and sets a server-video watch threshold', async ({ pa
   await page.getByRole('button', { name: 'Сохранить статью' }).click()
   await expect.poll(() => JSON.stringify(saved)).toContain('"watchThresholdPercent":80')
   expect(JSON.stringify(saved)).toContain('"playlistName":"Вводный курс"')
+  await page.locator('.media-embed input[type="file"]').first().setInputFiles({
+    name: 'replacement.mp4', mimeType: 'video/mp4', buffer: Buffer.from('mock-video-upload'),
+  })
+  await expect(page.getByText('Новое видео', { exact: true })).toBeVisible()
+  await expect.poll(() => JSON.stringify(saved)).toContain('"assetId":"video-replaced"')
 })
 
 test('editor creates a course article and returns to its program', async ({ page }) => {
