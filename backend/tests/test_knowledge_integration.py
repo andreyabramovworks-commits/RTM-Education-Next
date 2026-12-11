@@ -47,6 +47,28 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
             response = client.post("/admin/knowledge/articles", headers=admin_headers, json={"title": title, "folder_id": child_id})
             assert response.status_code == 201, response.text
             articles.append(uuid.UUID(response.json()["id"]))
+        assert client.post("/admin/knowledge/folders", headers=admin_headers,
+            json={"title": "allowed", "parent_id": child_id}).status_code == 409
+        assert client.post("/admin/knowledge/articles", headers=admin_headers,
+            json={"title": "CHILD", "folder_id": root_id}).status_code == 409
+        duplicate_target = client.post("/admin/knowledge/folders", headers=admin_headers,
+            json={"title": "Target", "parent_id": root_id})
+        assert duplicate_target.status_code == 201, duplicate_target.text
+        duplicate_target_id = duplicate_target.json()["id"]
+        folders.append(uuid.UUID(duplicate_target_id))
+        source_target = client.post("/admin/knowledge/folders", headers=admin_headers,
+            json={"title": "target", "parent_id": child_id})
+        assert source_target.status_code == 201, source_target.text
+        source_target_id = source_target.json()["id"]
+        folders.append(uuid.UUID(source_target_id))
+        assert client.post("/admin/knowledge/move-preview", headers=admin_headers,
+            json={"target_type": "folder", "target_id": source_target_id,
+                  "destination_id": root_id}).status_code == 409
+        assert client.put(f"/admin/knowledge/folders/{source_target_id}/parent", headers=admin_headers,
+            json={"parent_id": root_id, "confirmed": True}).status_code == 409
+        assert client.put(f"/admin/knowledge/articles/{articles[0]}", headers=admin_headers,
+            json={"title": "hidden", "summary": "", "body": {"type": "doc"},
+                  "row_version": 1}).status_code == 409
         first_body = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "First text"}]}]}
         updated = client.put(f"/admin/knowledge/articles/{articles[0]}", headers=admin_headers,
             json={"title": "Allowed", "summary": "", "body": first_body, "row_version": 1})

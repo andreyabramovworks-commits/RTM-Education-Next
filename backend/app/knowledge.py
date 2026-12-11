@@ -106,6 +106,25 @@ def folder_data(folder: KnowledgeFolder) -> dict:
             "cover_asset_id": str(folder.cover_asset_id) if folder.cover_asset_id else None}
 
 
+def ensure_name_available(db: Session, parent_id: uuid.UUID | None, title: str,
+                          except_type: str | None = None, except_id: uuid.UUID | None = None) -> None:
+    """Prevent an implicit overwrite or ambiguous name in a destination folder."""
+    normalized = title.strip().casefold()
+    folder_query = select(KnowledgeFolder)
+    folder_query = folder_query.where(KnowledgeFolder.parent_id == parent_id) if parent_id else folder_query.where(KnowledgeFolder.parent_id.is_(None))
+    folders = db.scalars(folder_query).all()
+    for folder in folders:
+        if folder.title.strip().casefold() == normalized and (except_type != "folder" or folder.id != except_id):
+            raise HTTPException(409, "В этой папке уже есть объект с таким именем. Выберите другое имя или расположение")
+    if parent_id is None:
+        return
+    rows = db.execute(select(Article, FolderArticle).join(FolderArticle, FolderArticle.article_id == Article.id)
+                      .where(FolderArticle.folder_id == parent_id, Article.owner_course_id.is_(None))).all()
+    for article, _placement in rows:
+        if article.title.strip().casefold() == normalized and (except_type != "article" or article.id != except_id):
+            raise HTTPException(409, "В этой папке уже есть объект с таким именем. Выберите другое имя или расположение")
+
+
 def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:
     return {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary, "body": article.body,
@@ -191,6 +210,7 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
         if folder is None:
             raise HTTPException(404)
         validate_folder_destination(folder.id, payload.destination_id, folders)
+        ensure_name_available(db, payload.destination_id, folder.title, "folder", folder.id)
         changed = SimpleNamespace(id=folder.id, parent_id=payload.destination_id)
         next_folders = [changed if row.id == folder.id else row for row in folders]
     else:
@@ -200,6 +220,7 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
         placement = next((row for row in placements if row.article_id == payload.target_id), None)
         if article is None or article.owner_course_id is not None or placement is None:
             raise HTTPException(404)
+        ensure_name_available(db, payload.destination_id, article.title, "article", article.id)
         changed = SimpleNamespace(article_id=placement.article_id, folder_id=payload.destination_id)
         next_placements = [changed if row.article_id == placement.article_id else row for row in placements]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
@@ -296,6 +317,7 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
         raise HTTPException(422, "Title is required")
     if payload.parent_id and db.get(KnowledgeFolder, payload.parent_id) is None:
         raise HTTPException(404)
+    ensure_name_available(db, payload.parent_id, title)
     folder = KnowledgeFolder(parent_id=payload.parent_id, title=title, description=payload.description)
     db.add(folder)
     db.commit()
@@ -324,6 +346,7 @@ def create_article(payload: NewArticle, db: Session = Depends(get_db), actor: Em
     title = payload.title.strip()
     if not title:
         raise HTTPException(422, "Title is required")
+    ensure_name_available(db, payload.folder_id, title)
     article = Article(title=title, summary=payload.summary, body={"type": "doc", "content": [{"type": "paragraph"}]}, created_by=actor.id)
     db.add(article)
     db.flush()
@@ -345,6 +368,7 @@ def move_article(article_id: uuid.UUID, payload: MoveArticle, db: Session = Depe
     placement = db.scalar(select(FolderArticle).where(FolderArticle.article_id == article_id).with_for_update())
     if placement is None:
         raise HTTPException(404)
+    ensure_name_available(db, payload.folder_id, article.title, "article", article_id)
     placement.folder_id = payload.folder_id
     db.commit()
     return article_data(article, payload.folder_id)
@@ -359,6 +383,7 @@ def move_folder(folder_id: uuid.UUID, payload: MoveFolder, db: Session = Depends
     if folder is None:
         raise HTTPException(404)
     validate_folder_destination(folder_id, payload.parent_id, db.scalars(select(KnowledgeFolder)).all())
+    ensure_name_available(db, payload.parent_id, folder.title, "folder", folder_id)
     folder.parent_id = payload.parent_id
     db.commit()
     return folder_data(folder)
@@ -374,14 +399,17 @@ def update_article(article_id: uuid.UUID, payload: EditArticle, db: Session = De
         raise HTTPException(404)
     if article.row_version != payload.row_version:
         raise HTTPException(409, "Article changed; reload before saving")
+    placement = db.get(FolderArticle, article_id)
+    if placement is None:
+        raise HTTPException(404)
+    ensure_name_available(db, placement.folder_id, title, "article", article_id)
     article.title = title
     article.summary = payload.summary
     article.body = payload.body
     article.row_version += 1
     article.updated_at = datetime.now(timezone.utc)
     db.commit()
-    placement = db.get(FolderArticle, article_id)
-    return article_data(article, placement.folder_id if placement else None)
+    return article_data(article, placement.folder_id)
 
 
 @router.get("/admin/knowledge/articles/{article_id}/revisions")
