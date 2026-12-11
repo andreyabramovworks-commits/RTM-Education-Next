@@ -485,6 +485,38 @@ test('learner opens assigned course and confirms its article', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Статья Правила Завершено' })).toBeVisible()
 })
 
+test('standalone article connects video watch after assignment start', async ({ page }) => {
+  let status = 'not_started'
+  let watchReads = 0
+  const article = { id: 'article-1', title: 'Видео', summary: '', body: { type: 'doc', content: [
+    { type: 'mediaEmbed', attrs: { assetId: 'video-1', completionMode: 'watch', watchThresholdPercent: 90 } },
+  ] } }
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', title: 'Видео', target_type: 'course_article', status, due_at: null, is_overdue: false }] })
+    if (path.endsWith('/my/assignments/assignment-1') && route.request().method() === 'GET') return route.fulfill({ json: {
+      id: 'assignment-1', title: 'Видео', status, target_type: 'course_article', due_at: null, article,
+    } })
+    if (path.endsWith('/my/assignments/assignment-1/start')) { status = 'in_progress'; return route.fulfill({ json: { status } }) }
+    if (path.endsWith('/media/video-1/info')) return route.fulfill({ json: {
+      id: 'video-1', kind: 'video', source_type: 'upload', title: 'Видео', file_url: '/video.mp4', embed_url: null, duration_seconds: 3,
+    } })
+    if (path.endsWith('/my/assignments/assignment-1/media/video-1/watch')) {
+      watchReads++
+      return route.fulfill({ json: { percent: 0, threshold: 90, complete: false } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('row', { name: /Видео/ }).click()
+  await expect(page.getByRole('button', { name: 'Начать обучение' })).toBeVisible()
+  expect(watchReads).toBe(0)
+  await page.getByRole('button', { name: 'Начать обучение' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Просмотрено: 0%' })).toBeVisible()
+  expect(watchReads).toBe(1)
+})
+
 test('revision test start button remains readable inside a panel', async ({ page }) => {
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname

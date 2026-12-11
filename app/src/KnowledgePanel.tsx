@@ -44,7 +44,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     setSaveError('')
   }
   const editor = useEditor({ extensions: [StarterKit, TableKit, mediaEmbedNode(assignmentId), ...googleEmbedNodes(article.id)], content: article.body,
-    editable, immediatelyRender: false, onUpdate: () => { if (editable) markDirty() } })
+    editable, immediatelyRender: false, onUpdate: () => { if (editable) markDirty() } }, [article.id, assignmentId, editable])
 
   useEffect(() => {
     if (sourceMode !== 'course' || !editable) return
