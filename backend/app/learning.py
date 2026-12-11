@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_employee
 from app.db import get_db
-from app.media_watch import require_watched_videos
+from app.media_watch import require_watched_videos, video_nodes
 from app.models import (Article, ArticleRevision, Assignment, AssignmentCampaign, Course,
                         CourseItem, CourseSection, Employee, ItemCompletion, RevisionAcknowledgement, TestDefinition)
 
@@ -54,6 +54,8 @@ def course_detail(db: Session, assignment: Assignment, campaign: AssignmentCampa
     section_data = []
     required_total = sum(1 for item in items if item.required)
     required_done = sum(1 for item in items if item.required and item.id in done)
+    progress_total = required_total or len(items)
+    progress_done = required_done if required_total else len(done)
     for section in sections:
         section_items = []
         for item in [row for row in items if row.section_id == section.id]:
@@ -63,7 +65,9 @@ def course_detail(db: Session, assignment: Assignment, campaign: AssignmentCampa
             section_items.append({"id": str(item.id), "kind": item.kind, "title": article.title if article else test.title if test else "Тест",
                                   "required": item.required, "completed": item.id in done, "locked": locked,
                                   "test_id": str(test.id) if test else None,
-                                  "article": {"id": str(article.id), "summary": article.summary, "body": article.body}
+                                  "article": {"id": str(article.id), "summary": article.summary, "body": article.body,
+                                              "requires_watch": any(attrs.get("completionMode") == "watch"
+                                                                  for attrs in video_nodes(article.body))}
                                   if article and not locked else None})
             if item.required and item.id not in done:
                 seen_required_incomplete = True
@@ -72,6 +76,7 @@ def course_detail(db: Session, assignment: Assignment, campaign: AssignmentCampa
             "target_type": "course", "course": {"id": str(course.id), "title": course.title,
             "description": course.description, "mode": course.mode, "sections": section_data},
             "required_total": required_total, "required_done": required_done,
+            "progress_total": progress_total, "progress_done": progress_done,
             "due_at": assignment.due_at.isoformat() if assignment.due_at else None}
 
 
@@ -124,6 +129,53 @@ def start(assignment_id: uuid.UUID, db: Session = Depends(get_db), employee: Emp
         db.commit()
     elif assignment.status not in ("in_progress", "pending_review", "returned", "completed"):
         raise HTTPException(409, "Assignment cannot be started")
+    return {"status": assignment.status}
+
+
+@router.post("/{assignment_id}/items/{item_id}/view")
+def view_optional_item(assignment_id: uuid.UUID, item_id: uuid.UUID,
+                       db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    assignment = own_assignment(db, assignment_id, employee, lock=True)
+    campaign = db.get(AssignmentCampaign, assignment.campaign_id)
+    if campaign is None or campaign.status != "active" or campaign.target_type != "course":
+        raise HTTPException(404)
+    if assignment.status != "in_progress":
+        raise HTTPException(409, "Start assignment first")
+    items = db.scalars(select(CourseItem).where(CourseItem.course_id == campaign.target_id)).all()
+    if any(item.required for item in items):
+        raise HTTPException(409, "Course has required items")
+    item = next((row for row in items if row.id == item_id), None)
+    if item is None or item.kind != "article":
+        raise HTTPException(404)
+    article = db.get(Article, item.article_id) if item.article_id else None
+    if article is None:
+        raise HTTPException(404)
+    if any(attrs.get("completionMode") == "watch" for attrs in video_nodes(article.body)):
+        raise HTTPException(409, "Video requires watched intervals")
+    mark_item_complete(db, assignment, item, "view", datetime.now(timezone.utc))
+    db.commit()
+    return {"completed": True, "assignment_status": assignment.status}
+
+
+@router.post("/{assignment_id}/complete")
+def complete_optional_course(assignment_id: uuid.UUID, db: Session = Depends(get_db),
+                             employee: Employee = Depends(current_employee)):
+    assignment = own_assignment(db, assignment_id, employee, lock=True)
+    campaign = db.get(AssignmentCampaign, assignment.campaign_id)
+    if campaign is None or campaign.status != "active" or campaign.target_type != "course":
+        raise HTTPException(404)
+    if assignment.status != "in_progress":
+        raise HTTPException(409, "Course is not in progress")
+    items = db.scalars(select(CourseItem).where(CourseItem.course_id == campaign.target_id)).all()
+    if not items or any(item.required for item in items):
+        raise HTTPException(409, "Course requires standard completion")
+    done_ids = set(db.scalars(select(ItemCompletion.course_item_id).where(
+        ItemCompletion.assignment_id == assignment.id)).all())
+    if any(item.id not in done_ids for item in items):
+        raise HTTPException(409, "View all course materials first")
+    assignment.status = "completed"
+    assignment.completed_at = datetime.now(timezone.utc)
+    db.commit()
     return {"status": assignment.status}
 
 

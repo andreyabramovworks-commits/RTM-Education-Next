@@ -14,7 +14,7 @@ type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_t
   assigned_at: string; due_at: string | null; completed_at: string | null;
   revision_number: number | null; revision_date: string | null;
   course_updated_at?: string | null;
-  required_total: number; required_done: number; sections: Section[];
+  required_total: number; required_done: number; progress_total: number; progress_done: number; sections: Section[];
   attempts: Attempt[]; history: History[] }
 
 type Action = 'due' | 'exempt' | 'confirm' | 'attempt' | 'remind'
@@ -110,7 +110,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
         <div><small>Кампания</small><b>{detail.campaign_title} · {detail.campaign_id.slice(0, 8)}</b></div>
         <div><small>Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
         <div><small>Способ подтверждения</small><b>{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || detail.confirmation_method : 'Пока не подтверждено'}</b></div>
-        {detail.target_type === 'course' && <><div><small>Обязательные элементы</small><b>{detail.required_done} из {detail.required_total} · {detail.required_total ? Math.round(100 * detail.required_done / detail.required_total) : 0}%</b></div>
+        {detail.target_type === 'course' && <><div><small>{detail.required_total ? 'Обязательные элементы' : 'Просмотрено материалов'}</small><b>{detail.progress_done} из {detail.progress_total} · {detail.progress_total ? Math.round(100 * detail.progress_done / detail.progress_total) : 0}%</b></div>
           <div><small>Курс обновлён</small><b>{when(detail.course_updated_at || null)}</b></div></>}
       </div>
       {detail.sections.length > 0 && <div className="review-course-program"><h3>Программа курса</h3>{detail.sections.map(section =>

@@ -123,7 +123,11 @@ def start_test_attempt(db: Session, assignment, test: TestDefinition,
         TestAttempt.course_item_id == item_id).order_by(TestAttempt.attempt_no)).all()
     active = next((row for row in attempts if row.status == "in_progress"), None)
     if active:
-        return attempt_data(db, active)
+        if active.deadline_at and datetime.now(timezone.utc) > active.deadline_at:
+            active.status = "expired"
+            db.commit()
+        else:
+            return attempt_data(db, active)
     if any(row.status == "pending_review" for row in attempts):
         raise HTTPException(409, "Previous attempt awaits review")
     correction = next((row for row in reversed(attempts) if row.status == "returned" and

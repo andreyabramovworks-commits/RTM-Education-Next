@@ -70,6 +70,15 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
         CourseItem, CourseItem.id == ItemCompletion.course_item_id,
     ).where(ItemCompletion.assignment_id == Assignment.id, CourseItem.required.is_(True),
     ).correlate(Assignment).scalar_subquery()
+    all_total = select(func.count(CourseItem.id)).where(
+        CourseItem.course_id == AssignmentCampaign.target_id,
+    ).correlate(AssignmentCampaign).scalar_subquery()
+    all_done = select(func.count(ItemCompletion.id)).join(
+        CourseItem, CourseItem.id == ItemCompletion.course_item_id,
+    ).where(ItemCompletion.assignment_id == Assignment.id,
+    ).correlate(Assignment).scalar_subquery()
+    progress_total = case((required_total > 0, required_total), else_=all_total)
+    progress_done = case((required_total > 0, required_done), else_=all_done)
     query = select(
         Assignment.id.label("assignment_id"), Assignment.employee_id,
         Assignment.status, Assignment.due_at, Assignment.assigned_at, Assignment.completed_at,
@@ -79,7 +88,7 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
         AssignmentCampaign.launched_at, AssignmentCampaign.due_at.label("campaign_due_at"),
         Employee.bitrix_id, Employee.first_name, Employee.last_name, Employee.department_ids,
         Employee.position, Employee.photo_url, Employee.updated_at.label("employee_updated_at"),
-        required_total.label("required_total"), required_done.label("required_done"),
+        progress_total.label("required_total"), progress_done.label("required_done"),
     ).join(AssignmentCampaign, AssignmentCampaign.id == Assignment.campaign_id
     ).join(Employee, Employee.id == Assignment.employee_id
     ).where(AssignmentCampaign.status == "active",
@@ -134,7 +143,7 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
     if due_to:
         query = query.where(Assignment.due_at <= due_to)
     if progress_band:
-        progress = func.round(case((required_total > 0, 100.0 * required_done / required_total), else_=0.0))
+        progress = func.round(case((progress_total > 0, 100.0 * progress_done / progress_total), else_=0.0))
         lower, upper = {
             "0": (0, 0), "1-25": (1, 25), "26-50": (26, 50),
             "51-75": (51, 75), "76-99": (76, 99), "100": (100, 100),
@@ -425,7 +434,7 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
     course = None
     course_updated_at = None
     sections = []
-    required_total = required_done = 0
+    required_total = required_done = progress_total = progress_done = 0
     if campaign.target_type == "article_revision":
         revision = db.get(ArticleRevision, campaign.target_id)
         article = db.get(Article, revision.article_id) if revision else None
@@ -443,6 +452,8 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
                 ItemCompletion.assignment_id == assignment.id)).all()}
             required_total = sum(item.required for item in items)
             required_done = sum(item.required and item.id in done for item in items)
+            progress_total = required_total or len(items)
+            progress_done = required_done if required_total else len(done)
             article_ids = [item.article_id for item in items if item.article_id]
             test_ids = [item.test_id for item in items if item.test_id]
             articles = {row.id: row.title for row in db.scalars(select(Article).where(
@@ -492,6 +503,7 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
         "due_at": assignment.due_at.isoformat() if assignment.due_at else None,
         "completed_at": assignment.completed_at.isoformat() if assignment.completed_at else None,
         "required_total": required_total, "required_done": required_done,
+        "progress_total": progress_total, "progress_done": progress_done,
         "sections": sections,
         "attempts": [{"id": str(attempt.id), "attempt_no": attempt.attempt_no,
             "course_item_id": str(attempt.course_item_id) if attempt.course_item_id else None,

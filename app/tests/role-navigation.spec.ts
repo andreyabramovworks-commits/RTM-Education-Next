@@ -517,6 +517,40 @@ test('standalone article connects video watch after assignment start', async ({ 
   expect(watchReads).toBe(1)
 })
 
+test('optional course counts an opened article and waits for explicit completion', async ({ page }) => {
+  let viewed = false
+  let status = 'in_progress'
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', title: 'Свободный курс', target_type: 'course', status, due_at: null, is_overdue: false }] })
+    if (path.endsWith('/my/assignments/assignment-1') && route.request().method() === 'GET') return route.fulfill({ json: {
+      id: 'assignment-1', title: 'Свободный курс', status, target_type: 'course', due_at: null,
+      required_total: 0, required_done: 0, progress_total: 1, progress_done: viewed ? 1 : 0,
+      course: { title: 'Свободный курс', description: '', mode: 'free', sections: [{ id: 'section-1', title: 'Раздел', items: [{
+        id: 'item-1', kind: 'article', title: 'Материал', required: false, completed: viewed, locked: false,
+        article: { id: 'article-1', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] } },
+      }] }] },
+    } })
+    if (path.endsWith('/my/assignments/assignment-1/items/item-1/view')) {
+      viewed = true; return route.fulfill({ json: { completed: true, assignment_status: status } })
+    }
+    if (path.endsWith('/my/assignments/assignment-1/complete')) {
+      status = 'completed'; return route.fulfill({ json: { status } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('row', { name: /Свободный курс/ }).click()
+  await expect(page.getByText('Просмотрено материалов: 0 из 1')).toBeVisible()
+  await page.getByRole('button', { name: /Статья Материал/ }).click()
+  await expect(page.getByText('Просмотрено материалов: 1 из 1')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Завершить курс' })).toBeVisible()
+  await expect(page.getByText('В процессе', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Завершить курс' }).click()
+  await expect(page.getByRole('paragraph').filter({ hasText: 'Завершено' })).toBeVisible()
+})
+
 test('revision test start button remains readable inside a panel', async ({ page }) => {
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname

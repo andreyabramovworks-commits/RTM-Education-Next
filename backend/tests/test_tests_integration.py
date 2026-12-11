@@ -82,6 +82,9 @@ def test_test_snapshot_grading_and_pending_review():
         assert client.post(f"/my/assignments/{assignment_id}/start", headers=headers["learner"]).status_code == 200
         first = client.post(f"/my/assignments/{assignment_id}/items/{item_id}/attempts", headers=headers["learner"])
         assert first.status_code == 201, first.text
+        resumed = client.post(f"/my/assignments/{assignment_id}/items/{item_id}/attempts", headers=headers["learner"])
+        assert resumed.status_code == 201 and resumed.json()["id"] == first.json()["id"]
+        assert resumed.json()["deadline_at"] == first.json()["deadline_at"]
         question = first.json()["questions"][0]
         assert question["image_asset_id"] == str(image_id)
         assert question["options"][0]["image_asset_id"] == str(image_id)
