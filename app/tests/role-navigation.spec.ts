@@ -454,6 +454,37 @@ test('editor creates a course article and returns to its program', async ({ page
   await expect(page.getByRole('button', { name: /Статья Правила/ })).toBeVisible()
 })
 
+test('editor confirms course activation inside the app', async ({ page }) => {
+  const course = { id: 'course-1', title: 'Проверочный курс', description: '', mode: 'free', status: 'draft', row_version: 2,
+    updated_at: '2026-12-11T12:00:00Z', sections: [{ id: 'section-1', title: 'Материалы', position: 0,
+      items: [{ id: 'item-1', kind: 'article', article_id: 'article-1', test_id: null, title: 'Статья', position: 0, required: false }] }] }
+  let activated = false
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/courses')) return route.fulfill({ json: [course] })
+    if (path.endsWith('/admin/courses/course-1')) return route.fulfill({ json: course })
+    if (path.endsWith('/admin/courses/course-1/activate')) {
+      expect(route.request().postDataJSON()).toEqual({ row_version: 2, confirmed: true })
+      activated = true
+      return route.fulfill({ json: { status: 'active', row_version: 3 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('row', { name: /Проверочный курс/ }).click()
+  await page.getByRole('button', { name: 'Сделать доступным' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Подтверждение активации курса' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Отмена' }).click()
+  expect(activated).toBe(false)
+  await page.getByRole('button', { name: 'Сделать доступным' }).click()
+  await dialog.getByRole('button', { name: 'Сделать доступным' }).click()
+  await expect(page.getByText('Доступен для назначения')).toBeVisible()
+  expect(activated).toBe(true)
+})
+
 test('learner opens assigned course and confirms its article', async ({ page }) => {
   let status = 'not_started'
   let completed = false
