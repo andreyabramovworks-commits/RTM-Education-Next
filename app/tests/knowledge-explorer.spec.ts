@@ -152,3 +152,68 @@ test('trash dialog shows affected content and restores a folder', async ({ page 
   await trash.getByRole('button', { name: 'Восстановить' }).click()
   await expect(page.getByRole('button', { name: 'Папка Исходная папка' })).toBeVisible()
 })
+
+test('mixed selection moves together after one preview and confirmation', async ({ page }) => {
+  let moved = false
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'source', parent_id: null, title: 'Источник', description: '' },
+      { id: 'folder', parent_id: moved ? 'destination' : 'source', title: 'Папка', description: '' },
+      { id: 'destination', parent_id: null, title: 'Приёмник', description: '' },
+    ], articles: [{ id: 'article', folder_id: moved ? 'destination' : 'source', title: 'Статья', summary: '', body: { type: 'doc' }, row_version: 1 }] } })
+    if (path.endsWith('/admin/knowledge/bulk-preview')) {
+      expect(route.request().postDataJSON()).toMatchObject({ action: 'move', destination_id: 'destination' })
+      return route.fulfill({ json: { item_count: 2, folder_count: 1, article_count: 1, gained: [], lost: [], affected_article_count: 1 } })
+    }
+    if (path.endsWith('/admin/knowledge/bulk')) {
+      const body = route.request().postDataJSON() as { action: string; confirmed: boolean; items: { target_type: string; target_id: string }[] }
+      expect(body.action).toBe('move')
+      expect(body.confirmed).toBe(true)
+      expect(body.items).toEqual(expect.arrayContaining([{ target_type: 'folder', target_id: 'folder' }, { target_type: 'article', target_id: 'article' }]))
+      moved = true
+      return route.fulfill({ json: { item_count: 2, folder_count: 1, article_count: 1, gained: [], lost: [], affected_article_count: 1 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Источник' }).dblclick()
+  await page.getByRole('button', { name: 'Папка Папка' }).click()
+  await page.getByRole('button', { name: 'Статья Статья' }).click({ modifiers: ['Control'] })
+  await page.getByRole('button', { name: 'Переместить выбранное' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Массовое действие' })
+  await dialog.getByRole('combobox', { name: 'Папка назначения' }).selectOption('destination')
+  await dialog.getByRole('button', { name: 'Проверить' }).click()
+  await expect(dialog).toContainText('2 объектов; затронуто 1 папок и 1 статей')
+  await dialog.getByRole('button', { name: 'Переместить' }).click()
+  await expect(page.getByRole('button', { name: 'Папка Папка' })).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Путь по Базе знаний' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Приёмник' }).dblclick()
+  await expect(page.getByRole('button', { name: 'Папка Папка' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Статья Статья' })).toBeVisible()
+})
+
+test('dragging a selected item opens bulk move for the whole selection', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'a', parent_id: null, title: 'А', description: '' },
+      { id: 'b', parent_id: null, title: 'Б', description: '' },
+      { id: 'target', parent_id: null, title: 'Цель', description: '' },
+    ], articles: [] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка А' }).click()
+  await page.getByRole('button', { name: 'Папка Б' }).click({ modifiers: ['Control'] })
+  await page.getByRole('button', { name: 'Папка А' }).dragTo(page.getByRole('button', { name: 'Папка Цель' }))
+  const dialog = page.getByRole('dialog', { name: 'Массовое действие' })
+  await expect(dialog).toContainText('2 объектов')
+  await expect(dialog.getByRole('combobox', { name: 'Папка назначения' })).toHaveValue('target')
+})

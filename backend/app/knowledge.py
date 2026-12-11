@@ -123,6 +123,20 @@ class RestoreKnowledge(BaseModel):
     confirmed: bool = False
 
 
+class BulkItem(BaseModel):
+    target_type: str = Field(pattern="^(article|folder)$")
+    target_id: uuid.UUID
+
+
+class BulkKnowledge(BaseModel):
+    action: str = Field(pattern="^(move|copy|trash|grant)$")
+    items: list[BulkItem] = Field(min_length=1, max_length=200)
+    destination_id: uuid.UUID | None = None
+    subject_type: str | None = Field(default=None, pattern="^(employee|department|subdepartment)$")
+    subject_id: str | None = None
+    confirmed: bool = False
+
+
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
             "title": folder.title, "description": folder.description,
@@ -246,12 +260,9 @@ def preview_copy(payload: CopyKnowledge, db: Session = Depends(get_db),
             "access": "Разрешения исходных объектов не копируются; доступ определяется папкой назначения"}
 
 
-@router.post("/admin/knowledge/copy", status_code=201)
-def copy_knowledge(payload: CopyKnowledge, db: Session = Depends(get_db),
-                   actor: Employee = Depends(require_role("admin"))):
-    if not payload.confirmed:
-        raise HTTPException(422, "Подтвердите состав и доступ копии")
-    title, folders, articles, placements = copy_plan(db, payload)
+def insert_copy(db: Session, payload: CopyKnowledge, actor: Employee, title: str,
+                folders: list[KnowledgeFolder], articles: list[Article],
+                placements: dict[uuid.UUID, uuid.UUID]) -> dict:
     folder_ids: dict[uuid.UUID, uuid.UUID] = {}
     if payload.target_type == "folder":
         for index, source in enumerate(folders):
@@ -271,10 +282,20 @@ def copy_knowledge(payload: CopyKnowledge, db: Session = Depends(get_db),
         destination = payload.destination_id if payload.target_type == "article" else folder_ids[placements[source.id]]
         db.add(FolderArticle(article_id=duplicate.id, folder_id=destination))
         copied_articles.append(str(duplicate.id))
-    db.commit()
     return {"target_type": payload.target_type,
             "id": str(folder_ids[payload.target_id]) if payload.target_type == "folder" else copied_articles[0],
             "folder_count": len(folders), "article_count": len(articles)}
+
+
+@router.post("/admin/knowledge/copy", status_code=201)
+def copy_knowledge(payload: CopyKnowledge, db: Session = Depends(get_db),
+                   actor: Employee = Depends(require_role("admin"))):
+    if not payload.confirmed:
+        raise HTTPException(422, "Подтвердите состав и доступ копии")
+    title, folders, articles, placements = copy_plan(db, payload)
+    result = insert_copy(db, payload, actor, title, folders, articles, placements)
+    db.commit()
+    return result
 
 
 def trash_plan(db: Session, payload: TrashKnowledge) -> tuple[KnowledgeFolder | Article, int, int]:
@@ -366,6 +387,162 @@ def restore_knowledge(payload: RestoreKnowledge, db: Session = Depends(get_db),
         placement.folder_id = destination
     db.commit()
     return {"target_type": payload.target_type, "id": str(item.id), "destination_id": str(destination) if destination else None}
+
+
+def bulk_plan(db: Session, payload: BulkKnowledge) -> dict:
+    keys = [(item.target_type, item.target_id) for item in payload.items]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(422, "Один объект выбран несколько раз")
+    folders = active_folders(db)
+    folder_map = {folder.id: folder for folder in folders}
+    placements = active_placements(db, folders)
+    placement_map = {row.article_id: row for row in placements}
+    sources: list[KnowledgeFolder | Article] = []
+    for item in payload.items:
+        if item.target_type == "folder":
+            source = folder_map.get(item.target_id)
+        else:
+            source = db.get(Article, item.target_id)
+            if source is not None and (source.owner_course_id is not None or source.deleted_at is not None or item.target_id not in placement_map):
+                source = None
+        if source is None:
+            raise HTTPException(404, "Один из выбранных объектов недоступен")
+        sources.append(source)
+    selected_folders = {item.target_id for item in payload.items if item.target_type == "folder"}
+    if payload.action in ("move", "copy", "trash"):
+        for item in payload.items:
+            cursor = (folder_map[item.target_id].parent_id if item.target_type == "folder"
+                      else placement_map[item.target_id].folder_id)
+            visited: set[uuid.UUID] = set()
+            while cursor and cursor not in visited:
+                if cursor in selected_folders:
+                    raise HTTPException(422, "Выберите либо папку, либо её вложенный объект")
+                visited.add(cursor)
+                cursor = folder_map[cursor].parent_id if cursor in folder_map else None
+    result: dict = {"item_count": len(payload.items), "folder_count": 0, "article_count": 0,
+                    "gained": [], "lost": [], "affected_article_count": 0}
+    if payload.action in ("move", "copy"):
+        if payload.destination_id is None and any(item.target_type == "article" for item in payload.items):
+            raise HTTPException(422, "Для статей выберите папку назначения")
+        if payload.destination_id is not None and payload.destination_id not in folder_map:
+            raise HTTPException(404, "Папка назначения не найдена")
+        names: set[str] = set()
+        for item, source in zip(payload.items, sources):
+            title = f"Копия — {source.title}"[:240] if payload.action == "copy" else source.title
+            normalized = title.strip().casefold()
+            if normalized in names:
+                raise HTTPException(409, "У выбранных объектов совпадают имена в папке назначения")
+            names.add(normalized)
+            if payload.action == "move" and item.target_type == "folder":
+                validate_folder_destination(item.target_id, payload.destination_id, folders)
+            ensure_name_available(db, payload.destination_id, title,
+                item.target_type if payload.action == "move" else None,
+                item.target_id if payload.action == "move" else None)
+        if payload.action == "copy":
+            copies = []
+            for item, source in zip(payload.items, sources):
+                copy = CopyKnowledge(target_type=item.target_type, target_id=item.target_id,
+                    destination_id=payload.destination_id, title=f"Копия — {source.title}"[:240])
+                title, copy_folders, copy_articles, copy_placements = copy_plan(db, copy)
+                result["folder_count"] += len(copy_folders)
+                result["article_count"] += len(copy_articles)
+                copies.append((copy, title, copy_folders, copy_articles, copy_placements))
+            if result["folder_count"] + result["article_count"] > 2000:
+                raise HTTPException(422, "Слишком много объектов для одной операции: максимум 2000")
+            result["copies"] = copies
+        else:
+            changed_folders = {item.target_id: SimpleNamespace(id=item.target_id, parent_id=payload.destination_id)
+                               for item in payload.items if item.target_type == "folder"}
+            changed_placements = {item.target_id: SimpleNamespace(article_id=item.target_id, folder_id=payload.destination_id)
+                                  for item in payload.items if item.target_type == "article"}
+            next_folders = [changed_folders.get(row.id, row) for row in folders]
+            next_placements = [changed_placements.get(row.article_id, row) for row in placements]
+            departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
+            grants = db.scalars(select(KnowledgeGrant)).all()
+            employees = db.scalars(select(Employee).where(Employee.active.is_(True))).all()
+            changed_articles: set[uuid.UUID] = set()
+            for employee in employees:
+                before = visible_article_ids_with_data(employee, folders, placements, departments, grants)
+                after = visible_article_ids_with_data(employee, next_folders, next_placements, departments, grants)
+                gained, lost = after - before, before - after
+                changed_articles.update(gained | lost)
+                person = {"bitrix_id": employee.bitrix_id,
+                          "name": f"{employee.first_name} {employee.last_name}".strip()}
+                if gained:
+                    result["gained"].append({**person, "article_count": len(gained)})
+                if lost:
+                    result["lost"].append({**person, "article_count": len(lost)})
+            result["affected_article_count"] = len(changed_articles)
+            result["folder_count"] = len(changed_folders)
+            result["article_count"] = len(changed_placements)
+    elif payload.action == "trash":
+        for item in payload.items:
+            _source, folder_count, article_count = trash_plan(db, TrashKnowledge(
+                target_type=item.target_type, target_id=item.target_id))
+            result["folder_count"] += folder_count
+            result["article_count"] += article_count
+    else:
+        if not payload.subject_type or not payload.subject_id:
+            raise HTTPException(422, "Укажите получателя доступа")
+        try:
+            subject_id = str(int(payload.subject_id))
+        except ValueError as exc:
+            raise HTTPException(422, "Некорректный ID получателя") from exc
+        if int(subject_id) <= 0:
+            raise HTTPException(422, "Некорректный ID получателя")
+        if payload.subject_type == "employee":
+            if db.scalar(select(Employee.id).where(Employee.bitrix_id == int(subject_id))) is None:
+                raise HTTPException(404, "Сотрудник не найден")
+        elif db.get(Department, int(subject_id)) is None:
+            raise HTTPException(404, "Подразделение не найдено")
+        result["subject_id"] = subject_id
+        result["folder_count"] = len(selected_folders)
+        result["article_count"] = len(payload.items) - len(selected_folders)
+    return result
+
+
+def bulk_preview_data(plan: dict) -> dict:
+    return {key: plan[key] for key in ("item_count", "folder_count", "article_count",
+        "gained", "lost", "affected_article_count")}
+
+
+@router.post("/admin/knowledge/bulk-preview")
+def preview_bulk(payload: BulkKnowledge, db: Session = Depends(get_db),
+                 _actor: Employee = Depends(require_role("admin"))):
+    return bulk_preview_data(bulk_plan(db, payload))
+
+
+@router.post("/admin/knowledge/bulk")
+def execute_bulk(payload: BulkKnowledge, db: Session = Depends(get_db),
+                 actor: Employee = Depends(require_role("admin"))):
+    if not payload.confirmed:
+        raise HTTPException(422, "Подтвердите массовое действие")
+    plan = bulk_plan(db, payload)
+    if payload.action == "move":
+        for item in payload.items:
+            if item.target_type == "folder":
+                db.get(KnowledgeFolder, item.target_id).parent_id = payload.destination_id
+            else:
+                db.get(FolderArticle, item.target_id).folder_id = payload.destination_id
+    elif payload.action == "copy":
+        for copy, title, folders, articles, placements in plan["copies"]:
+            insert_copy(db, copy, actor, title, folders, articles, placements)
+    elif payload.action == "trash":
+        now = datetime.now(timezone.utc)
+        for item in payload.items:
+            row = db.get(KnowledgeFolder if item.target_type == "folder" else Article, item.target_id)
+            row.deleted_at = now
+            row.deleted_by = actor.id
+    else:
+        for item in payload.items:
+            existing = db.scalar(select(KnowledgeGrant.id).where(KnowledgeGrant.target_type == item.target_type,
+                KnowledgeGrant.target_id == item.target_id, KnowledgeGrant.subject_type == payload.subject_type,
+                KnowledgeGrant.subject_id == plan["subject_id"]))
+            if existing is None:
+                db.add(KnowledgeGrant(target_type=item.target_type, target_id=item.target_id,
+                    subject_type=payload.subject_type, subject_id=plan["subject_id"], granted_by=actor.id))
+    db.commit()
+    return bulk_preview_data(plan)
 
 
 def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:

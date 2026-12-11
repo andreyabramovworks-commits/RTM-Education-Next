@@ -13,6 +13,8 @@ type MovePreview = { gained: { bitrix_id: number; name: string; article_count: n
 type CopyPreview = { title: string; folder_count: number; article_count: number; access: string }
 type TrashPreview = { title: string; folder_count: number; article_count: number; message: string }
 type TrashCatalog = { folders: (Folder & { deleted_at: string })[]; articles: (Article & { deleted_at: string })[] }
+type BulkAction = 'move' | 'copy' | 'trash' | 'grant'
+type BulkPreview = { item_count: number; folder_count: number; article_count: number; gained: unknown[]; lost: unknown[]; affected_article_count: number }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
 
@@ -170,7 +172,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const [contextObject, setContextObject] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
   const lastSelected = useRef<string | null>(null)
-  const dragging = useRef<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const dragging = useRef<{ type: 'folder' | 'article'; id: string; keys: string[] } | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [departments, setDepartments] = useState<Department[]>([])
@@ -195,6 +197,10 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [restoreTarget, setRestoreTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
   const [restoreTitle, setRestoreTitle] = useState('')
   const [restoreDestinationId, setRestoreDestinationId] = useState('')
+  const [bulkAction, setBulkAction] = useState<BulkAction | null>(null)
+  const [bulkDestinationId, setBulkDestinationId] = useState('')
+  const [bulkPreview, setBulkPreview] = useState<BulkPreview | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [articleDirty, setArticleDirty] = useState(false)
   const [importPreview, setImportPreview] = useState<{ folders: number; articles: number;
     already_imported?: boolean; imported_folders?: number; imported_articles?: number; new_folders: number; new_articles: number; google_documents?: number; google_spreadsheets?: number; external_links: number[];
@@ -438,6 +444,38 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     finally { setTrashBusy(false) }
   }
 
+  function beginBulk(action: BulkAction, destination = '') {
+    setBulkAction(action); setBulkDestinationId(destination); setBulkPreview(null); setError('')
+  }
+
+  function bulkPayload(action: BulkAction, confirmed: boolean) {
+    return { action, items: selectedObjects.map(key => {
+      const [target_type, target_id] = key.split(':')
+      return { target_type, target_id }
+    }), destination_id: bulkDestinationId || null, subject_type: subjectType,
+      subject_id: subjectId.trim() || null, confirmed }
+  }
+
+  async function previewBulk() {
+    if (!bulkAction) return
+    setBulkBusy(true); setError('')
+    try { setBulkPreview(await api<BulkPreview>('/admin/knowledge/bulk-preview', {
+      method: 'POST', body: JSON.stringify(bulkPayload(bulkAction, false)),
+    })) } catch (cause) { setBulkPreview(null); setError((cause as Error).message) }
+    finally { setBulkBusy(false) }
+  }
+
+  async function confirmBulk() {
+    if (!bulkAction || !bulkPreview) return
+    setBulkBusy(true); setError('')
+    try {
+      await api('/admin/knowledge/bulk', { method: 'POST', body: JSON.stringify(bulkPayload(bulkAction, true)) })
+      setBulkAction(null); setBulkPreview(null); setSelectedObjects([])
+      await reload()
+    } catch (cause) { setBulkPreview(null); setError((cause as Error).message) }
+    finally { setBulkBusy(false) }
+  }
+
   const folderMap = new Map(catalog.folders.map(folder => [folder.id, folder]))
   const folderPath: Folder[] = []
   let pathCursor = folderId
@@ -488,7 +526,10 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   function dropInto(event: React.DragEvent, destination: string) {
     if (!canManage || !dragging.current || dragging.current.type === 'article' && !destination) return
     event.preventDefault(); event.stopPropagation()
-    void prepareMove(dragging.current, destination)
+    if (dragging.current.keys.length > 1) {
+      setSelectedObjects(dragging.current.keys)
+      beginBulk('move', destination)
+    } else void prepareMove(dragging.current, destination)
     dragging.current = null; setDragOverFolder(null)
   }
 
@@ -573,6 +614,22 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     </section></div>
   }
 
+  function bulkDialog() {
+    if (!bulkAction) return null
+    const labels: Record<BulkAction, string> = { move: 'Переместить', copy: 'Копировать', trash: 'В Корзину', grant: 'Настроить доступ' }
+    const needsDestination = bulkAction === 'move' || bulkAction === 'copy'
+    const hasArticle = selectedObjects.some(key => key.startsWith('article:'))
+    return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog knowledge-bulk-dialog" role="dialog" aria-modal="true" aria-label="Массовое действие">
+      <h2>{labels[bulkAction]} · {selectedObjects.length} объектов</h2>
+      <p>Операция применяется ко всем выбранным объектам целиком. При ошибке изменения не сохраняются.</p>
+      {needsDestination && <label>Папка назначения<select aria-label="Папка назначения" value={bulkDestinationId} onChange={event => { setBulkDestinationId(event.target.value); setBulkPreview(null) }}><option value="" disabled={hasArticle}>Корень Базы знаний</option>{catalog.folders.map(folder => <option key={folder.id} value={folder.id}>{folder.title}</option>)}</select></label>}
+      {bulkAction === 'grant' && <><label>Кому открыть<select value={subjectType} onChange={event => { setSubjectType(event.target.value as typeof subjectType); setSubjectId(''); setBulkPreview(null) }}><option value="employee">Сотруднику</option><option value="department">Только сотрудникам отдела</option><option value="subdepartment">Отделу и всем подотделам</option></select></label>{subjectType === 'employee' ? <label>ID сотрудника<input value={subjectId} onChange={event => { setSubjectId(event.target.value); setBulkPreview(null) }} /></label> : <label>Подразделение<select value={subjectId} onChange={event => { setSubjectId(event.target.value); setBulkPreview(null) }}><option value="">Выберите подразделение</option>{departments.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label>}</>}
+      {bulkPreview && <div className="knowledge-move-preview" role="status"><p>Подтверждение: {bulkPreview.item_count} объектов; затронуто {bulkPreview.folder_count} папок и {bulkPreview.article_count} статей. {bulkAction === 'move' && `Доступ появится у ${bulkPreview.gained.length}, пропадёт у ${bulkPreview.lost.length} сотрудников.`}</p></div>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="review-actions"><button onClick={() => { setBulkAction(null); setBulkPreview(null) }}>Отмена</button><button disabled={bulkBusy || needsDestination && hasArticle && !bulkDestinationId || bulkAction === 'grant' && !subjectId.trim()} onClick={() => void previewBulk()}>Проверить</button><button className="primary" disabled={bulkBusy || !bulkPreview} onClick={() => void confirmBulk()}>{labels[bulkAction]}</button></div>
+    </section></div>
+  }
+
   function explorer() {
     return <div className="knowledge-explorer" tabIndex={0} onKeyDown={event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
@@ -598,7 +655,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
           <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}>{searchAll ? '◎ Вся база' : '▣ Эта папка'} <span aria-hidden="true">⌄</span></button></div>
           <div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}>Сетка</button></div>
           {canEdit && folderId && <button className="primary" onClick={() => { setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}</div>
-        <div className="knowledge-selection" role="status">{selectedObjects.length ? `Выбрано: ${selectedObjects.length}.` : 'Выберите объект одним щелчком; откройте двойным.'} {canManage && selectedObjects.length === 1 && <button onClick={() => {
+        <div className="knowledge-selection" role="status">{selectedObjects.length ? `Выбрано: ${selectedObjects.length}.` : 'Выберите объект одним щелчком; откройте двойным.'} {canManage && selectedObjects.length > 1 && <div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div>} {canManage && selectedObjects.length === 1 && <button onClick={() => {
           const [type, id] = selectedObjects[0].split(':') as ['folder' | 'article', string]
           setMoveTarget({ type, id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null)
         }}>Переместить через панель</button>}</div>
@@ -607,7 +664,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
           {viewMode === 'list' && <div className="knowledge-object-head"><span>Название</span><span>Тип</span><span>Изменена</span><span>Действия</span></div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''}`}
             role="button" tabIndex={0} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
-            draggable={canManage} onDragStart={event => { dragging.current = { type: item.type, id: item.id }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', `${item.type}:${item.id}`) }}
+            draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
             onDragEnd={() => { dragging.current = null; setDragOverFolder(null) }}
             onDragOver={event => { if (canManage && dragging.current && item.type === 'folder' && dragging.current.id !== item.id) { event.preventDefault(); event.stopPropagation(); setDragOverFolder(item.id) } }}
             onDragLeave={() => { if (dragOverFolder === item.id) setDragOverFolder(null) }}
@@ -643,5 +700,6 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     {copyDialog()}
     {trashDialog()}
     {trashCatalogDialog()}
+    {bulkDialog()}
   </>
 }
