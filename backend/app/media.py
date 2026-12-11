@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_employee
 from app.db import get_db
-from app.knowledge import visible_article_ids
+from app.knowledge import granted_folder_ids, visible_article_ids
 from app.models import (Article, ArticleRevision, Assignment, AssignmentCampaign, Employee,
                         FolderArticle, KnowledgeFolder, MediaAsset, AttemptQuestion, TestAttempt)
 from app.permissions import ROLE_RANK, require_role
@@ -100,6 +100,9 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
         return True
     if asset.kind == "image":
         folders = db.scalars(select(KnowledgeFolder)).all()
+        granted = granted_folder_ids(db, employee, folders)
+        if any(folder.id in granted and folder.cover_asset_id == asset.id for folder in folders):
+            return True
         placements = db.scalars(select(FolderArticle)).all()
         visible = visible_article_ids(db, employee, folders, placements)
         by_id = {folder.id: folder for folder in folders}
@@ -107,7 +110,9 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
             if placement.article_id not in visible:
                 continue
             cursor = placement.folder_id
-            while cursor in by_id:
+            visited = set()
+            while cursor in by_id and cursor not in visited:
+                visited.add(cursor)
                 folder = by_id[cursor]
                 if folder.cover_asset_id == asset.id:
                     return True

@@ -118,6 +118,15 @@ def visible_article_ids(db: Session, employee: Employee, folders: list[Knowledge
     return visible_article_ids_with_data(employee, folders, placements, departments, grants)
 
 
+def granted_folder_ids(db: Session, employee: Employee, folders: list[KnowledgeFolder]) -> set[uuid.UUID]:
+    # Reuse the same department inheritance rules without treating article-only
+    # grants as permission to read an entire folder.
+    departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
+    grants = db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.target_type == "folder")).all()
+    probes = [SimpleNamespace(article_id=folder.id, folder_id=folder.id) for folder in folders]
+    return visible_article_ids_with_data(employee, folders, probes, departments, grants)
+
+
 def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle],
                                   departments: dict[int, Department], all_grants: list[KnowledgeGrant]) -> set[uuid.UUID]:
     if employee.effective_role in ("admin", "developer"):
@@ -222,6 +231,12 @@ def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(c
     placement_map = {placement.article_id: placement.folder_id for placement in placements}
     folder_map = {folder.id: folder for folder in folders}
     visible_folders: set[uuid.UUID] = set()
+    for folder_id in granted_folder_ids(db, employee, folders):
+        cursor = folder_id
+        while cursor and cursor not in visible_folders:
+            visible_folders.add(cursor)
+            folder = folder_map.get(cursor)
+            cursor = folder.parent_id if folder else None
     for article_id in allowed:
         cursor = placement_map.get(article_id)
         while cursor and cursor not in visible_folders:

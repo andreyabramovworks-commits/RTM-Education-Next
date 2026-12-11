@@ -95,6 +95,17 @@ def test_private_uploaded_audio_requires_article_access():
         assert changed.status_code == 200 and changed.json()["cover_asset_id"] == str(cover_id)
         assert client.get(f"/media/{cover_id}", headers=headers["learner"]).content == png
         assert client.get(f"/media/{cover_id}", headers=headers["other"]).status_code == 404
+        assert client.post("/admin/knowledge/grants", headers=headers["admin"], json={
+            "target_type": "folder", "target_id": str(folder_id),
+            "subject_type": "employee", "subject_id": str(bitrix_ids["learner"])}).status_code == 201
+        with SessionLocal() as db:
+            db.execute(delete(FolderArticle).where(FolderArticle.article_id == article_id))
+            db.commit()
+        empty_catalog = client.get("/knowledge", headers=headers["learner"]).json()
+        assert str(folder_id) in {row["id"] for row in empty_catalog["folders"]}
+        assert client.get(f"/media/{cover_id}", headers=headers["learner"]).content == png
+        assert str(folder_id) not in {row["id"] for row in
+            client.get("/knowledge", headers=headers["other"]).json()["folders"]}
         cleared = client.put(f"/admin/knowledge/folders/{folder_id}/cover", headers=headers["admin"],
             json={"asset_id": None})
         assert cleared.status_code == 200 and cleared.json()["cover_asset_id"] is None
@@ -106,6 +117,7 @@ def test_private_uploaded_audio_requires_article_access():
                 db.execute(delete(FolderArticle).where(FolderArticle.article_id == article_id))
                 db.execute(delete(Article).where(Article.id == article_id))
             if folder_id:
+                db.execute(delete(KnowledgeGrant).where(KnowledgeGrant.target_id == folder_id))
                 db.execute(delete(KnowledgeFolder).where(KnowledgeFolder.id == folder_id))
             if asset_id:
                 db.execute(delete(MediaAsset).where(MediaAsset.id == asset_id))
