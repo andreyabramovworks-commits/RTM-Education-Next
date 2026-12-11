@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -8,6 +9,17 @@ from app.bitrix import list_departments, list_users
 from app.models import Department, Employee
 
 logger = logging.getLogger(__name__)
+
+
+def bitrix_photo_url(value: object) -> str | None:
+    """Keep only images served by this portal; never expose arbitrary remote URLs."""
+    raw = str(value or "").strip()
+    if raw.startswith("/upload/"):
+        return f"https://rtm-group.bitrix24.ru{raw}"[:1000]
+    parsed = urlparse(raw)
+    if parsed.scheme == "https" and parsed.hostname == "rtm-group.bitrix24.ru" and parsed.path.startswith("/upload/"):
+        return raw[:1000]
+    return None
 
 
 def sync_directory(db: Session, access_token: str) -> int:
@@ -31,6 +43,8 @@ def sync_directory(db: Session, access_token: str) -> int:
             "first_name": str(user.get("NAME") or "")[:160],
             "last_name": str(user.get("LAST_NAME") or "")[:160],
             "email": str(user.get("EMAIL") or "")[:320] or None,
+            "position": str(user.get("WORK_POSITION") or "")[:240] or None,
+            "photo_url": bitrix_photo_url(user.get("PERSONAL_PHOTO")),
             "active": active,
             "department_ids": sorted({int(value) for value in user.get("UF_DEPARTMENT", [])
                                       if str(value).isdigit() and int(value) > 0}),
@@ -39,7 +53,7 @@ def sync_directory(db: Session, access_token: str) -> int:
         }
         statement = insert(Employee).values(**values).on_conflict_do_update(
             index_elements=[Employee.bitrix_id],
-            set_={key: values[key] for key in ("first_name", "last_name", "email", "active", "department_ids", "updated_at")},
+            set_={key: values[key] for key in ("first_name", "last_name", "email", "position", "photo_url", "active", "department_ids", "updated_at")},
         )
         db.execute(statement)
         count += 1

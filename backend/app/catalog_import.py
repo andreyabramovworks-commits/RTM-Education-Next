@@ -4,10 +4,11 @@ import re
 import uuid
 from urllib.parse import quote, urlparse
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.google_documents import request_google_json
-from app.models import Article, FolderArticle, KnowledgeFolder
+from app.models import Article, CatalogImportRun, FolderArticle, KnowledgeFolder
 
 SHEET_ID = "1NyZ3tC82_iWDsh3Y8UMtcpM5HXa6Ge13bBjI7UJ_7Xw"
 SHEET_NAME = "Каталог документов"
@@ -105,12 +106,18 @@ def read_catalog() -> tuple[list[dict], list[dict]]:
 
 
 def preview(db: Session, records: list[dict], warnings: list[dict]) -> dict:
+    completed = db.get(CatalogImportRun, SHEET_ID)
     existing_folders = {row.id for row in db.query(KnowledgeFolder.id).all()}
     existing_articles = {row.id for row in db.query(Article.id).all()}
     return {"folders": sum(row["kind"] == "folder" for row in records),
             "articles": sum(row["kind"] == "article" for row in records),
-            "new_folders": sum(row["kind"] == "folder" and row["id"] not in existing_folders for row in records),
-            "new_articles": sum(row["kind"] == "article" and row["id"] not in existing_articles for row in records),
+            "already_imported": completed is not None,
+            "imported_folders": completed.folder_count if completed else 0,
+            "imported_articles": completed.article_count if completed else 0,
+            "google_documents": sum(row.get("source_type") == "google_document" for row in records),
+            "google_spreadsheets": sum(row.get("source_type") == "google_spreadsheet" for row in records),
+            "new_folders": 0 if completed else sum(row["kind"] == "folder" and row["id"] not in existing_folders for row in records),
+            "new_articles": 0 if completed else sum(row["kind"] == "article" and row["id"] not in existing_articles for row in records),
             "external_links": [row["row"] for row in records if row.get("source_type") == "paragraph"],
             "warnings": warnings}
 
@@ -118,6 +125,11 @@ def preview(db: Session, records: list[dict], warnings: list[dict]) -> dict:
 def apply(db: Session, records: list[dict], actor_id: uuid.UUID) -> dict:
     # All rows are inserted in one transaction. Existing IDs are left untouched so
     # a rerun cannot overwrite editorial changes made after the first import.
+    db.execute(text("SELECT pg_advisory_xact_lock(9051142)"))
+    if db.get(CatalogImportRun, SHEET_ID):
+        return {"folders": 0, "articles": 0, "already_imported": True}
+    if not any(row["kind"] == "article" for row in records):
+        raise ValueError("Каталог не содержит статей для импорта")
     existing_folders = {row.id for row in db.query(KnowledgeFolder.id).all()}
     existing_articles = {row.id for row in db.query(Article.id).all()}
     created = {"folders": 0, "articles": 0}
@@ -133,5 +145,7 @@ def apply(db: Session, records: list[dict], actor_id: uuid.UUID) -> dict:
                            body=row["body"], created_by=actor_id))
             db.add(FolderArticle(article_id=row["id"], folder_id=row["folder_id"]))
             created["articles"] += 1
+    db.add(CatalogImportRun(source_id=SHEET_ID, folder_count=created["folders"],
+                            article_count=created["articles"]))
     db.commit()
-    return created
+    return {**created, "already_imported": False}

@@ -8,7 +8,7 @@ from sqlalchemy import delete
 from app.catalog_import import SHEET_GID, classify_rows
 from app.db import SessionLocal
 from app.main import app
-from app.models import Article, BrowserSession, Employee, FolderArticle, KnowledgeFolder
+from app.models import Article, BrowserSession, CatalogImportRun, Employee, FolderArticle, KnowledgeFolder
 
 
 def cell(value="", *, bold=False, color=None):
@@ -93,12 +93,14 @@ def test_import_preview_permission_confirmation_and_idempotency(monkeypatch):
         preview = client.get("/admin/knowledge/catalog-import/preview", headers=admin_headers)
         assert preview.status_code == 200, preview.text
         assert (preview.json()["new_folders"], preview.json()["new_articles"]) == (1, 1)
+        assert preview.json()["already_imported"] is False
         assert client.post("/admin/knowledge/catalog-import", headers=admin_headers,
                            json={"confirmed": False}).status_code == 400
         created = client.post("/admin/knowledge/catalog-import", headers=admin_headers,
                               json={"confirmed": True})
         assert created.status_code == 200, created.text
         assert created.json()["folders"] == created.json()["articles"] == 1
+        assert created.json()["already_imported"] is False
         with SessionLocal() as db:
             db.get(Article, article_id).summary = "Edited after import"
             db.commit()
@@ -106,11 +108,25 @@ def test_import_preview_permission_confirmation_and_idempotency(monkeypatch):
                                json={"confirmed": True})
         assert repeated.status_code == 200, repeated.text
         assert repeated.json()["folders"] == repeated.json()["articles"] == 0
+        assert repeated.json()["already_imported"] is True
+        drifted = [{**records[0], "id": uuid.uuid4()},
+                   {**records[1], "id": uuid.uuid4()}]
+        monkeypatch.setattr("app.knowledge.read_catalog", lambda: (drifted, []))
+        changed_preview = client.get("/admin/knowledge/catalog-import/preview", headers=admin_headers)
+        assert changed_preview.json()["already_imported"] is True
+        assert changed_preview.json()["new_folders"] == changed_preview.json()["new_articles"] == 0
+        changed_apply = client.post("/admin/knowledge/catalog-import", headers=admin_headers,
+                                    json={"confirmed": True})
+        assert changed_apply.json()["already_imported"] is True
+        with SessionLocal() as db:
+            assert db.get(Article, drifted[1]["id"]) is None
         with SessionLocal() as db:
             assert db.get(Article, article_id).summary == "Edited after import"
         assert client.get("/knowledge/articles/" + str(article_id), headers=learner_headers).status_code == 404
     finally:
         with SessionLocal() as db:
+            db.execute(delete(CatalogImportRun).where(CatalogImportRun.source_id ==
+                "1NyZ3tC82_iWDsh3Y8UMtcpM5HXa6Ge13bBjI7UJ_7Xw"))
             db.execute(delete(FolderArticle).where(FolderArticle.article_id == article_id))
             db.execute(delete(Article).where(Article.id == article_id))
             db.execute(delete(KnowledgeFolder).where(KnowledgeFolder.id == folder_id))

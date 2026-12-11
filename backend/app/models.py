@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -19,6 +19,8 @@ class Employee(Base):
     first_name: Mapped[str] = mapped_column(String(160), nullable=False)
     last_name: Mapped[str] = mapped_column(String(160), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320))
+    position: Mapped[str | None] = mapped_column(String(240))
+    photo_url: Mapped[str | None] = mapped_column(String(1000))
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     bitrix_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     local_role: Mapped[str] = mapped_column(String(20), nullable=False, default="employee")
@@ -54,6 +56,17 @@ class Department(Base):
     parent_id: Mapped[int | None] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CatalogImportRun(Base):
+    __tablename__ = "catalog_import_runs"
+    __table_args__ = {"schema": "content"}
+
+    source_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc), nullable=False)
+    folder_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    article_count: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class Course(Base):
@@ -120,6 +133,7 @@ class MediaAsset(Base):
     original_filename: Mapped[str] = mapped_column(String(240), nullable=False)
     mime_type: Mapped[str | None] = mapped_column(String(100))
     byte_length: Mapped[int | None] = mapped_column(Integer)
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
     storage_path: Mapped[str | None] = mapped_column(Text)
     rutube_url: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("identity.employees.id"), nullable=False)
@@ -222,6 +236,21 @@ class Assignment(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recipient_source: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class MediaWatchProgress(Base):
+    __tablename__ = "media_watch_progress"
+    __table_args__ = (UniqueConstraint("assignment_id", "asset_id"), {"schema": "learning"})
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("learning.assignments.id"), nullable=False)
+    asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("content.media_assets.id"), nullable=False)
+    employee_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("identity.employees.id"), nullable=False)
+    covered_ranges: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    last_position: Mapped[float | None] = mapped_column(Float)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    was_playing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AssignmentAction(Base):

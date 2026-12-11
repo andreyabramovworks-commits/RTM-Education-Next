@@ -16,6 +16,7 @@ def test_directory_sync_preserves_assigned_role_and_deactivates_removed_user(mon
         db.commit()
     monkeypatch.setattr(directory, "list_users", lambda _token: [
         {"ID": str(first_id), "NAME": "New", "LAST_NAME": "Name", "ACTIVE": True,
+         "WORK_POSITION": "Преподаватель", "PERSONAL_PHOTO": "/upload/main/avatar.jpg",
          "UF_DEPARTMENT": [first_id]},
         {"ID": str(second_id), "NAME": "Inactive", "LAST_NAME": "User", "ACTIVE": False},
     ])
@@ -30,6 +31,8 @@ def test_directory_sync_preserves_assigned_role_and_deactivates_removed_user(mon
             second = db.scalar(select(Employee).where(Employee.bitrix_id == second_id))
             assert first is not None and first.first_name == "New" and first.effective_role == "editor"
             assert first.department_ids == [first_id]
+            assert first.position == "Преподаватель"
+            assert first.photo_url == "https://rtm-group.bitrix24.ru/upload/main/avatar.jpg"
             assert db.get(Department, first_id).title == "Test department"
             assert second is not None and not second.active
     finally:

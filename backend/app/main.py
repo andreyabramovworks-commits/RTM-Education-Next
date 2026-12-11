@@ -12,6 +12,7 @@ from app.tests_authoring import router as tests_authoring_router
 from app.tests_learning import router as tests_learning_router
 from app.reviews import router as reviews_router
 from app.media import router as media_router
+from app.media_watch import router as media_watch_router
 from app.settings import router as settings_router
 from app.google_reader import router as google_reader_router
 from app.profile import router as profile_router
@@ -29,6 +30,7 @@ app.include_router(tests_authoring_router)
 app.include_router(tests_learning_router)
 app.include_router(reviews_router)
 app.include_router(media_router)
+app.include_router(media_watch_router)
 app.include_router(settings_router)
 app.include_router(google_reader_router)
 app.include_router(profile_router)

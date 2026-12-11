@@ -1,4 +1,6 @@
 import hashlib
+import subprocess
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -30,7 +32,7 @@ def test_private_uploaded_audio_requires_article_access():
         db.commit()
     client = TestClient(app)
     headers = {name: {"Cookie": f"rtm_next_session={token}"} for name, token in tokens.items()}
-    folder_id = article_id = asset_id = rutube_id = None
+    folder_id = article_id = asset_id = rutube_id = cover_id = video_id = None
     try:
         folder = client.post("/admin/knowledge/folders", headers=headers["admin"], json={"title": "Media"})
         folder_id = uuid.UUID(folder.json()["id"])
@@ -42,6 +44,16 @@ def test_private_uploaded_audio_requires_article_access():
             files={"file": ("lesson.mp3", fake_mp3, "audio/mpeg")})
         assert upload.status_code == 201, upload.text
         asset_id = uuid.UUID(upload.json()["id"])
+        with tempfile.TemporaryDirectory() as temporary:
+            video_file = Path(temporary) / "short.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=32x32:r=1",
+                "-t", "2", "-c:v", "mpeg4", "-y", str(video_file)], check=True)
+            upload_video = client.post("/admin/media/upload", headers=headers["admin"],
+                data={"kind": "video"}, files={"file": ("short.mp4", video_file.read_bytes(), "video/mp4")})
+        assert upload_video.status_code == 201, upload_video.text
+        video_id = uuid.UUID(upload_video.json()["id"])
+        video_info = client.get(f"/media/{video_id}/info", headers=headers["admin"])
+        assert video_info.status_code == 200 and 1.5 <= video_info.json()["duration_seconds"] <= 2.5
         body = {"type": "doc", "content": [{"type": "mediaEmbed", "attrs": {"assetId": str(asset_id)}}]}
         assert client.put(f"/admin/knowledge/articles/{article_id}", headers=headers["admin"], json={
             "title": "Audio article", "summary": "", "body": body, "row_version": 1}).status_code == 200
@@ -69,6 +81,24 @@ def test_private_uploaded_audio_requires_article_access():
         assert private_info.status_code == 200
         assert private_info.json()["embed_url"] == (
             "https://rutube.ru/play/embed/aabbccddeeff00112233445566778899/?p=sampleKey123456789")
+        png = b"\x89PNG\r\n\x1a\n" + b"folder cover"
+        cover = client.post("/admin/media/upload", headers=headers["admin"], data={"kind": "image"},
+            files={"file": ("cover.png", png, "image/png")})
+        assert cover.status_code == 201, cover.text
+        cover_id = uuid.UUID(cover.json()["id"])
+        assert client.put(f"/admin/knowledge/folders/{folder_id}/cover", headers=headers["learner"],
+            json={"asset_id": str(cover_id)}).status_code == 403
+        assert client.put(f"/admin/knowledge/folders/{folder_id}/cover", headers=headers["admin"],
+            json={"asset_id": str(asset_id)}).status_code == 422
+        changed = client.put(f"/admin/knowledge/folders/{folder_id}/cover", headers=headers["admin"],
+            json={"asset_id": str(cover_id)})
+        assert changed.status_code == 200 and changed.json()["cover_asset_id"] == str(cover_id)
+        assert client.get(f"/media/{cover_id}", headers=headers["learner"]).content == png
+        assert client.get(f"/media/{cover_id}", headers=headers["other"]).status_code == 404
+        cleared = client.put(f"/admin/knowledge/folders/{folder_id}/cover", headers=headers["admin"],
+            json={"asset_id": None})
+        assert cleared.status_code == 200 and cleared.json()["cover_asset_id"] is None
+        assert client.get(f"/media/{cover_id}", headers=headers["learner"]).status_code == 404
     finally:
         with SessionLocal() as db:
             if article_id:
@@ -81,8 +111,16 @@ def test_private_uploaded_audio_requires_article_access():
                 db.execute(delete(MediaAsset).where(MediaAsset.id == asset_id))
             if rutube_id:
                 db.execute(delete(MediaAsset).where(MediaAsset.id == rutube_id))
+            if cover_id:
+                db.execute(delete(MediaAsset).where(MediaAsset.id == cover_id))
+            if video_id:
+                db.execute(delete(MediaAsset).where(MediaAsset.id == video_id))
             db.execute(delete(BrowserSession).where(BrowserSession.employee_id.in_(ids)))
             db.execute(delete(Employee).where(Employee.id.in_(ids)))
             db.commit()
         if asset_id:
             (Path("/media") / str(asset_id)).unlink(missing_ok=True)
+        if cover_id:
+            (Path("/media") / str(cover_id)).unlink(missing_ok=True)
+        if video_id:
+            (Path("/media") / str(video_id)).unlink(missing_ok=True)

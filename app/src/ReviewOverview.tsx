@@ -7,13 +7,13 @@ type Metrics = { assignments: number; completed: number; not_started: number; in
   pending_review: number; returned: number; exempted: number; overdue: number;
   required_total: number; required_done: number; progress_percent: number }
 type Summary = Metrics & { employees: number }
-type CampaignRow = Metrics & { campaign_id: string; campaign_title: string;
+type CampaignRow = Metrics & { campaign_id: string; campaign_title: string; reviewer_names?: string[];
   launched_at: string | null; campaign_due_at: string | null; completion_percent: number }
 type TargetRow = Metrics & { target_type: string; campaign_count: number; campaigns: CampaignRow[];
   target_id: string; target_title?: string; revision_number?: number | null;
   revision_date?: string | null; completion_percent: number }
 type EmployeeRow = Metrics & { employee_id: string; bitrix_id: number; first_name: string;
-  last_name: string; department_ids: number[]; completion_percent: number }
+  last_name: string; employee_updated_at?: string; department_ids: number[]; position: string | null; photo_url: string | null; completion_percent: number }
 type Overview = { summary: Summary; rows: (TargetRow | EmployeeRow)[]; total: number; offset: number; limit: number }
 type Attempt = { id: string; status: string; attempt_no: number; correct_count: number | null;
   auto_count: number | null; reward_points?: number; review_id: string | null }
@@ -21,6 +21,7 @@ type Assignment = { id: string; campaign_id: string; campaign_title: string; tar
   target_title?: string; revision_number?: number | null; reviewer_names?: string[];
   confirmation_method?: string | null;
   employee_id: string; employee_name: string; bitrix_id: number; department_ids: number[];
+  position: string | null; photo_url: string | null;
   status: string; is_overdue: boolean; assigned_at: string; due_at: string | null;
   completed_at: string | null; attempts: Attempt[] }
 type AssignmentPage = { rows: Assignment[]; total: number; offset: number; limit: number }
@@ -96,7 +97,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [departments, setDepartments] = useState<Department[]>([])
   const [reviewers, setReviewers] = useState<Reviewer[]>([])
-  const [selection, setSelection] = useState<{ id: string; name: string; group: Group } | null>(null)
+  const [selection, setSelection] = useState<{ id: string; name: string; group: Group; person?: EmployeeRow } | null>(null)
   const [selectedAssignment, setSelectedAssignment] = useState<string | null>(null)
   const [assignments, setAssignments] = useState<AssignmentPage | null>(null)
   const [assignmentOffset, setAssignmentOffset] = useState(0)
@@ -214,14 +215,15 @@ export default function ReviewOverview({ context, onOpenReview }: {
     {overview && <MetricsStrip summary={overview.summary} context={context} />}
     {selectedAssignment ? <ReviewAssignment id={selectedAssignment} onBack={() => { setSelectedAssignment(null); setRefresh(value => value + 1) }} onOpenReview={onOpenReview} /> : selection ? <div className="review-selection">
       <button className="back" onClick={() => setSelection(null)}>← Назад к списку</button>
-      <div className="heading"><div><h2>{selection.name}</h2><p>Назначения только из активных кампаний этого раздела.</p></div></div>
+      <div className="heading"><div>{selection.person ? <div className="review-person"><span className="review-avatar" aria-hidden="true">{selection.person.photo_url ? <img src={selection.person.photo_url} alt="" /> : <>{selection.person.first_name.slice(0, 1)}{selection.person.last_name.slice(0, 1)}</>}</span><div><h2>{selection.name}</h2><p>{[selection.person.position, selection.person.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ')].filter(Boolean).join(' · ') || `Битрикс24 #${selection.person.bitrix_id}`}</p></div></div> : <h2>{selection.name}</h2>}<p>Назначения только из активных кампаний этого раздела.</p>{selection.person?.employee_updated_at && <p>Данные сотрудника обновлены {new Date(selection.person.employee_updated_at).toLocaleString('ru-RU')}</p>}</div></div>
+      {selection.person && <div className="review-metrics"><div><small>Назначено</small><strong>{selection.person.assignments}</strong></div><div><small>Завершено</small><strong>{selection.person.completed}</strong></div><div><small>В работе и проверке</small><strong>{selection.person.in_progress + selection.person.pending_review + selection.person.returned}</strong></div><div><small>Просрочено</small><strong>{selection.person.overdue}</strong></div>{context === 'courses' && <div><small>Прогресс</small><strong>{selection.person.progress_percent}%</strong></div>}</div>}
       {!assignments ? <p role="status">Загружаем назначения…</p> : <>
         <p className="review-count">Отображено {assignments.rows.length} из {assignments.total}</p>
         <div className="table"><table><thead><tr><th>{selection.group === 'employees' ? 'Материал / курс' : 'Сотрудник'}</th><th>Кампания</th><th>Статус</th><th>Подтверждение</th><th>Срок</th><th>Попытки</th><th></th></tr></thead><tbody>
           {assignments.rows.map(row => <tr key={row.id}><td>{selection.group === 'employees'
             ? <><b>{row.target_title || row.campaign_title}</b>{row.revision_number && <small>Редакция № {row.revision_number}</small>}</>
             : <>{row.employee_name} <small>#{row.bitrix_id}</small></>}</td>
-            <td>{row.campaign_title}{row.reviewer_names?.length ? <small>Ответственные: {row.reviewer_names.join(', ')}</small> : null}</td>
+            <td>{row.campaign_title}<small>#{row.campaign_id.slice(0, 8)}</small>{row.reviewer_names?.length ? <small>Ответственные: {row.reviewer_names.join(', ')}</small> : null}</td>
             <td>{statusNames[row.status] ?? row.status}{row.is_overdue && ' · просрочено'}</td>
             <td>{row.confirmation_method ? methodNames[row.confirmation_method] || row.confirmation_method : '—'}</td>
             <td>{dateLabel(row.due_at)}<small>Назначено {dateLabel(row.assigned_at)}</small></td><td>{row.attempts.length ? row.attempts.map(attempt =>
@@ -243,7 +245,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
               {target.revision_date && ` · ${dateLabel(target.revision_date)}`}</p></div>
             <span>{target.campaign_count} кампаний · {target.assignments} назначений · {target.completed} завершено</span></div>
           <div className="table"><table><thead><tr><th>Активная кампания</th><th>Участники</th><th>Завершено</th><th>В процессе</th>{context === 'courses' && <th>Прогресс</th>}<th>Просрочено</th><th>Срок</th><th></th></tr></thead><tbody>
-            {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td><b>{campaign.campaign_title}</b><small>#{campaign.campaign_id.slice(0, 8)} · запуск {dateLabel(campaign.launched_at)}</small></td>
+            {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td><b>{campaign.campaign_title}</b><small>#{campaign.campaign_id.slice(0, 8)} · запуск {dateLabel(campaign.launched_at)}</small>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
               <td>{campaign.assignments}</td><td>{campaign.completed} · {campaign.completion_percent}%</td>
               <td>{campaign.in_progress + campaign.pending_review + campaign.returned}</td>
               {context === 'courses' && <td>{campaign.progress_percent}%</td>}
@@ -251,13 +253,13 @@ export default function ReviewOverview({ context, onOpenReview }: {
               <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: campaign.campaign_id, name: campaign.campaign_title, group }) }}>Открыть</button></td></tr>)}
           </tbody></table></div>
         </section>)}</div> : <div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначено</th><th>Завершено</th><th>В процессе</th>{context === 'courses' && <th>Прогресс</th>}<th>Просрочено</th><th></th></tr></thead><tbody>
-          {(overview.rows as EmployeeRow[]).map(person => <tr key={person.employee_id}><td><span className="review-person"><span className="review-avatar" aria-hidden="true">{person.first_name.slice(0, 1)}{person.last_name.slice(0, 1)}</span><span><b>{personName(person)}</b>
-            <small>{person.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ') || `Битрикс24 #${person.bitrix_id}`}</small></span></span></td>
+          {(overview.rows as EmployeeRow[]).map(person => <tr key={person.employee_id}><td><span className="review-person"><span className="review-avatar" aria-hidden="true">{person.photo_url ? <img src={person.photo_url} alt="" /> : <>{person.first_name.slice(0, 1)}{person.last_name.slice(0, 1)}</>}</span><span><b>{personName(person)}</b>
+            <small>{[person.position, person.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ') || `Битрикс24 #${person.bitrix_id}`].filter(Boolean).join(' · ')}</small></span></span></td>
             <td>{person.assignments}</td><td>{person.completed}</td>
             <td>{person.in_progress + person.pending_review + person.returned}</td>
             {context === 'courses' && <td>{person.progress_percent}%</td>}
             <td>{person.overdue}</td>
-            <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: person.employee_id, name: personName(person), group }) }}>Открыть</button></td></tr>)}
+            <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: person.employee_id, name: personName(person), group, person }) }}>Открыть</button></td></tr>)}
         </tbody></table></div>}{overview.rows.length === 0 && <div className="empty">Активных назначений по фильтру нет.</div>}
       {overview.total > PAGE && <div className="review-pages"><button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Назад</button>
         <span>{offset + 1}–{Math.min(offset + PAGE, overview.total)} из {overview.total}</span>

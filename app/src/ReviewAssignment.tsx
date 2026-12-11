@@ -5,9 +5,11 @@ type Attempt = { id: string; attempt_no: number; course_item_id: string | null; 
   started_at: string; review_id: string | null }
 type History = { id: string; action: string; reason: string; occurred_at: string; details: Record<string, unknown> }
 type Section = { id: string; title: string; items: { id: string; title: string; kind: string;
-  required: boolean; completed_at: string | null }[] }
+  required: boolean; completed_at: string | null; status: string; attempt_count: number }[] }
 type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_title: string;
-  department_titles?: string[];
+  campaign_id: string; reviewer_names: string[]; confirmation_method: string | null;
+  has_standalone_test?: boolean;
+  department_titles?: string[]; position: string | null; photo_url: string | null;
   target_title: string; target_type: string; status: string; is_overdue: boolean;
   assigned_at: string; due_at: string | null; completed_at: string | null;
   revision_number: number | null; revision_date: string | null;
@@ -25,6 +27,9 @@ const statusNames: Record<string, string> = {
   not_started: 'Не приступил', in_progress: 'В процессе', pending_review: 'Ожидает проверки',
   returned: 'Возвращено', completed: 'Завершено', exempted: 'Освобождён', cancelled: 'Отменено',
 }
+const confirmationNames: Record<string, string> = {
+  manual: 'Подтверждено проверяющим', test: 'Тест сдан', button: 'Подтверждено кнопкой',
+}
 
 function when(value: string | null): string {
   return value ? new Date(value).toLocaleString('ru-RU') : '—'
@@ -38,7 +43,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
   const [action, setAction] = useState<Action | null>(null)
   const [reason, setReason] = useState('')
   const [due, setDue] = useState('')
-  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [allowanceItemId, setAllowanceItemId] = useState<string | null>(null)
   const [reminderId, setReminderId] = useState('')
   const [busy, setBusy] = useState(false)
   const pendingReview = detail?.status === 'pending_review'
@@ -55,8 +60,9 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
     return () => controller.abort()
   }, [id])
 
-  function choose(next: Action, selectedAttempt: Attempt | null = null) {
-    setAction(next); setAttempt(selectedAttempt); setReason(''); setDue(''); setError('')
+  function choose(next: Action, selectedAttempt: Attempt | null = null, itemId: string | null = null) {
+    setAllowanceItemId(itemId || selectedAttempt?.course_item_id || null)
+    setAction(next); setReason(''); setDue(''); setError('')
     if (next === 'remind') setReminderId(crypto.randomUUID())
   }
 
@@ -66,7 +72,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
       : action === 'exempt' ? `/assignments/${id}/exempt`
       : action === 'confirm' ? `/assignments/${id}/confirm-complete`
       : action === 'remind' ? `/assignments/${id}/remind`
-      : attempt?.course_item_id ? `/assignments/${id}/items/${attempt.course_item_id}/attempt-allowances`
+      : allowanceItemId ? `/assignments/${id}/items/${allowanceItemId}/attempt-allowances`
       : `/assignments/${id}/${detail.target_type === 'course_test' ? 'test' : 'revision'}/attempt-allowances`
     if (action === 'due' && !due) return
     if (!window.confirm(`${labels[action]} для ${detail.employee_name}? Причина будет записана в историю.`)) return
@@ -94,20 +100,24 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
     {error && <div className="error" role="alert">{error}</div>}
     {!detail ? <p role="status">Загружаем карточку…</p> : <>
       {detail.target_type === 'course' && <div className="crumb">{detail.target_title} / {detail.employee_name}</div>}
-      <div className="heading"><div className="review-person"><span className="review-avatar" aria-hidden="true">{detail.employee_name.split(' ').map(part => part.slice(0, 1)).slice(0, 2).join('')}</span><div><h2>{detail.employee_name}</h2><p>{detail.department_titles?.join(', ') || `Битрикс24 #${detail.bitrix_id}`} · {detail.campaign_title}</p></div></div>
+      <div className="heading"><div className="review-person"><span className="review-avatar" aria-hidden="true">{detail.photo_url ? <img src={detail.photo_url} alt="" /> : detail.employee_name.split(' ').map(part => part.slice(0, 1)).slice(0, 2).join('')}</span><div><h2>{detail.employee_name}</h2><p>{[detail.position, detail.department_titles?.join(', ') || `Битрикс24 #${detail.bitrix_id}`, detail.campaign_title].filter(Boolean).join(' · ')}</p></div></div>
         <span className="review-state">{statusNames[detail.status] ?? detail.status}{detail.is_overdue && ' · просрочено'}</span></div>
       <div className="review-detail-grid">
         <div><small>Материал</small><b>{detail.target_title}{detail.revision_number && ` · редакция № ${detail.revision_number}`}</b></div>
         <div><small>Назначено</small><b>{when(detail.assigned_at)}</b></div>
         <div><small>Срок</small><b>{when(detail.due_at)}</b></div>
         <div><small>Завершено</small><b>{when(detail.completed_at)}</b></div>
+        <div><small>Кампания</small><b>{detail.campaign_title} · {detail.campaign_id.slice(0, 8)}</b></div>
+        <div><small>Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
+        <div><small>Способ подтверждения</small><b>{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || detail.confirmation_method : 'Пока не подтверждено'}</b></div>
         {detail.target_type === 'course' && <><div><small>Обязательные элементы</small><b>{detail.required_done} из {detail.required_total} · {detail.required_total ? Math.round(100 * detail.required_done / detail.required_total) : 0}%</b></div>
           <div><small>Курс обновлён</small><b>{when(detail.course_updated_at || null)}</b></div></>}
       </div>
       {detail.sections.length > 0 && <div className="review-course-program"><h3>Программа курса</h3>{detail.sections.map(section =>
-        <div key={section.id}><h4>{section.title}</h4>{section.items.map(item => <p key={item.id}>
-          {item.kind === 'test' ? 'Тест' : 'Статья'} · {item.title} · {item.completed_at ? `Завершено ${when(item.completed_at)}` : 'Не завершено'}
-          {!item.required && ' · необязательный'}</p>)}</div>)}</div>}
+        <div key={section.id}><h4>{section.title}</h4>{section.items.map(item => <div key={item.id} className="review-program-item">
+          <div><b>{item.kind === 'test' ? 'Тест' : 'Статья'} · {item.title}</b><span>{item.completed_at ? `Завершено ${when(item.completed_at)}` : statusNames[item.status] || item.status}{!item.required && ' · необязательный'}{detail.is_overdue && !item.completed_at && ' · просрочено'}</span></div>
+          {item.kind === 'test' && <details><summary>Попытки: {item.attempt_count}</summary>{detail.attempts.filter(row => row.course_item_id === item.id).map(row => <p key={row.id}>№ {row.attempt_no} · {row.status} · {row.correct_count ?? '—'}/{row.auto_count ?? '—'}{row.review_id && <button onClick={() => onOpenReview(row.review_id!)}>Ответы и проверка</button>}</p>)}{item.attempt_count === 0 && <p>Попыток пока нет.</p>}<button disabled={isClosed} onClick={() => choose('attempt', null, item.id)}>Выдать попытку для «{item.title}»</button></details>}
+        </div>)}</div>)}</div>}
       <div className="review-detail-actions">{pendingReview
         ? <button className="primary" onClick={() => onOpenReview(pendingReview)}>Проверить ответ</button>
         : <button className="primary" disabled={isClosed} title={isClosed ? 'Назначение уже закрыто' : undefined}
@@ -120,6 +130,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
             onClick={() => onOpenReview(row.review_id!)}>Ответы попытки № {row.attempt_no}</button>)}
           <button disabled={isClosed} onClick={() => choose('confirm')}>Подтвердить вручную</button>
           <button disabled={isClosed} onClick={() => choose('exempt')}>Освободить</button>
+          {detail.has_standalone_test && <button disabled={isClosed} onClick={() => choose('attempt')}>Выдать дополнительную попытку теста</button>}
           <button onClick={() => document.getElementById('review-attempt-history')?.scrollIntoView()}>Открыть историю попыток</button>
           <button onClick={() => document.getElementById('review-assignment-history')?.scrollIntoView()}>Открыть историю действий</button>
         </div></details></div>

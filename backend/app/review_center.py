@@ -78,6 +78,7 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
         AssignmentCampaign.reviewer_ids,
         AssignmentCampaign.launched_at, AssignmentCampaign.due_at.label("campaign_due_at"),
         Employee.bitrix_id, Employee.first_name, Employee.last_name, Employee.department_ids,
+        Employee.position, Employee.photo_url, Employee.updated_at.label("employee_updated_at"),
         required_total.label("required_total"), required_done.label("required_done"),
     ).join(AssignmentCampaign, AssignmentCampaign.id == Assignment.campaign_id
     ).join(Employee, Employee.id == Assignment.employee_id
@@ -202,7 +203,8 @@ def review_overview(context: str = Query(default="materials", pattern="^(materia
         statement = statement.order_by(func.max(source.c.launched_at).desc().nullslast(), source.c.target_id)
     else:
         keys = (source.c.employee_id, source.c.bitrix_id, source.c.first_name,
-                source.c.last_name, source.c.department_ids)
+                source.c.last_name, source.c.department_ids, source.c.position, source.c.photo_url,
+                source.c.employee_updated_at)
         statement = select(*keys, *(column.label(name) for name, column in metrics.items())
         ).group_by(*keys)
         statement = statement.order_by(source.c.last_name, source.c.first_name, source.c.employee_id)
@@ -213,13 +215,19 @@ def review_overview(context: str = Query(default="materials", pattern="^(materia
     if group == "targets" and rows:
         selected_ids = [row["target_id"] for row in rows]
         campaign_keys = (source.c.campaign_id, source.c.campaign_title, source.c.target_type,
-            source.c.target_id, source.c.launched_at, source.c.campaign_due_at)
+            source.c.target_id, source.c.launched_at, source.c.campaign_due_at, source.c.reviewer_ids)
         campaign_rows = db.execute(select(*campaign_keys,
             *(column.label(name) for name, column in metrics.items()))
             .where(source.c.target_id.in_(selected_ids)).group_by(*campaign_keys)
             .order_by(source.c.launched_at.desc().nullslast(), source.c.campaign_id)).mappings().all()
+        reviewer_ids = {int(value) for campaign in campaign_rows for value in campaign["reviewer_ids"]
+            if str(value).isdigit()}
+        names = {person.bitrix_id: f"{person.first_name} {person.last_name}".strip()
+            for person in db.scalars(select(Employee).where(Employee.bitrix_id.in_(reviewer_ids))).all()}
         for campaign in campaign_rows:
             item = dict(campaign)
+            item["reviewer_names"] = [names.get(int(value), f"Битрикс24 #{value}")
+                for value in item.pop("reviewer_ids") if str(value).isdigit()]
             key = (item["target_type"], item["target_id"])
             item["campaign_id"] = str(item["campaign_id"])
             item["target_id"] = str(item["target_id"])
@@ -255,7 +263,7 @@ def review_overview(context: str = Query(default="materials", pattern="^(materia
         for key in ("campaign_id", "target_id", "employee_id"):
             if key in data:
                 data[key] = str(data[key])
-        for key in ("launched_at", "campaign_due_at"):
+        for key in ("launched_at", "campaign_due_at", "employee_updated_at"):
             if key in data and data[key] is not None:
                 data[key] = data[key].isoformat()
         data["completion_percent"] = (round(100 * data["completed"] / data["assignments"])
@@ -375,6 +383,7 @@ def review_assignments(context: str = Query(pattern="^(materials|courses)$"),
             "confirmation_method": method,
             "bitrix_id": row["bitrix_id"],
             "employee_name": f'{row["first_name"]} {row["last_name"]}'.strip(),
+            "position": row["position"], "photo_url": row["photo_url"],
             "department_ids": row["department_ids"], "status": row["status"],
             "is_overdue": bool(row["due_at"] and row["due_at"] < now and row["status"] not in FINISHED),
             "assigned_at": row["assigned_at"].isoformat(),
@@ -403,6 +412,14 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
         TestCompletionReward.assignment_id == assignment.id)).all()}
     reviews = {row.attempt_id: row for row in db.scalars(select(ReviewTask).where(
         ReviewTask.attempt_id.in_([attempt.id for attempt in attempts]))).all()} if attempts else {}
+    reviewers = {person.bitrix_id: f"{person.first_name} {person.last_name}".strip()
+        for person in db.scalars(select(Employee).where(Employee.bitrix_id.in_(
+            [int(value) for value in campaign.reviewer_ids if str(value).isdigit()]))).all()}
+    manual = any(action.action == "confirm_complete" for action in actions)
+    passed = any(attempt.status == "passed" for attempt in attempts)
+    confirmation_method = ("manual" if manual else "test" if passed else
+        "button" if assignment.status == "completed" and campaign.target_type in
+        ("article_revision", "course_article") else None)
     target_title = campaign.title
     revision = None
     course = None
@@ -432,10 +449,17 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
                 Article.id.in_(article_ids))).all()} if article_ids else {}
             tests = {row.id: row.title for row in db.scalars(select(TestDefinition).where(
                 TestDefinition.id.in_(test_ids))).all()} if test_ids else {}
+            attempts_by_item = {}
+            for attempt in attempts:
+                if attempt.course_item_id is not None:
+                    attempts_by_item.setdefault(attempt.course_item_id, []).append(attempt)
             sections = [{"id": str(section.id), "title": section.title,
                 "items": [{"id": str(item.id), "kind": item.kind,
                     "title": articles.get(item.article_id) if item.article_id else tests.get(item.test_id, "Тест"),
-                    "required": item.required, "completed_at": done[item.id].isoformat() if item.id in done else None}
+                    "required": item.required, "completed_at": done[item.id].isoformat() if item.id in done else None,
+                    "status": "completed" if item.id in done else (
+                        attempts_by_item[item.id][0].status if item.id in attempts_by_item else "not_started"),
+                    "attempt_count": len(attempts_by_item.get(item.id, []))}
                     for item in items if item.section_id == section.id]}
                 for section in course_sections]
     elif campaign.target_type == "course_article":
@@ -445,14 +469,22 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
         test = db.get(TestDefinition, campaign.target_id)
         target_title = test.title if test else campaign.title
     now = datetime.now(timezone.utc)
+    has_standalone_test = campaign.target_type == "course_test" or (
+        campaign.target_type == "article_revision" and db.scalar(select(TestDefinition.id).where(
+            TestDefinition.article_revision_id == campaign.target_id)) is not None)
     return {
         "id": str(assignment.id), "campaign_id": str(campaign.id), "campaign_title": campaign.title,
+        "has_standalone_test": has_standalone_test,
+        "reviewer_names": [reviewers[int(value)] for value in campaign.reviewer_ids
+            if str(value).isdigit() and int(value) in reviewers],
+        "confirmation_method": confirmation_method,
         "target_type": campaign.target_type, "target_title": target_title,
         "revision_number": revision.revision_no if revision else None,
         "revision_date": revision.revision_date.isoformat() if revision else None,
         "course_updated_at": course_updated_at,
         "employee_id": str(employee.id), "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
         "bitrix_id": employee.bitrix_id, "department_ids": employee.department_ids,
+        "position": employee.position, "photo_url": employee.photo_url,
         "department_titles": department_titles,
         "status": assignment.status,
         "is_overdue": bool(assignment.due_at and assignment.due_at < now and assignment.status not in FINISHED),

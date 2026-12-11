@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_employee
 from app.db import get_db
+from app.media_watch import require_watched_videos
 from app.models import (Article, ArticleRevision, Assignment, AssignmentCampaign, Course,
                         CourseItem, CourseSection, Employee, ItemCompletion, RevisionAcknowledgement, TestDefinition)
 
@@ -140,10 +141,14 @@ def acknowledge_item(assignment_id: uuid.UUID, item_id: uuid.UUID, db: Session =
         raise HTTPException(404)
     if item.kind != "article":
         raise HTTPException(409, "Test requires an attempt")
+    article = db.get(Article, item.article_id) if item.article_id else None
+    if article is None:
+        raise HTTPException(404)
     completed = db.scalar(select(ItemCompletion).where(ItemCompletion.assignment_id == assignment_id,
                                                         ItemCompletion.course_item_id == item_id))
     if completed is not None:
         return {"completed": True, "assignment_status": assignment.status}
+    require_watched_videos(db, assignment, article.body)
     course = db.get(Course, campaign.target_id)
     if course is None:
         raise HTTPException(404)
@@ -174,6 +179,10 @@ def acknowledge_revision(assignment_id: uuid.UUID, db: Session = Depends(get_db)
         raise HTTPException(409, "Start assignment first")
     if db.scalar(select(RevisionAcknowledgement.id).where(RevisionAcknowledgement.assignment_id == assignment_id)):
         return {"completed": True, "assignment_status": assignment.status}
+    revision = db.get(ArticleRevision, campaign.target_id)
+    if revision is None:
+        raise HTTPException(404)
+    require_watched_videos(db, assignment, revision.body_snapshot)
     db.add(RevisionAcknowledgement(assignment_id=assignment.id, article_revision_id=campaign.target_id,
         completed_at=datetime.now(timezone.utc), method="button"))
     has_test = db.scalar(select(TestDefinition.id).where(TestDefinition.article_revision_id == campaign.target_id))
@@ -195,6 +204,10 @@ def acknowledge_standalone_article(assignment_id: uuid.UUID, db: Session = Depen
         return {"completed": True, "assignment_status": assignment.status}
     if assignment.status != "in_progress":
         raise HTTPException(409, "Start assignment first")
+    article = db.get(Article, campaign.target_id)
+    if article is None:
+        raise HTTPException(404)
+    require_watched_videos(db, assignment, article.body)
     assignment.status = "completed"
     assignment.completed_at = datetime.now(timezone.utc)
     db.commit()

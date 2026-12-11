@@ -77,6 +77,9 @@ def test_revision_full_test_and_independent_copy():
             json={"answers": {question_id: {"option_ids": [correct_id]}}})
         assert submitted.status_code == 200 and submitted.json()["status"] == "passed"
         assert client.get(f"/my/assignments/{assignment_id}", headers=learner_headers).json()["status"] == "completed"
+        assert client.post(f"/admin/assignments/{assignment_id}/revision/attempt-allowances",
+            headers=editor_headers, json={"delta": 1, "reason": "Closed assignment must reject changes",
+                                         "confirmed": True}).status_code == 409
         copied = client.post(f"/admin/knowledge/articles/{article_id}/revisions", headers=editor_headers,
             json={"revision_date": "2026-11-26", "description": "Copied test",
                   "row_version": 1, "completion_mode": "full_test", "copy_test_id": test_id})

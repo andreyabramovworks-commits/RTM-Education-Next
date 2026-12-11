@@ -1,4 +1,6 @@
 import re
+import math
+import subprocess
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,6 +72,19 @@ def valid_signature(extension: str, header: bytes) -> bool:
     return False
 
 
+def probe_video_duration(path: Path) -> float:
+    try:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            capture_output=True, text=True, timeout=15, check=True)
+        duration = float(probe.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise HTTPException(422, "Video file cannot be played") from exc
+    if not math.isfinite(duration) or duration <= 0 or duration > 24 * 3600:
+        raise HTTPException(422, "Invalid video duration")
+    return duration
+
+
 def media_in_body(value: object, asset_id: str) -> bool:
     if isinstance(value, dict):
         attrs = value.get("attrs")
@@ -84,6 +99,19 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
     if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["editor"]:
         return True
     if asset.kind == "image":
+        folders = db.scalars(select(KnowledgeFolder)).all()
+        placements = db.scalars(select(FolderArticle)).all()
+        visible = visible_article_ids(db, employee, folders, placements)
+        by_id = {folder.id: folder for folder in folders}
+        for placement in placements:
+            if placement.article_id not in visible:
+                continue
+            cursor = placement.folder_id
+            while cursor in by_id:
+                folder = by_id[cursor]
+                if folder.cover_asset_id == asset.id:
+                    return True
+                cursor = folder.parent_id
         attempt_ids = db.scalars(select(TestAttempt.id).join(Assignment,
             TestAttempt.assignment_id == Assignment.id).where(Assignment.employee_id == employee.id)).all()
         if attempt_ids:
@@ -144,8 +172,9 @@ async def upload_media(kind: str = Form(), file: UploadFile = File(), db: Sessio
                     raise HTTPException(413, "Media file is too large")
                 output.write(chunk)
                 chunk = await file.read(1024 * 1024)
+        duration = probe_video_duration(path) if kind == "video" else None
         asset = MediaAsset(id=asset_id, kind=kind, source_type="upload", original_filename=original,
-            mime_type=TYPES[extension][1], byte_length=total, storage_path=str(path),
+            mime_type=TYPES[extension][1], byte_length=total, duration_seconds=duration, storage_path=str(path),
             created_by=actor.id, created_at=datetime.now(timezone.utc))
         db.add(asset)
         db.commit()
@@ -178,6 +207,7 @@ def media_info(asset_id: uuid.UUID, db: Session = Depends(get_db), employee: Emp
         raise HTTPException(404)
     return {"id": str(asset.id), "kind": asset.kind, "source_type": asset.source_type,
             "title": asset.original_filename, "mime_type": asset.mime_type,
+            "duration_seconds": asset.duration_seconds,
             "embed_url": asset.rutube_url if asset.source_type == "rutube" else None,
             "file_url": f"/education-next/api/media/{asset.id}" if asset.source_type == "upload" else None}
 

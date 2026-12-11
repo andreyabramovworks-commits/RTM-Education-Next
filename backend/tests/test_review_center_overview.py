@@ -125,9 +125,11 @@ def test_review_center_separates_campaigns_and_deduplicates_employees():
         assert completed_row["confirmation_method"] == "button"
         assert completed_row["reviewer_names"] == ["Review Teacher"]
         assert next(row for row in details.json()["rows"] if row["employee_name"] == "Bob Reader")["is_overdue"]
-        one = client.get(f'/admin/review-center/assignments/{details.json()["rows"][0]["id"]}', headers=headers)
+        one = client.get(f'/admin/review-center/assignments/{completed_row["id"]}', headers=headers)
         assert one.status_code == 200, one.text
         assert one.json()["campaign_id"] == str(campaign_ids[0])
+        assert one.json()["reviewer_names"] == ["Review Teacher"]
+        assert one.json()["confirmation_method"] == "button"
         assert one.json()["department_titles"]
         assert one.json()["history"] == [] and one.json()["attempts"] == []
         bob_assignment = next(row for row in details.json()["rows"] if row["employee_name"] == "Bob Reader")

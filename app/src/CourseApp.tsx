@@ -60,6 +60,27 @@ export default function CourseApp() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [titleForm, setTitleForm] = useState<{ kind: 'course' | 'section' | 'rename' | 'article' | 'test'; section?: Section } | null>(null)
+  const [titleValue, setTitleValue] = useState('')
+
+  function showTitleForm(kind: 'course' | 'section' | 'rename' | 'article' | 'test', section?: Section) {
+    setTitleValue(kind === 'rename' ? section?.title || '' : '')
+    setTitleForm({ kind, section })
+    setError('')
+  }
+
+  async function submitTitleForm() {
+    const form = titleForm
+    const title = titleValue.trim()
+    if (!form || !title || saving) return
+    let completed = false
+    if (form.kind === 'course') completed = await create(title)
+    else if (form.kind === 'section') completed = await addSection(title)
+    else if (form.kind === 'rename' && form.section) completed = await renameSection(form.section, title)
+    else if (form.kind === 'article' && form.section) completed = await addArticle(form.section, title)
+    else if (form.kind === 'test' && form.section) completed = await addTest(form.section, title)
+    if (completed) { setTitleForm(null); setTitleValue('') }
+  }
 
   useEffect(() => {
     request<User>('/auth/me').then(setUser).catch(e => setError(e.message)).finally(() => setLoading(false))
@@ -117,14 +138,13 @@ export default function CourseApp() {
       setMaterialTarget({ type, id, title })
     } catch (e) { setError((e as Error).message) }
   }
-  async function create() {
-    const title = window.prompt('Название курса')?.trim()
-    if (!title) return
+  async function create(title: string) {
     setSaving(true); setError('')
     try {
       const created = await request<Course>('/admin/courses', { method: 'POST', body: JSON.stringify({ title }) })
       setCourses(old => [created, ...old]); await open(created.id)
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
   async function copyCourse() {
     if (!course || !window.confirm(`Создать независимую копию курса «${course.title}»?`)) return
@@ -142,36 +162,34 @@ export default function CourseApp() {
       setCourse({ ...course, ...updated }); setCourses(old => old.map(item => item.id === updated.id ? updated : item))
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
-  async function addSection() {
-    if (!course) return
-    const title = window.prompt('Название раздела')?.trim()
-    if (!title) return
+  async function addSection(title: string) {
+    if (!course) return false
     setSaving(true); setError('')
     try {
       const section = await request<Section & { row_version: number }>(`/admin/courses/${course.id}/sections`, { method: 'POST', body: JSON.stringify({ title, row_version: course.row_version }) })
       setCourse({ ...course, row_version: section.row_version, sections: [...(course.sections ?? []), section] })
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
-  async function renameSection(section: Section) {
-    if (!course) return
-    const title = window.prompt('Название раздела', section.title)?.trim()
-    if (!title || title === section.title) return
+  async function renameSection(section: Section, title: string) {
+    if (!course) return false
+    if (title === section.title) return true
     setSaving(true); setError('')
     try {
       const changed = await request<Section & { row_version: number }>(`/admin/courses/${course.id}/sections/${section.id}`, { method: 'PUT', body: JSON.stringify({ title, row_version: course.row_version }) })
       setCourse({ ...course, row_version: changed.row_version, sections: course.sections?.map(row => row.id === section.id ? { ...row, title: changed.title } : row) })
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
-  async function addArticle(section: Section) {
-    if (!course) return
-    const title = window.prompt('Название статьи курса')?.trim()
-    if (!title) return
+  async function addArticle(section: Section, title: string) {
+    if (!course) return false
     setSaving(true); setError('')
     try {
       const created = await request<CourseItem & { row_version: number }>(`/admin/courses/${course.id}/sections/${section.id}/articles`, { method: 'POST', body: JSON.stringify({ title, row_version: course.row_version }) })
       setCourse({ ...course, row_version: created.row_version, sections: course.sections?.map(row => row.id === section.id ? { ...row, items: [...(row.items ?? []), created] } : row) })
       setCourseArticleId(created.article_id)
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
   async function copyItem(section: Section, item: CourseItem) {
     if (!course || !window.confirm(`Создать независимую копию материала «${item.title}» в разделе «${section.title}»?`)) return
@@ -182,16 +200,15 @@ export default function CourseApp() {
       await open(course.id)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
-  async function addTest(section: Section) {
-    if (!course) return
-    const title = window.prompt('Название теста')?.trim()
-    if (!title) return
+  async function addTest(section: Section, title: string) {
+    if (!course) return false
     setSaving(true); setError('')
     try {
       const created = await request<CourseItem & { row_version: number }>(`/admin/courses/${course.id}/sections/${section.id}/tests`, { method: 'POST', body: JSON.stringify({ title, row_version: course.row_version }) })
       setCourse({ ...course, row_version: created.row_version, sections: course.sections?.map(row => row.id === section.id ? { ...row, items: [...(row.items ?? []), created] } : row) })
       setCourseTestId(created.test_id)
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      return true
+    } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
   async function returnFromArticle() {
     setCourseArticleId(null)
@@ -263,6 +280,11 @@ export default function CourseApp() {
       <Suspense fallback={<p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
       {error && <div className="error" role="alert">{error}</div>}
+      {titleForm && <form className="panel title-form" onSubmit={event => { event.preventDefault(); void submitTitleForm() }}>
+        <h2>{titleForm.kind === 'course' ? 'Новый курс' : titleForm.kind === 'section' ? 'Новый раздел' : titleForm.kind === 'rename' ? 'Переименовать раздел' : titleForm.kind === 'article' ? 'Новая статья курса' : 'Новый тест'}</h2>
+        <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
+        <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
+      </form>}
       {!loading && user && view === 'user' && (userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />)}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.editor && <KnowledgePanel mode="admin" role={user.role} />}
@@ -282,14 +304,14 @@ export default function CourseApp() {
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && course && materialTarget && <><CampaignWizard key={selectedMaterialCampaign?.id ?? materialTarget.id} targetType={materialTarget.type} targetId={materialTarget.id} targetTitle={materialTarget.title} initialCampaign={selectedMaterialCampaign} onBack={() => { setMaterialTarget(null); setSelectedMaterialCampaign(null); void open(course.id) }} />{materialCampaigns.length > 0 && <section className="panel"><h2>Кампании материала</h2>{materialCampaigns.map(item => <button key={item.id} onClick={() => setSelectedMaterialCampaign(item)}>{item.title} · {item.status === 'active' ? 'активна' : 'черновик'} · получателей: {item.recipient_count}</button>)}</section>}</>}
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && !coursePreview && !courseArticleId && !courseTestId && !campaignOpen && !materialTarget && (!course ? <>
         <div className="crumb">Рабочее пространство / Курсы</div>
-        <div className="heading"><div><h1>Курсы</h1><p>Черновики и действующие программы обучения.</p></div>{canEdit && <button className="primary" disabled={saving} onClick={create}>Создать курс</button>}</div>
+        <div className="heading"><div><h1>Курсы</h1><p>Черновики и действующие программы обучения.</p></div>{canEdit && <button className="primary" disabled={saving} onClick={() => showTitleForm('course')}>Создать курс</button>}</div>
         <div className="search"><input aria-label="Поиск по названию курса" placeholder="Поиск по названию курса" value={search} onChange={e => setSearch(e.target.value)} /><span>Курсов: {courses.length}</span></div>
         <div className="table"><table><thead><tr><th>Курс</th><th>Статус</th><th>Режим</th><th>Изменён</th></tr></thead><tbody>{courses.map(item => <tr key={item.id} tabIndex={0} onClick={() => open(item.id)} onKeyDown={e => e.key === 'Enter' && open(item.id)}><td><b>{item.title}</b></td><td>{item.status === 'draft' ? 'Черновик' : item.status}</td><td>{item.mode === 'free' ? 'Свободный' : 'Последовательный'}</td><td>{new Date(item.updated_at).toLocaleDateString('ru-RU')}</td></tr>)}</tbody></table>{courses.length === 0 && <div className="empty">Курсов пока нет.</div>}</div>
       </> : <>
         <button className="back" onClick={() => { setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>← К курсам</button>
         <div className="heading"><div><h1>{course.title}</h1><p>{course.status === 'active' ? 'Доступен для назначения' : 'Черновик'} · версия {course.row_version}</p></div><div className="course-actions">{canEdit && <button className="primary" onClick={save} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить'}</button>}{canEdit && <button onClick={() => setCoursePreview(true)} disabled={saving}>Предпросмотр курса</button>}{canEdit && <button onClick={copyCourse} disabled={saving}>Создать копию</button>}{canEdit && course.status === 'draft' && <button onClick={activateCourse} disabled={saving}>Сделать доступным</button>}{course.status === 'active' && <button onClick={() => setCampaignOpen(true)}>Назначить обучение</button>}</div></div>
         <div className="panel"><label>Название курса<input value={course.title} disabled={!canEdit} onChange={e => setCourse({ ...course, title: e.target.value })} /></label><label>Описание курса<textarea value={course.description} disabled={!canEdit} onChange={e => setCourse({ ...course, description: e.target.value })} /></label><label>Режим прохождения<select value={course.mode} disabled={!canEdit} onChange={e => setCourse({ ...course, mode: e.target.value as Course['mode'] })}><option value="free">Свободный</option><option value="sequential">Последовательный</option></select></label></div>
-        <div className="panel"><div className="panel-head"><h2>Программа</h2>{canEdit && <button disabled={saving} onClick={addSection}>Добавить раздел</button>}</div>{course.sections?.map((section, index) => <section key={section.id} className="course-section" onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id)}><div className="course-section-head"><h3 draggable={canEdit && !saving} onDragStart={e => e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'section', id: section.id }))} title={canEdit ? 'Перетащите для изменения порядка' : undefined}>{index + 1}. {section.title}</h3>{canEdit && <div><button aria-label={`Поднять раздел ${section.title}`} disabled={saving || index === 0} onClick={() => moveSection(index, -1)}>↑</button><button aria-label={`Опустить раздел ${section.title}`} disabled={saving || index === (course.sections?.length ?? 0) - 1} onClick={() => moveSection(index, 1)}>↓</button><button disabled={saving} onClick={() => renameSection(section)}>Переименовать</button><button disabled={saving} onClick={() => addArticle(section)}>Добавить статью</button><button disabled={saving} onClick={() => addTest(section)}>Добавить тест</button><button disabled={saving} onClick={() => setCopyIntoSection(section)}>Копировать из другого курса</button></div>}</div>{section.items?.map(item => <div className="course-item-row" key={item.id}><button className="course-item" draggable={canEdit && !saving} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'item', id: item.id })) }} onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id, item.id)} disabled={item.kind === 'article' ? !item.article_id : !item.test_id} onClick={() => item.kind === 'article' ? item.article_id && setCourseArticleId(item.article_id) : item.test_id && setCourseTestId(item.test_id)}><span>{item.kind === 'article' ? 'Статья' : 'Тест'}</span><b>{item.title}</b><small>{item.required ? 'Обязательно' : 'Необязательно'}</small></button><button className="copy-item" onClick={() => { const id = item.kind === 'article' ? item.article_id : item.test_id; if (id) void openMaterial(item.kind === 'article' ? 'course_article' : 'course_test', id, item.title) }}>Назначить отдельно</button>{canEdit && <button className="copy-item" disabled={saving} onClick={() => copyItem(section, item)}>Копировать</button>}</div>)}{!section.items?.length && <p>В разделе пока нет материалов.</p>}</section>)}{course.sections?.length === 0 && <p>Добавьте первый раздел курса.</p>}</div>
+        <div className="panel"><div className="panel-head"><h2>Программа</h2>{canEdit && <button disabled={saving} onClick={() => showTitleForm('section')}>Добавить раздел</button>}</div>{course.sections?.map((section, index) => <section key={section.id} className="course-section" onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id)}><div className="course-section-head"><h3 draggable={canEdit && !saving} onDragStart={e => e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'section', id: section.id }))} title={canEdit ? 'Перетащите для изменения порядка' : undefined}>{index + 1}. {section.title}</h3>{canEdit && <div><button aria-label={`Поднять раздел ${section.title}`} disabled={saving || index === 0} onClick={() => moveSection(index, -1)}>↑</button><button aria-label={`Опустить раздел ${section.title}`} disabled={saving || index === (course.sections?.length ?? 0) - 1} onClick={() => moveSection(index, 1)}>↓</button><button disabled={saving} onClick={() => showTitleForm('rename', section)}>Переименовать</button><button disabled={saving} onClick={() => showTitleForm('article', section)}>Добавить статью</button><button disabled={saving} onClick={() => showTitleForm('test', section)}>Добавить тест</button><button disabled={saving} onClick={() => setCopyIntoSection(section)}>Копировать из другого курса</button></div>}</div>{section.items?.map(item => <div className="course-item-row" key={item.id}><button className="course-item" draggable={canEdit && !saving} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'item', id: item.id })) }} onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id, item.id)} disabled={item.kind === 'article' ? !item.article_id : !item.test_id} onClick={() => item.kind === 'article' ? item.article_id && setCourseArticleId(item.article_id) : item.test_id && setCourseTestId(item.test_id)}><span>{item.kind === 'article' ? 'Статья' : 'Тест'}</span><b>{item.title}</b><small>{item.required ? 'Обязательно' : 'Необязательно'}</small></button><button className="copy-item" onClick={() => { const id = item.kind === 'article' ? item.article_id : item.test_id; if (id) void openMaterial(item.kind === 'article' ? 'course_article' : 'course_test', id, item.title) }}>Назначить отдельно</button>{canEdit && <button className="copy-item" disabled={saving} onClick={() => copyItem(section, item)}>Копировать</button>}</div>)}{!section.items?.length && <p>В разделе пока нет материалов.</p>}</section>)}{course.sections?.length === 0 && <p>Добавьте первый раздел курса.</p>}</div>
       </>)}
       {!loading && user && view === 'admin' && adminTab === 'courses' && course && !coursePreview && !campaignOpen && !courseArticleId && !courseTestId && courseCampaigns.length > 0 && <div className="panel"><h2>Кампании курса</h2><div className="table"><table><thead><tr><th>Кампания</th><th>Статус</th><th>Получатели</th><th></th></tr></thead><tbody>{courseCampaigns.map(item => <tr key={item.id}><td>{item.title}</td><td>{item.status === 'active' ? 'Активна' : 'Черновик'}</td><td>{item.recipient_count}</td><td><button onClick={() => { setSelectedCampaign(item); setCampaignOpen(true) }}>Открыть</button></td></tr>)}</tbody></table></div></div>}
       {course && copyIntoSection && <CopyMaterialDialog targetCourseId={course.id} targetSectionId={copyIntoSection.id}

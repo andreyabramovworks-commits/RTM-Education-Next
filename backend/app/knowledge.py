@@ -12,7 +12,7 @@ from app.catalog_import import apply as apply_catalog_import, preview as preview
 from app.db import get_db
 from app.copying import clone_test_content
 from app.google_documents import GoogleReadError, snapshot_google_nodes
-from app.models import Article, ArticleRevision, Department, Employee, FolderArticle, KnowledgeFolder, KnowledgeGrant, TestDefinition
+from app.models import Article, ArticleRevision, Department, Employee, FolderArticle, KnowledgeFolder, KnowledgeGrant, MediaAsset, TestDefinition
 from app.permissions import require_role
 
 router = APIRouter(tags=["knowledge"])
@@ -34,7 +34,10 @@ def catalog_import_confirm(body: CatalogImportConfirmation, db: Session = Depend
     if not body.confirmed:
         raise HTTPException(400, "Подтвердите однократный импорт")
     records, warnings = read_catalog()
-    result = apply_catalog_import(db, records, employee.id)
+    try:
+        result = apply_catalog_import(db, records, employee.id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     return {**result, "warnings": warnings}
 
 
@@ -42,6 +45,10 @@ class NewFolder(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     description: str = Field(default="", max_length=20000)
     parent_id: uuid.UUID | None = None
+
+
+class FolderCover(BaseModel):
+    asset_id: uuid.UUID | None
 
 
 class NewArticle(BaseModel):
@@ -95,7 +102,8 @@ class PreviewMove(BaseModel):
 
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
-            "title": folder.title, "description": folder.description}
+            "title": folder.title, "description": folder.description,
+            "cover_asset_id": str(folder.cover_asset_id) if folder.cover_asset_id else None}
 
 
 def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:
@@ -275,6 +283,21 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
         raise HTTPException(404)
     folder = KnowledgeFolder(parent_id=payload.parent_id, title=title, description=payload.description)
     db.add(folder)
+    db.commit()
+    return folder_data(folder)
+
+
+@router.put("/admin/knowledge/folders/{folder_id}/cover")
+def set_folder_cover(folder_id: uuid.UUID, payload: FolderCover, db: Session = Depends(get_db),
+                     _actor: Employee = Depends(require_role("admin"))):
+    folder = db.scalar(select(KnowledgeFolder).where(KnowledgeFolder.id == folder_id).with_for_update())
+    if folder is None:
+        raise HTTPException(404)
+    if payload.asset_id is not None:
+        asset = db.get(MediaAsset, payload.asset_id)
+        if asset is None or asset.kind != "image" or asset.source_type != "upload":
+            raise HTTPException(422, "Choose an uploaded image")
+    folder.cover_asset_id = payload.asset_id
     db.commit()
     return folder_data(folder)
 

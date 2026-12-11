@@ -233,6 +233,8 @@ def grant_attempts(assignment_id: uuid.UUID, item_id: uuid.UUID, payload: GrantA
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type != "course" or campaign.target_id != item.course_id:
         raise HTTPException(404)
+    if campaign.status != "active" or assignment.status in ("completed", "exempted", "cancelled"):
+        raise HTTPException(409, "Assignment is closed")
     grant = AttemptAllowance(assignment_id=assignment_id, course_item_id=item_id,
         delta=payload.delta, actor_id=actor.id, reason=reason, granted_at=datetime.now(timezone.utc))
     db.add(grant)
@@ -253,6 +255,8 @@ def grant_revision_attempts(assignment_id: uuid.UUID, payload: GrantAttempts,
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type not in ("article_revision", "course_test"):
         raise HTTPException(404)
+    if campaign.status != "active" or assignment.status in ("completed", "exempted", "cancelled"):
+        raise HTTPException(409, "Assignment is closed")
     test = (db.scalar(select(TestDefinition.id).where(TestDefinition.article_revision_id == campaign.target_id))
             if campaign.target_type == "article_revision" else db.get(TestDefinition, campaign.target_id))
     if test is None:

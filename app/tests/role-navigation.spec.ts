@@ -360,15 +360,54 @@ test('editor embeds a RUTUBE video inside a knowledge article', async ({ page })
     }
     return route.fulfill({ json: [] })
   })
-  page.on('dialog', dialog => dialog.accept('https://rutube.ru/video/abc123/'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
   await page.getByRole('row', { name: /Видеоинструкция/ }).click()
   await page.getByRole('button', { name: 'RUTUBE' }).click()
+  await page.getByRole('textbox', { name: 'Ссылка на видео RUTUBE' }).fill('https://rutube.ru/video/abc123/')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(page.getByTitle('Видео RUTUBE')).toBeVisible()
   await page.getByRole('button', { name: 'Сохранить статью' }).click()
   await expect.poll(() => JSON.stringify(saved)).toContain('"type":"mediaEmbed"')
+})
+
+test('editor groups videos and sets a server-video watch threshold', async ({ page }) => {
+  const article = { id: 'article-videos', folder_id: 'folder-1', title: 'Плейлист', summary: '',
+    body: { type: 'doc', content: [
+      { type: 'mediaEmbed', attrs: { assetId: 'video-1', caption: 'Первое видео' } },
+      { type: 'mediaEmbed', attrs: { assetId: 'video-2', caption: 'Второе видео' } },
+    ] }, row_version: 1, updated_at: '2026-11-25T12:00:00Z' }
+  let saved: Record<string, unknown> | undefined
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/employees/departments')) return route.fulfill({ json: [] })
+    if (path.endsWith('/admin/courses')) return route.fulfill({ json: [] })
+    if (path.endsWith('/admin/knowledge') && route.request().method() === 'GET') return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Инструкции', description: '' }], articles: [article],
+    } })
+    if (path.endsWith('/media/video-1/info') || path.endsWith('/media/video-2/info')) return route.fulfill({ json: {
+      id: path.includes('video-1') ? 'video-1' : 'video-2', kind: 'video', source_type: 'upload',
+      title: 'Видео', duration_seconds: 120, file_url: null, embed_url: null,
+    } })
+    if (path.endsWith('/admin/knowledge/articles/article-videos') && route.request().method() === 'PUT') {
+      saved = route.request().postDataJSON().body
+      return route.fulfill({ json: { ...article, body: saved, row_version: 2 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('row', { name: /Плейлист/ }).click()
+  await page.getByRole('combobox', { name: 'Подтверждение просмотра' }).first().selectOption('watch')
+  await page.getByRole('spinbutton', { name: 'Порог просмотра, %' }).fill('80')
+  await page.getByRole('textbox', { name: 'Плейлист' }).first().fill('Вводный курс')
+  await page.getByRole('textbox', { name: 'Плейлист' }).nth(1).fill('Вводный курс')
+  await page.getByRole('button', { name: 'Сохранить статью' }).click()
+  await expect.poll(() => JSON.stringify(saved)).toContain('"watchThresholdPercent":80')
+  expect(JSON.stringify(saved)).toContain('"playlistName":"Вводный курс"')
 })
 
 test('editor creates a course article and returns to its program', async ({ page }) => {
@@ -389,11 +428,12 @@ test('editor creates a course article and returns to its program', async ({ page
     if (path.endsWith('/articles/article-1') && route.request().method() === 'GET') return route.fulfill({ json: article })
     return route.fulfill({ json: [] })
   })
-  page.on('dialog', dialog => dialog.accept('Правила'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('row', { name: /Вводный курс/ }).click()
   await page.getByRole('button', { name: 'Добавить статью' }).click()
+  await page.locator('.title-form').getByRole('textbox', { name: 'Название' }).fill('Правила')
+  await page.locator('.title-form').getByRole('button', { name: 'Сохранить' }).click()
   await expect(page.getByRole('button', { name: 'К программе курса' })).toBeVisible()
   await page.getByRole('button', { name: 'К программе курса' }).click()
   await expect(page.getByRole('button', { name: /Статья Правила/ })).toBeVisible()
@@ -560,11 +600,12 @@ test('editor creates a test and saves a question', async ({ page }) => {
     }
     return route.fulfill({ json: [] })
   })
-  page.on('dialog', dialog => dialog.accept('Проверка'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Курс', exact: true }) }).click()
   await page.getByRole('button', { name: 'Добавить тест' }).click()
+  await page.locator('.title-form').getByRole('textbox', { name: 'Название' }).fill('Проверка')
+  await page.locator('.title-form').getByRole('button', { name: 'Сохранить' }).click()
   await page.getByRole('button', { name: 'Добавить вопрос' }).click()
   await page.getByRole('textbox', { name: 'Формулировка' }).fill('Какой ответ верный?')
   await page.getByRole('textbox', { name: 'Вариант 1' }).fill('Да')
@@ -665,7 +706,8 @@ test('review center separates active material campaigns and employee view withou
     }
     if (path.endsWith('/admin/review-center/assignments/assignment-2')) return route.fulfill({ json: {
       id: 'assignment-2', employee_name: 'Иван Иванов', bitrix_id: 73,
-      campaign_title: 'Этический кодекс', target_title: 'Этический кодекс', target_type: 'article_revision',
+      campaign_id: 'campaign-1', campaign_title: 'Этический кодекс', reviewer_names: ['Андрей Абрамов'],
+      confirmation_method: null, target_title: 'Этический кодекс', target_type: 'article_revision',
       status: 'not_started', is_overdue: !dueChanged, assigned_at: '2026-11-25T10:00:00Z',
       due_at: dueChanged ? '2026-12-02T10:00:00Z' : '2026-11-26T10:00:00Z', completed_at: null,
       revision_number: 1, revision_date: '2026-11-25', required_total: 0, required_done: 0,
