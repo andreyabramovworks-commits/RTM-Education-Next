@@ -16,6 +16,12 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
   const replacementInput = useRef<HTMLInputElement>(null)
   const lastWatchSent = useRef(0)
   const watchQueue = useRef(Promise.resolve())
+  const [, refreshPosition] = useState(0)
+  useEffect(() => {
+    const changed = () => refreshPosition(value => value + 1)
+    editor.on('transaction', changed)
+    return () => { editor.off('transaction', changed) }
+  }, [editor])
   const position = getPos()
   const index = typeof position === 'number' ? editor.state.doc.resolve(position).index(0) : -1
   const canMoveUp = index > 0

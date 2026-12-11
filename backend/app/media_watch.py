@@ -132,6 +132,9 @@ def watch_status(assignment_id: uuid.UUID, asset_id: uuid.UUID, db: Session = De
 def watch_tick(assignment_id: uuid.UUID, asset_id: uuid.UUID, payload: WatchTick,
                db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
     assignment, asset, threshold = context(db, assignment_id, asset_id, employee)
+    # Serialize first ticks too: the progress row does not exist yet when two
+    # player tabs send their first event concurrently.
+    db.execute(select(Assignment.id).where(Assignment.id == assignment.id).with_for_update())
     if assignment.status not in ("in_progress", "completed"):
         raise HTTPException(409, "Start assignment first")
     position = payload.position_seconds
