@@ -12,12 +12,15 @@ logger = logging.getLogger(__name__)
 
 
 def bitrix_photo_url(value: object) -> str | None:
-    """Keep only images served by this portal; never expose arbitrary remote URLs."""
+    """Accept this portal and its observed Bitrix CDN photo storage."""
     raw = str(value or "").strip()
     if raw.startswith("/upload/"):
         return f"https://rtm-group.bitrix24.ru{raw}"[:1000]
     parsed = urlparse(raw)
     if parsed.scheme == "https" and parsed.hostname == "rtm-group.bitrix24.ru" and parsed.path.startswith("/upload/"):
+        return raw[:1000]
+    if (parsed.scheme == "https" and parsed.hostname == "cdn-ru.bitrix24.ru"
+            and parsed.path.startswith("/b37359052/") and not parsed.username and not parsed.password):
         return raw[:1000]
     return None
 

@@ -7,6 +7,14 @@ from app.db import SessionLocal
 from app.models import Department, Employee
 
 
+def test_directory_photo_accepts_portal_cdn_and_rejects_other_sources():
+    url = "https://cdn-ru.bitrix24.ru/b37359052/resize_cache/main/avatar.jpg"
+    assert directory.bitrix_photo_url(url) == url
+    assert directory.bitrix_photo_url("https://cdn-ru.bitrix24.ru/another-portal/avatar.jpg") is None
+    assert directory.bitrix_photo_url("https://cdn-ru.bitrix24.ru.example.org/b37359052/avatar.jpg") is None
+    assert directory.bitrix_photo_url("http://cdn-ru.bitrix24.ru/b37359052/avatar.jpg") is None
+
+
 def test_directory_sync_preserves_assigned_role_and_deactivates_removed_user(monkeypatch):
     assert SessionLocal is not None
     first_id = 1_600_000_000 + int(uuid.uuid4().hex[:6], 16)
