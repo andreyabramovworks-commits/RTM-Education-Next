@@ -58,6 +58,16 @@ if open_ids!=expected_open:errors.append(f'Current OPEN set differs: missing={so
 for rid in ('REQ-131','REQ-188','REQ-189'):
     row=next((r for r in rows if r[0]==rid),None)
     if not row or row[3]!='APPROVED':errors.append(f'{rid} should be approved after 25.11.2026 decisions')
+for rid in ('REQ-038','REQ-139'):
+    row=next((r for r in rows if r[0]==rid),None)
+    if not row or row[3]!='SUPERSEDED':errors.append(f'{rid} must be superseded by the in-article revisions contract')
+post_mvp=ROOT.parent/'POST_MVP_SPEC_2026-12-11.md'
+if not post_mvp.is_file():
+    errors.append('Expanded MVP contract is missing')
+elif 'обязательная часть первой версии MVP' not in post_mvp.read_text(encoding='utf-8'):
+    errors.append('Expanded MVP contract must explicitly be part of MVP')
+if 'пять верхних разделов' not in (DOC/'CURRENT_MVP_BASELINE.md').read_text(encoding='utf-8').lower():
+    errors.append('Current MVP navigation must have five top-level admin sections')
 # Basic Markdown table integrity check.
 for p in ROOT.rglob('*.md'):
     for lineno, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
@@ -93,6 +103,8 @@ if len(re.findall(r'^\| ADR-\d{3} \| APPROVED',adr,re.M))<50:errors.append('Too 
 if len(re.findall(r'^\| OLD-\d{3} \| SUPERSEDED',adr,re.M))<7:errors.append('Superseded decisions not tracked')
 adr_ids=re.findall(r'^\| (ADR-\d{3}) \|',adr,re.M)
 if len(adr_ids)!=len(set(adr_ids)):errors.append('Duplicate ADR IDs')
+if not re.search(r'^\| ADR-038 \| SUPERSEDED \|',adr,re.M):
+    errors.append('ADR-038 must be superseded by ADR-098')
 
 # Current contracts must not contain retired models. Historical files are
 # intentionally excluded because they preserve SUPERSEDED decisions.

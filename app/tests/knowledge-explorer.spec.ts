@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test'
+
+test('folders move into each other by left-button drag and through the location panel', async ({ page }) => {
+  let parentA: string | null = null
+  const previews: { target_type: string; target_id: string; destination_id: string | null }[] = []
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'folder-a', parent_id: parentA, title: 'Папка А', description: '' },
+      { id: 'folder-b', parent_id: null, title: 'Папка Б', description: '' },
+    ], articles: [] } })
+    if (path.endsWith('/admin/knowledge/move-preview')) {
+      previews.push(route.request().postDataJSON())
+      return route.fulfill({ json: { affected_article_count: 0, gained: [], lost: [] } })
+    }
+    if (path.endsWith('/admin/knowledge/folders/folder-a/parent')) {
+      const payload = route.request().postDataJSON() as { parent_id: string | null; confirmed: boolean }
+      expect(payload.confirmed).toBe(true)
+      parentA = payload.parent_id
+      return route.fulfill({ json: { id: 'folder-a', parent_id: parentA, title: 'Папка А', description: '' } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  const folderA = page.getByRole('button', { name: 'Папка Папка А' })
+  const folderB = page.getByRole('button', { name: 'Папка Папка Б' })
+  await expect(folderA).toBeVisible()
+  await folderA.dragTo(folderB)
+  await expect(page.getByRole('dialog', { name: 'Перемещение объекта Папка А' })).toBeVisible()
+  await expect.poll(() => previews.at(-1)?.destination_id).toBe('folder-b')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('dialog', { name: 'Перемещение объекта Папка А' }).getByRole('button', { name: 'Переместить' }).click()
+  await expect(folderA).toHaveCount(0)
+  await folderB.locator('.knowledge-object-title').dblclick()
+  await expect(folderA).toBeVisible()
+  await folderA.click()
+  await page.getByRole('button', { name: 'Переместить через панель' }).click()
+  const panel = page.getByRole('dialog', { name: 'Перемещение объекта Папка А' })
+  await panel.getByRole('button', { name: 'Выбрать корень Базы знаний' }).click()
+  await panel.getByRole('button', { name: 'Проверить доступ' }).click()
+  await expect.poll(() => previews.at(-1)?.destination_id).toBe(null)
+  page.once('dialog', dialog => dialog.accept())
+  await panel.getByRole('button', { name: 'Переместить' }).click()
+  await page.getByRole('navigation', { name: 'Путь по Базе знаний' }).getByRole('button', { name: 'База знаний' }).click()
+  await expect(folderA).toBeVisible()
+})
