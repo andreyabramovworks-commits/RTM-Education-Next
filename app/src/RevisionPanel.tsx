@@ -32,9 +32,10 @@ async function read<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export default function RevisionPanel({ canWithdraw = false }: { canWithdraw?: boolean }) {
-  const [articles, setArticles] = useState<Article[]>([])
-  const [articleId, setArticleId] = useState('')
+export default function RevisionPanel({ article, canPublish, canWithdraw = false, onBack }: {
+  article: Article; canPublish: boolean; canWithdraw?: boolean; onBack: () => void
+}) {
+  const articleId = article.id
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [date, setDate] = useState('')
   const [description, setDescription] = useState('')
@@ -48,9 +49,7 @@ export default function RevisionPanel({ canWithdraw = false }: { canWithdraw?: b
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const article = articles.find(row => row.id === articleId)
 
-  useEffect(() => { read<{ articles: Article[] }>('/admin/knowledge').then(data => setArticles(data.articles)).catch(e => setError((e as Error).message)) }, [])
   useEffect(() => {
     if (!articleId) return
     read<Revision[]>(`/admin/knowledge/articles/${articleId}/revisions`).then(setRevisions).catch(e => setError((e as Error).message))
@@ -68,7 +67,7 @@ export default function RevisionPanel({ canWithdraw = false }: { canWithdraw?: b
 
   async function openRevision(id: string) {
     setError('')
-    try { setViewingRevision(await read<RevisionSnapshot>(`/knowledge/revisions/${id}`)); setRevisionSearch('') }
+    try { setViewingRevision(await read<RevisionSnapshot>(`/admin/knowledge/revisions/${id}`)); setRevisionSearch('') }
     catch (e) { setError((e as Error).message) }
   }
 
@@ -102,13 +101,13 @@ export default function RevisionPanel({ canWithdraw = false }: { canWithdraw?: b
   }
 
   return <>
-    {editingTestId ? <TestEditor testId={editingTestId} backLabel="К редакциям" onBack={() => setEditingTestId(null)} /> : viewingRevision ? <div className="revision-history-view"><button className="back" onClick={() => setViewingRevision(null)}>← К редакциям</button><div className="heading"><div><h1>{article?.title ?? 'Статья'} · редакция № {viewingRevision.number}</h1><p>{viewingRevision.description}</p></div></div><label>Поиск в сохранённой редакции<input value={revisionSearch} onChange={event => setRevisionSearch(event.target.value)} placeholder="Текст статьи или Google Docs" /></label>{revisionSearch.trim() && <p role="status">{snapshotText(viewingRevision.body).toLocaleLowerCase('ru-RU').includes(revisionSearch.trim().toLocaleLowerCase('ru-RU')) ? 'Найдено в редакции' : 'В редакции не найдено'}</p>}<ArticleView article={{ id: viewingRevision.article_id, title: article?.title ?? 'Статья', summary: '', body: viewingRevision.body, row_version: 1 } as KnowledgeArticle} editable={false} onSave={async () => {}} /></div> : campaignRevisionId && article ? <CampaignWizard key={selectedCampaign?.id ?? campaignRevisionId} targetType="article_revision" targetId={campaignRevisionId} targetTitle={`${article.title} · редакция № ${revisions.find(row => row.id === campaignRevisionId)?.number ?? ''}`} initialCampaign={selectedCampaign} onBack={closeCampaign} /> : <>
-    <div className="crumb">Рабочее пространство / Управление редакциями</div>
-    <div className="heading"><div><h1>Управление редакциями</h1><p>Редакция фиксирует содержание статьи Базы знаний. Кампания запускается отдельно.</p></div></div>
+    {editingTestId ? <TestEditor testId={editingTestId} backLabel="К редакциям" onBack={() => setEditingTestId(null)} /> : viewingRevision ? <div className="revision-history-view"><button className="back" onClick={() => setViewingRevision(null)}>← К редакциям</button><div className="heading"><div><h1>{article.title} · редакция № {viewingRevision.number}</h1><p>{viewingRevision.description}</p></div></div><label>Поиск в сохранённой редакции<input value={revisionSearch} onChange={event => setRevisionSearch(event.target.value)} placeholder="Текст статьи или Google Docs" /></label>{revisionSearch.trim() && <p role="status">{snapshotText(viewingRevision.body).toLocaleLowerCase('ru-RU').includes(revisionSearch.trim().toLocaleLowerCase('ru-RU')) ? 'Найдено в редакции' : 'В редакции не найдено'}</p>}<ArticleView article={{ id: viewingRevision.article_id, title: article.title, summary: '', body: viewingRevision.body, row_version: 1 } as KnowledgeArticle} editable={false} onSave={async () => {}} /></div> : campaignRevisionId ? <CampaignWizard key={selectedCampaign?.id ?? campaignRevisionId} targetType="article_revision" targetId={campaignRevisionId} targetTitle={`${article.title} · редакция № ${revisions.find(row => row.id === campaignRevisionId)?.number ?? ''}`} initialCampaign={selectedCampaign} onBack={closeCampaign} /> : <>
+    <button className="back" onClick={onBack}>← К статье</button>
+    <div className="crumb">База знаний / {article.title} / Редакции</div>
+    <div className="heading"><div><h1>Редакции статьи</h1><p>«{article.title}» · {revisions.length} редакций. Кампания запускается отдельно из опубликованной редакции.</p></div></div>
     {error && <div className="error" role="alert">{error}</div>}
-    <div className="revision-layout"><div className="panel"><h2>Статьи</h2>{articles.map(row => <button key={row.id} className={`revision-article ${row.id === articleId ? 'selected' : ''}`} onClick={() => setArticleId(row.id)}>{row.title}</button>)}{articles.length === 0 && <p>Статей пока нет.</p>}</div>
-      <div>{article ? <><div className="panel"><h2>{article.title}</h2><p>{article.summary || 'Описание не добавлено.'}</p><div className="revision-form"><label>Дата редакции<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label><label>Что изменилось<textarea value={description} onChange={e => setDescription(e.target.value)} /></label><label><input type="radio" checked={completionMode === 'acknowledge'} onChange={() => setCompletionMode('acknowledge')} /> Подтверждение ознакомления</label><label><input type="radio" checked={completionMode === 'full_test'} onChange={() => setCompletionMode('full_test')} /> Полный тест после чтения</label>{completionMode === 'full_test' && <label>Основа для теста<select value={copyTestId} onChange={e => setCopyTestId(e.target.value)}><option value="">Новый пустой тест</option>{revisions.filter(row => row.test_id).map(row => <option key={row.id} value={row.test_id ?? ''}>Копия теста редакции № {row.number}</option>)}</select></label>}<button className="primary" disabled={saving || !date || !description.trim()} onClick={publish}>{saving ? 'Публикуем…' : 'Выпустить редакцию'}</button></div></div><div className="panel"><h2>История редакций</h2>{revisions.map(row => <div className="revision-row" key={row.id}><b>№ {row.number} · {new Date(`${row.date}T00:00:00`).toLocaleDateString('ru-RU')}</b><span>{row.description}</span><span>{row.test_id ? 'Полный тест' : 'Подтверждение ознакомления'}</span>{row.deleted_at && <span>Удалена · {row.delete_reason}</span>}<button onClick={() => void openRevision(row.id)}>Просмотреть редакцию</button>{row.test_id && <button onClick={() => setEditingTestId(row.test_id)}>Открыть тест</button>}{!row.deleted_at && <button onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(null) }}>Назначить обновление</button>}{canWithdraw && !row.deleted_at && <button disabled={saving} onClick={() => void withdraw(row)}>Удалить редакцию</button>}{campaigns.filter(campaign => campaign.target_id === row.id).map(campaign => <button key={campaign.id} onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(campaign) }}>Кампания: {campaign.status === 'active' ? 'активна' : 'черновик'} · {campaign.recipient_count}</button>)}</div>)}{revisions.length === 0 && <p>Редакций пока нет.</p>}</div></> : <div className="empty">Выберите статью для просмотра редакций.</div>}</div>
-    </div>
+    {canPublish && <div className="panel"><h2>Выпустить редакцию</h2><p>{article.summary || 'Описание не добавлено.'}</p><div className="revision-form"><label>Дата редакции<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label><label>Что изменилось<textarea value={description} onChange={e => setDescription(e.target.value)} /></label><label><input type="radio" checked={completionMode === 'acknowledge'} onChange={() => setCompletionMode('acknowledge')} /> Подтверждение ознакомления</label><label><input type="radio" checked={completionMode === 'full_test'} onChange={() => setCompletionMode('full_test')} /> Полный тест после чтения</label>{completionMode === 'full_test' && <label>Основа для теста<select value={copyTestId} onChange={e => setCopyTestId(e.target.value)}><option value="">Новый пустой тест</option>{revisions.filter(row => row.test_id).map(row => <option key={row.id} value={row.test_id ?? ''}>Копия теста редакции № {row.number}</option>)}</select></label>}<button className="primary" disabled={saving || !date || !description.trim()} onClick={publish}>{saving ? 'Публикуем…' : 'Выпустить редакцию'}</button></div></div>}
+    <div className="panel"><h2>История редакций</h2>{revisions.map(row => <div className="revision-row" key={row.id}><b>№ {row.number} · {new Date(`${row.date}T00:00:00`).toLocaleDateString('ru-RU')}</b><span>{row.description}</span><span>{row.test_id ? 'Полный тест' : 'Подтверждение ознакомления'}</span>{row.deleted_at && <span>Удалена · {row.delete_reason}</span>}<button onClick={() => void openRevision(row.id)}>Просмотреть редакцию</button>{row.test_id && canPublish && <button onClick={() => setEditingTestId(row.test_id)}>Открыть тест</button>}{!row.deleted_at && <button onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(null) }}>Назначить обновление</button>}{canWithdraw && !row.deleted_at && <button disabled={saving} onClick={() => void withdraw(row)}>Удалить редакцию</button>}{campaigns.filter(campaign => campaign.target_id === row.id).map(campaign => <button key={campaign.id} onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(campaign) }}>Кампания: {campaign.status === 'active' ? 'активна' : 'черновик'} · {campaign.recipient_count}</button>)}</div>)}{revisions.length === 0 && <p>Редакций пока нет.</p>}</div>
     </>}
   </>
 }

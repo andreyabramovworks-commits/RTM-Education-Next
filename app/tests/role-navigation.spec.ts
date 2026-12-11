@@ -282,13 +282,13 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
-    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [], articles: [
-      { id: 'article-1', title: 'Регламент', summary: '', row_version: 2 },
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [
+      { id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 2 },
     ] } })
     if (path.endsWith('/admin/knowledge/articles/article-1/revisions')) return route.fulfill({ json: [
       { id: 'rev-1', number: 1, date: '2026-11-26', description: 'Первая редакция', published_at: '2026-11-26T00:00:00Z', completion_mode: 'acknowledge', test_id: null },
     ] })
-    if (path.endsWith('/knowledge/revisions/rev-1')) return route.fulfill({ json: {
+    if (path.endsWith('/admin/knowledge/revisions/rev-1')) return route.fulfill({ json: {
       id: 'rev-1', article_id: 'article-1', number: 1, date: '2026-11-26', description: 'Первая редакция',
       body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Исторический текст' }] },
         { type: 'google_document', attrs: { fileId: 'doc123456', snapshot: {
@@ -299,8 +299,10 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
-  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'Управление редакциями' }).click()
-  await page.getByRole('button', { name: 'Регламент' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Регламент' }).dblclick()
+  await page.getByRole('button', { name: /История редакций и кампании/ }).click()
   await page.getByRole('button', { name: 'Просмотреть редакцию' }).click()
   await expect(page.getByText('Исторический текст')).toBeVisible()
   await expect(page.getByText('Сохранённый Google текст')).toBeVisible()
@@ -313,8 +315,8 @@ test('administrator withdraws a revision while keeping its history visible', asy
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
-    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [], articles: [
-      { id: 'article-1', title: 'Регламент', summary: '', row_version: 2 },
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [
+      { id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 2 },
     ] } })
     if (path.endsWith('/admin/knowledge/articles/article-1/revisions/rev-1/withdraw')) {
       const payload = route.request().postDataJSON() as { reason: string; confirmed: boolean }
@@ -334,12 +336,41 @@ test('administrator withdraws a revision while keeping its history visible', asy
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
-  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'Управление редакциями' }).click()
-  await page.getByRole('button', { name: 'Регламент' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Регламент' }).dblclick()
+  await page.getByRole('button', { name: /История редакций и кампании/ }).click()
   await page.getByRole('button', { name: 'Удалить редакцию' }).click()
   await expect(page.getByText('Удалена · Опубликована ошибочно')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Назначить обновление' })).toHaveCount(0)
   expect(withdrawn).toBe(true)
+})
+
+test('teacher opens a knowledge article revision and can assign without editing', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'teacher', name: 'Преподаватель', role: 'teacher' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 1, revision_count: 1 }],
+    } })
+    if (path.endsWith('/admin/knowledge/articles/article-1/revisions')) return route.fulfill({ json: [
+      { id: 'rev-1', number: 1, date: '2026-11-26', description: 'Новая версия', published_at: '2026-11-26T00:00:00Z', completion_mode: 'acknowledge', test_id: null },
+    ] })
+    if (path.startsWith('/education-next/api/admin/campaigns')) return route.fulfill({ json: [] })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  const navigation = page.getByRole('navigation', { name: 'Разделы админки' })
+  await expect(navigation.getByRole('button')).toHaveCount(5)
+  await navigation.getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Регламент' }).dblclick()
+  await page.getByRole('button', { name: /История редакций и кампании/ }).click()
+  await expect(page.getByRole('heading', { name: 'Редакции статьи' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выпустить редакцию' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Назначить обновление' })).toBeVisible()
 })
 
 test('editor embeds a RUTUBE video inside a knowledge article', async ({ page }) => {

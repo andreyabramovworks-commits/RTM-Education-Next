@@ -2,8 +2,6 @@ import { lazy, Suspense, useEffect, useState, type DragEvent } from 'react'
 import './App.css'
 
 const KnowledgePanel = lazy(() => import('./KnowledgePanel'))
-const RevisionPanel = lazy(() => import('./RevisionPanel'))
-const RevisionAssignments = lazy(() => import('./RevisionAssignments'))
 const CourseArticleEditor = lazy(() => import('./CourseArticleEditor'))
 const LearningPanel = lazy(() => import('./LearningPanel'))
 const CampaignWizard = lazy(() => import('./CampaignWizard'))
@@ -50,7 +48,7 @@ export default function CourseApp() {
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null)
   const [courseCampaigns, setCourseCampaigns] = useState<Campaign[]>([])
   const [view, setView] = useState<'user' | 'admin'>('user')
-  const [adminTab, setAdminTab] = useState<'courses' | 'revisions' | 'reviews' | 'knowledge' | 'employees' | 'settings'>('courses')
+  const [adminTab, setAdminTab] = useState<'courses' | 'reviews' | 'knowledge' | 'employees' | 'settings'>('courses')
   const [staff, setStaff] = useState<Staff[]>([])
   const [staffHasMore, setStaffHasMore] = useState(false)
   const [staffSearch, setStaffSearch] = useState('')
@@ -290,7 +288,7 @@ export default function CourseApp() {
 
   const canEdit = !!user && rank[user.role] >= rank.editor
   return <>
-    <header><b className="brand">RTM<span>Education</span></b>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'revisions' ? 'active' : ''} onClick={() => { setAdminTab('revisions'); setCourse(null) }}>Управление редакциями</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} disabled={rank[user.role] < rank.editor} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы"><button className={userTab === 'learning' ? 'active' : ''} onClick={() => setUserTab('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => setUserTab('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => setUserTab('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
+    <header><b className="brand">RTM<span>Education</span></b>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы"><button className={userTab === 'learning' ? 'active' : ''} onClick={() => setUserTab('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => setUserTab('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => setUserTab('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main>
       <Suspense fallback={<p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
@@ -307,9 +305,7 @@ export default function CourseApp() {
       </section>}
       {!loading && user && view === 'user' && (userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />)}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
-      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.editor && <KnowledgePanel mode="admin" role={user.role} />}
-      {!loading && user && view === 'admin' && adminTab === 'revisions' && rank[user.role] >= rank.editor && <RevisionPanel canWithdraw={rank[user.role] >= rank.admin} />}
-      {!loading && user && view === 'admin' && adminTab === 'revisions' && rank[user.role] === rank.teacher && <RevisionAssignments />}
+      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
       {!loading && user && view === 'admin' && adminTab === 'employees' && rank[user.role] >= rank.admin && <>
         <div className="crumb">Рабочее пространство / Сотрудники</div>

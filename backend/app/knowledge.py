@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_employee
@@ -545,10 +545,21 @@ def execute_bulk(payload: BulkKnowledge, db: Session = Depends(get_db),
     return bulk_preview_data(plan)
 
 
-def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:
+def article_data(article: Article, folder_id: uuid.UUID | None = None,
+                 revision_count: int | None = None) -> dict:
     return {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary, "body": article.body,
-            "row_version": article.row_version, "updated_at": article.updated_at.isoformat()}
+            "row_version": article.row_version, "updated_at": article.updated_at.isoformat(),
+            "revision_count": revision_count}
+
+
+def article_revision_counts(db: Session, article_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not article_ids:
+        return {}
+    return {article_id: count for article_id, count in db.execute(
+        select(ArticleRevision.article_id, func.count(ArticleRevision.id))
+        .where(ArticleRevision.article_id.in_(article_ids))
+        .group_by(ArticleRevision.article_id)).all()}
 
 
 def visible_article_ids(db: Session, employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle]) -> set[uuid.UUID]:
@@ -692,19 +703,21 @@ def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(c
             folder = folder_map.get(cursor)
             cursor = folder.parent_id if folder else None
     articles = db.scalars(select(Article).where(Article.id.in_(allowed)).order_by(Article.title)).all() if allowed else []
+    revision_counts = article_revision_counts(db, [article.id for article in articles])
     return {"folders": [folder_data(folder) for folder in folders if folder.id in visible_folders],
-            "articles": [article_data(article, placement_map.get(article.id)) for article in articles]}
+            "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0)) for article in articles]}
 
 
 @router.get("/admin/knowledge")
-def list_knowledge_admin(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
+def list_knowledge_admin(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     folders = sorted(active_folders(db), key=lambda folder: folder.title)
     placements = active_placements(db, folders)
     placement_map = {row.article_id: row.folder_id for row in placements}
     articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None),
         Article.id.in_([placement.article_id for placement in placements])).order_by(Article.title)).all()
+    revision_counts = article_revision_counts(db, [article.id for article in articles])
     return {"folders": [folder_data(folder) for folder in folders],
-            "articles": [article_data(article, placement_map.get(article.id)) for article in articles]}
+            "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0)) for article in articles]}
 
 
 @router.get("/knowledge/articles/{article_id}")
@@ -732,6 +745,20 @@ def read_revision(revision_id: uuid.UUID, db: Session = Depends(get_db), employe
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()
     if revision.article_id not in visible_article_ids(db, employee, folders, placements):
+        raise HTTPException(404)
+    return {"id": str(revision.id), "article_id": str(revision.article_id),
+            "number": revision.revision_no, "date": revision.revision_date.isoformat(),
+            "description": revision.description, "body": revision.body_snapshot}
+
+
+@router.get("/admin/knowledge/revisions/{revision_id}")
+def read_revision_admin(revision_id: uuid.UUID, db: Session = Depends(get_db),
+                        _actor: Employee = Depends(require_role("teacher"))):
+    revision = db.get(ArticleRevision, revision_id)
+    if revision is None:
+        raise HTTPException(404)
+    article = db.get(Article, revision.article_id)
+    if article is None or article.owner_course_id is not None:
         raise HTTPException(404)
     return {"id": str(revision.id), "article_id": str(revision.article_id),
             "number": revision.revision_no, "date": revision.revision_date.isoformat(),
@@ -838,10 +865,13 @@ def update_article(article_id: uuid.UUID, payload: EditArticle, db: Session = De
 
 
 @router.get("/admin/knowledge/articles/{article_id}/revisions")
-def list_revisions(article_id: uuid.UUID, db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
+def list_revisions(article_id: uuid.UUID, db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     article = db.get(Article, article_id)
-    if article is None or article.owner_course_id is not None:
+    if article is None or article.owner_course_id is not None or article.deleted_at is not None:
         raise HTTPException(404)
+    placement = db.get(FolderArticle, article_id)
+    if placement:
+        require_active_folder(db, placement.folder_id)
     rows = db.scalars(select(ArticleRevision).where(ArticleRevision.article_id == article_id)
         .order_by(ArticleRevision.revision_no.desc())).all()
     tests = {row.article_revision_id: row.id for row in db.scalars(select(TestDefinition).where(

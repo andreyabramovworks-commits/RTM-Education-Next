@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
 import { mediaEmbedNode } from './MediaEmbedNode'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 
+const RevisionPanel = lazy(() => import('./RevisionPanel'))
+
 type Folder = { id: string; parent_id: string | null; title: string; description: string; cover_asset_id?: string | null }
-export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string }
+export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number }
 type Catalog = { folders: Folder[]; articles: Article[] }
 type Department = { id: number; parent_id: number | null; title: string }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
@@ -165,6 +167,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [catalog, setCatalog] = useState<Catalog>({ folders: [], articles: [] })
   const [folderId, setFolderId] = useState('')
   const [articleId, setArticleId] = useState('')
+  const [showRevisions, setShowRevisions] = useState(false)
   const [search, setSearch] = useState('')
   const [searchAll, setSearchAll] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
@@ -495,7 +498,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
 
   function enterFolder(id: string) {
     if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return
-    setArticleDirty(false); setArticleId(''); setFolderId(id); setSelectedObjects([]); setSearch(''); setSearchAll(false)
+    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); setSearch(''); setSearchAll(false)
   }
 
   function selectObject(type: 'folder' | 'article', id: string, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
@@ -510,7 +513,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
 
   function openObject(type: 'folder' | 'article', id: string) {
     if (type === 'folder') enterFolder(id)
-    else { setArticleDirty(false); setArticleId(id); setSelectedObjects([]) }
+    else { setArticleDirty(false); setArticleId(id); setShowRevisions(false); setSelectedObjects([]) }
   }
 
   async function prepareMove(target: { type: 'folder' | 'article'; id: string }, destination: string) {
@@ -648,8 +651,10 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
           <div className="review-actions"><button type="button" disabled={coverBusy} onClick={() => coverInput.current?.click()}>{selectedFolder.cover_asset_id ? 'Заменить обложку' : 'Добавить обложку'}</button>
             {selectedFolder.cover_asset_id && <button type="button" disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}
             <input ref={coverInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={event => { void setFolderCover(event.target.files?.[0] || null); event.target.value = '' }} /></div>}</div></div>}
-      {selected ? <><button className="back" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }}>← К папке</button>
+      {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} onBack={() => setShowRevisions(false)} /></Suspense>
+      : selected ? <><button className="back" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }}>← К папке</button>
         <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
+        {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
         {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => { setMoveTarget({ type: 'article', id: selected.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null) }}>Переместить статью</button></div>}</>
       : <><div className="knowledge-actions"><div className="knowledge-search"><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в текущей папке'} value={search} onChange={event => setSearch(event.target.value)} />
           <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}>{searchAll ? '◎ Вся база' : '▣ Эта папка'} <span aria-hidden="true">⌄</span></button></div>
@@ -672,7 +677,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
             onClick={event => selectObject(item.type, item.id, event)} onDoubleClick={() => openObject(item.type, item.id)}
             onContextMenu={event => { if (!canManage) return; event.preventDefault(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject({ type: item.type, id: item.id }) }}
             onKeyDown={event => { if (event.key === 'Enter') openObject(item.type, item.id); if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) } }}>
-            <span className="knowledge-object-title"><span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b></span>
+            <span className="knowledge-object-title"><span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
             <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>
             <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && <div className="knowledge-object-menu" role="menu" onClick={event => event.stopPropagation()}>

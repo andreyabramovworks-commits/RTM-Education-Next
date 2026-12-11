@@ -13,17 +13,18 @@ from app.models import Article, ArticleRevision, BrowserSession, Department, Emp
 def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
     assert SessionLocal is not None
     marker = int(uuid.uuid4().hex[:6], 16)
-    admin_token, learner_token, child_token = f"admin-{marker}", f"learner-{marker}", f"child-{marker}"
+    admin_token, learner_token, child_token, teacher_token = f"admin-{marker}", f"learner-{marker}", f"child-{marker}", f"teacher-{marker}"
     with SessionLocal() as db:
         admin = Employee(bitrix_id=1_700_000_000 + marker, first_name="Test", last_name="Admin", local_role="admin")
         learner = Employee(bitrix_id=1_800_000_000 + marker, first_name="Test", last_name="Learner")
         child_reader = Employee(bitrix_id=1_600_000_000 + marker, first_name="Test", last_name="ChildReader")
-        db.add_all([admin, learner, child_reader])
+        teacher = Employee(bitrix_id=1_500_000_000 + marker, first_name="Test", last_name="Teacher", local_role="teacher")
+        db.add_all([admin, learner, child_reader, teacher])
         db.flush()
-        ids = [admin.id, learner.id, child_reader.id]
+        ids = [admin.id, learner.id, child_reader.id, teacher.id]
         learner_bitrix_id = learner.bitrix_id
         child_bitrix_id = child_reader.bitrix_id
-        for token, employee in ((admin_token, admin), (learner_token, learner), (child_token, child_reader)):
+        for token, employee in ((admin_token, admin), (learner_token, learner), (child_token, child_reader), (teacher_token, teacher)):
             db.add(BrowserSession(token_hash=hashlib.sha256(token.encode()).hexdigest(), employee_id=employee.id,
                                   expires_at=datetime.now(timezone.utc) + timedelta(hours=1)))
         db.commit()
@@ -34,6 +35,7 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
     admin_headers = {"Cookie": f"rtm_next_session={admin_token}"}
     learner_headers = {"Cookie": f"rtm_next_session={learner_token}"}
     child_headers = {"Cookie": f"rtm_next_session={child_token}"}
+    teacher_headers = {"Cookie": f"rtm_next_session={teacher_token}"}
     try:
         root = client.post("/admin/knowledge/folders", headers=admin_headers, json={"title": "Root"})
         assert root.status_code == 201, root.text
@@ -77,6 +79,11 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
             json={"revision_date": "2026-11-25", "description": "Initial article", "row_version": 2})
         assert published.status_code == 201, published.text
         revision_id = published.json()["id"]
+        assert client.get("/admin/knowledge", headers=teacher_headers).status_code == 200
+        assert client.get(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=teacher_headers).status_code == 200
+        assert client.get(f"/admin/knowledge/revisions/{revision_id}", headers=teacher_headers).status_code == 200
+        assert client.post(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=teacher_headers,
+            json={"revision_date": "2026-11-26", "description": "No edit", "row_version": 2}).status_code == 403
         second_body = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "New text"}]}]}
         assert client.put(f"/admin/knowledge/articles/{articles[0]}", headers=admin_headers,
             json={"title": "Allowed", "summary": "", "body": second_body, "row_version": 2}).status_code == 200
