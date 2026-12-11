@@ -16,7 +16,8 @@ def test_extracts_current_document_across_tabs_and_tables():
     ]}}}]}]}
     blocks = google_documents.document_blocks(document)
     assert [block["type"] for block in blocks] == ["paragraph", "table", "paragraph"]
-    assert blocks[0] == {"type": "paragraph", "style": "HEADING_1", "text": "Правила"}
+    assert {key: blocks[0][key] for key in ("type", "style", "text")} == {
+        "type": "paragraph", "style": "HEADING_1", "text": "Правила"}
     assert google_documents.block_text(blocks[1]) == "А\tБ"
     assert blocks[2]["text"] == "Вложенная вкладка"
 
@@ -49,6 +50,26 @@ def test_document_paragraph_preserves_safe_text_formatting():
     assert blocks[0]["runs"][1]["italic"] is True
     assert blocks[0]["runs"][1]["link"] == "https://example.com/page"
     assert blocks[0]["runs"][2]["link"] == ""
+
+
+def test_document_preserves_visual_paragraph_and_run_style():
+    block = google_documents.structural_blocks([{"paragraph": {
+        "paragraphStyle": {"alignment": "CENTER", "lineSpacing": 150,
+                           "spaceAbove": {"magnitude": 12, "unit": "PT"},
+                           "indentStart": {"magnitude": 18, "unit": "PT"}},
+        "elements": [{"textRun": {"content": "Заголовок\n", "textStyle": {
+            "weightedFontFamily": {"fontFamily": "Arial"}, "fontSize": {"magnitude": 16, "unit": "PT"},
+            "foregroundColor": {"color": {"rgbColor": {"red": 1, "green": 0, "blue": 0}}},
+            "backgroundColor": {"color": {"rgbColor": {"red": 1, "green": 1, "blue": 0}}}}}}],
+    }}])[0]
+    assert block["alignment"] == "CENTER"
+    assert block["line_spacing"] == 150
+    assert block["space_above_pt"] == 12
+    assert block["indent_start_pt"] == 18
+    assert block["runs"][0]["font_family"] == "Arial"
+    assert block["runs"][0]["font_size_pt"] == 16
+    assert block["runs"][0]["color"] == "#ff0000"
+    assert block["runs"][0]["highlight"] == "#ffff00"
 
 
 def test_reads_all_sheet_tabs_without_truncating(monkeypatch):

@@ -105,6 +105,30 @@ def content_text(elements: list[dict]) -> str:
     return "\n".join(block_text(block) for block in structural_blocks(elements)).strip()
 
 
+def css_color(value: object) -> str:
+    if not isinstance(value, dict):
+        return ""
+    color = value.get("color", value)
+    rgb = color.get("rgbColor") if isinstance(color, dict) else None
+    if not isinstance(rgb, dict):
+        return ""
+    try:
+        parts = [round(max(0, min(1, float(rgb.get(channel, 0)))) * 255) for channel in ("red", "green", "blue")]
+    except (TypeError, ValueError):
+        return ""
+    return "#" + "".join(f"{part:02x}" for part in parts)
+
+
+def points(value: object) -> float | None:
+    if not isinstance(value, dict) or value.get("unit") != "PT":
+        return None
+    try:
+        amount = float(value["magnitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(amount, 2) if 0 <= amount <= 200 else None
+
+
 def structural_blocks(elements: list[dict]) -> list[dict]:
     result = []
     for element in elements:
@@ -118,15 +142,26 @@ def structural_blocks(elements: list[dict]) -> list[dict]:
                     continue
                 style = run.get("textStyle", {})
                 link = style.get("link", {}).get("url", "")
-                runs.append({"text": content, "bold": bool(style.get("bold")),
+                font_family = style.get("weightedFontFamily", {}).get("fontFamily", "")
+                if not isinstance(font_family, str) or not re.fullmatch(r"[\w .,-]{1,80}", font_family):
+                    font_family = ""
+                runs.append({"text": content.rstrip("\n"), "bold": bool(style.get("bold")),
                              "italic": bool(style.get("italic")), "underline": bool(style.get("underline")),
-                             "link": link if isinstance(link, str) and link.startswith("https://") else ""})
+                             "link": link if isinstance(link, str) and link.startswith("https://") else "",
+                             "font_family": font_family, "font_size_pt": points(style.get("fontSize")),
+                             "color": css_color(style.get("foregroundColor")),
+                             "highlight": css_color(style.get("backgroundColor"))})
             text = "".join(run["text"] for run in runs).strip()
             if text:
+                paragraph_style = paragraph.get("paragraphStyle", {})
                 block = {"type": "paragraph", "style": paragraph.get("paragraphStyle", {}).get(
-                    "namedStyleType", "NORMAL_TEXT"), "text": text}
-                if any(run["bold"] or run["italic"] or run["underline"] or run["link"] for run in runs):
-                    block["runs"] = runs
+                    "namedStyleType", "NORMAL_TEXT"), "text": text, "runs": runs,
+                    "alignment": paragraph_style.get("alignment", "START"),
+                    "line_spacing": paragraph_style.get("lineSpacing"),
+                    "space_above_pt": points(paragraph_style.get("spaceAbove")),
+                    "space_below_pt": points(paragraph_style.get("spaceBelow")),
+                    "indent_start_pt": points(paragraph_style.get("indentStart")),
+                    "indent_first_line_pt": points(paragraph_style.get("indentFirstLine"))}
                 result.append(block)
         table = element.get("table")
         if table is not None:

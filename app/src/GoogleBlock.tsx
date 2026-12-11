@@ -1,12 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 
-type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string }
-type Block = { type: 'paragraph'; style: string; text: string; runs?: TextRun[] } | { type: 'table'; rows: string[][] } | { type: 'sheet'; title: string; rows: string[][] }
+type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
+  font_family?: string; font_size_pt?: number | null; color?: string; highlight?: string }
+type Paragraph = { type: 'paragraph'; style: string; text: string; runs?: TextRun[]; alignment?: string;
+  line_spacing?: number; space_above_pt?: number | null; space_below_pt?: number | null;
+  indent_start_pt?: number | null; indent_first_line_pt?: number | null }
+type Block = Paragraph | { type: 'table'; rows: string[][] } | { type: 'sheet'; title: string; rows: string[][] }
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
 type Snapshot = { text: string; fetched_at: string; revision_id: string }
 
-function paragraphContent(block: Extract<Block, { type: 'paragraph' }>) {
+function paragraphContent(block: Paragraph) {
   if (!block.runs) return block.text
   return block.runs.map((run, index) => {
     let content: ReactNode = run.text
@@ -14,8 +18,30 @@ function paragraphContent(block: Extract<Block, { type: 'paragraph' }>) {
     if (run.italic) content = <em>{content}</em>
     if (run.underline) content = <u>{content}</u>
     if (/^https:\/\//.test(run.link)) content = <a href={run.link} target="_blank" rel="noopener noreferrer">{content}</a>
-    return <span key={index}>{content}</span>
+    const style: CSSProperties = {
+      fontFamily: run.font_family || undefined,
+      fontSize: run.font_size_pt ? `${run.font_size_pt}pt` : undefined,
+      color: /^#[0-9a-f]{6}$/i.test(run.color || '') ? run.color : undefined,
+      backgroundColor: /^#[0-9a-f]{6}$/i.test(run.highlight || '') ? run.highlight : undefined,
+    }
+    return <span key={index} style={style}>{content}</span>
   })
+}
+
+function paragraphStyle(block: Paragraph): CSSProperties {
+  const align = { CENTER: 'center', END: 'right', JUSTIFIED: 'justify', START: 'left' } as const
+  const spacing = Number(block.line_spacing)
+  const largestRunSize = Math.max(0, ...(block.runs || []).map(run => run.font_size_pt || 0))
+  return {
+    textAlign: align[block.alignment as keyof typeof align] || 'left',
+    fontSize: largestRunSize ? `${largestRunSize}pt` : undefined,
+    lineHeight: spacing >= 50 && spacing <= 300 ? spacing / 100 : undefined,
+    marginTop: block.space_above_pt != null ? `${block.space_above_pt}pt` : undefined,
+    marginBottom: block.space_below_pt != null ? `${block.space_below_pt}pt` : undefined,
+    marginLeft: block.indent_start_pt != null ? `${block.indent_start_pt}pt` : undefined,
+    textIndent: block.indent_first_line_pt != null && block.indent_start_pt != null
+      ? `${block.indent_first_line_pt - block.indent_start_pt}pt` : undefined,
+  }
 }
 
 export default function GoogleBlock({ node, editor, deleteNode, articleId }: NodeViewProps & { articleId: string }) {
@@ -48,7 +74,7 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
       : !document ? <p>Загружаем актуальный документ…</p>
       : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => block.type === 'table' || block.type === 'sheet'
         ? <div key={index}>{block.type === 'sheet' && <h3>{block.title}</h3>}<table><tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
-        : /^HEADING_[1-3]$/.test(block.style) ? <h3 key={index}>{paragraphContent(block)}</h3>
-        : <p key={index}>{paragraphContent(block)}</p>)}</div>}
+        : /^HEADING_[1-3]$/.test(block.style) ? <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block)}</h3>
+        : <p key={index} style={paragraphStyle(block)}>{paragraphContent(block)}</p>)}</div>}
   </NodeViewWrapper>
 }

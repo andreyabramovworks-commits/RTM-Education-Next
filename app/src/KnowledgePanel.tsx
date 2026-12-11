@@ -163,7 +163,9 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   </div>
 }
 
-export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user'; role: string }) {
+export default function KnowledgePanel({ mode, role, initialArticleId = '', initialRevisionId = '', legacyRevisionSearch = false }: {
+  mode: 'admin' | 'user'; role: string; initialArticleId?: string; initialRevisionId?: string; legacyRevisionSearch?: boolean
+}) {
   const [catalog, setCatalog] = useState<Catalog>({ folders: [], articles: [] })
   const [folderId, setFolderId] = useState('')
   const [articleId, setArticleId] = useState('')
@@ -205,6 +207,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [bulkPreview, setBulkPreview] = useState<BulkPreview | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [articleDirty, setArticleDirty] = useState(false)
+  const [legacyLinkError, setLegacyLinkError] = useState('')
   const [importPreview, setImportPreview] = useState<{ folders: number; articles: number;
     already_imported?: boolean; imported_folders?: number; imported_articles?: number; new_folders: number; new_articles: number; google_documents?: number; google_spreadsheets?: number; external_links: number[];
     warnings: { row: number; reason: string }[] } | null>(null)
@@ -231,9 +234,16 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge').then(data => {
       if (!mounted) return
       setCatalog(data); setFolderId('')
+      if (mode === 'admin' && legacyRevisionSearch) {
+        const linkedArticle = data.articles.find(article => article.id === initialArticleId)
+        if (linkedArticle) { setArticleId(linkedArticle.id); setFolderId(linkedArticle.folder_id ?? ''); setShowRevisions(true) }
+        else { setSearchAll(true); setLegacyLinkError(initialArticleId
+          ? 'Статья из прежней ссылки не найдена. Найдите её через поиск по Базе знаний.'
+          : 'Прежний раздел редакций находится внутри статей. Найдите статью через поиск по Базе знаний.') }
+      }
     }).catch(e => { if (mounted) setError((e as Error).message) }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [mode])
+  }, [mode, legacyRevisionSearch, initialArticleId])
 
   useEffect(() => {
     if (!canManage) return
@@ -651,12 +661,12 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
           <div className="review-actions"><button type="button" disabled={coverBusy} onClick={() => coverInput.current?.click()}>{selectedFolder.cover_asset_id ? 'Заменить обложку' : 'Добавить обложку'}</button>
             {selectedFolder.cover_asset_id && <button type="button" disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}
             <input ref={coverInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={event => { void setFolderCover(event.target.files?.[0] || null); event.target.value = '' }} /></div>}</div></div>}
-      {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} onBack={() => setShowRevisions(false)} /></Suspense>
+      {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} initialRevisionId={selected.id === initialArticleId ? initialRevisionId : ''} onBack={() => setShowRevisions(false)} /></Suspense>
       : selected ? <><button className="back" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }}>← К папке</button>
         <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
         {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
         {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => { setMoveTarget({ type: 'article', id: selected.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null) }}>Переместить статью</button></div>}</>
-      : <><div className="knowledge-actions"><div className="knowledge-search"><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в текущей папке'} value={search} onChange={event => setSearch(event.target.value)} />
+      : <>{legacyLinkError && <p role="status" className="knowledge-link-notice">{legacyLinkError}</p>}<div className="knowledge-actions"><div className="knowledge-search"><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в текущей папке'} value={search} onChange={event => setSearch(event.target.value)} />
           <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}>{searchAll ? '◎ Вся база' : '▣ Эта папка'} <span aria-hidden="true">⌄</span></button></div>
           <div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}>Сетка</button></div>
           {canEdit && folderId && <button className="primary" onClick={() => { setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}</div>

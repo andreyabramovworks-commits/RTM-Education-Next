@@ -265,7 +265,9 @@ test('knowledge article renders a live Google document inside the app', async ({
     if (path.endsWith('/google/articles/article-google/documents/doc123456')) return route.fulfill({ json: {
       title: 'Исходный регламент', revision_id: 'google-rev-1', fetched_at: '2026-11-26T00:00:00Z',
       blocks: [{ type: 'paragraph', style: 'HEADING_1', text: 'Правила работы' },
-        { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Текст из Google Docs' }],
+        { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Текст из Google Docs', alignment: 'CENTER',
+          line_spacing: 150, space_above_pt: 12, runs: [{ text: 'Текст из Google Docs', bold: true,
+            italic: false, underline: false, link: '', font_family: 'Arial', font_size_pt: 16, color: '#ff0000', highlight: '#ffff00' }] }],
     } })
     return route.fulfill({ json: [] })
   })
@@ -276,6 +278,10 @@ test('knowledge article renders a live Google document inside the app', async ({
   await page.getByRole('button', { name: 'Статья Регламент', exact: true }).dblclick()
   await expect(page.locator('.google-embed')).toContainText('Текст из Google Docs')
   await expect(page.locator('.google-embed')).toContainText('Исходный регламент')
+  const paragraph = page.locator('.google-document-text p').filter({ hasText: 'Текст из Google Docs' })
+  await expect(paragraph).toHaveCSS('text-align', 'center')
+  await expect(paragraph).toHaveCSS('line-height', '32px')
+  await expect(paragraph.locator('span')).toHaveCSS('color', 'rgb(255, 0, 0)')
 })
 
 test('editor reads and searches a saved knowledge revision', async ({ page }) => {
@@ -308,6 +314,40 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
   await expect(page.getByText('Сохранённый Google текст')).toBeVisible()
   await page.getByRole('textbox', { name: 'Поиск в сохранённой редакции' }).fill('Google текст')
   await expect(page.getByRole('status')).toHaveText('Найдено в редакции')
+})
+
+test('old revisions link opens its article and historical revision', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc' }, row_version: 2, revision_count: 1 }],
+    } })
+    if (path.endsWith('/admin/knowledge/articles/article-1/revisions')) return route.fulfill({ json: [
+      { id: 'rev-1', number: 1, date: '2026-11-26', description: 'Первая редакция', published_at: '2026-11-26T00:00:00Z', completion_mode: 'acknowledge', test_id: null },
+    ] })
+    if (path.endsWith('/admin/knowledge/revisions/rev-1')) return route.fulfill({ json: {
+      id: 'rev-1', article_id: 'article-1', number: 1, date: '2026-11-26', description: 'Первая редакция',
+      body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Сохранённый текст' }] }] },
+    } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/?section=revisions&article=article-1&revision=rev-1')
+  await expect(page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' })).toHaveClass(/active/)
+  await expect(page.getByText('Сохранённый текст')).toBeVisible()
+})
+
+test('old revisions link without an article opens knowledge search', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [], articles: [] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/?section=revisions')
+  await expect(page.getByText('Прежний раздел редакций находится внутри статей.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Поиск в Базе знаний' })).toHaveAttribute('placeholder', 'Поиск по всей Базе знаний')
 })
 
 test('administrator withdraws a revision while keeping its history visible', async ({ page }) => {

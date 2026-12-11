@@ -22,6 +22,15 @@ const api = '/education-next/api'
 const rank: Record<string, number> = { employee: 0, teacher: 1, editor: 2, admin: 3, developer: 4 }
 const roleNames: Record<string, string> = { employee: 'Пользователь', teacher: 'Преподаватель', editor: 'Редактор', admin: 'Администратор', developer: 'Разработчик' }
 
+function legacyRevisionLink() {
+  const query = new URLSearchParams(window.location.search)
+  const hash = new URLSearchParams(window.location.hash.replace(/^#\??/, ''))
+  const section = query.get('section') ?? hash.get('section')
+  if (section !== 'revisions' && section !== 'revision') return null
+  return { articleId: query.get('article') ?? query.get('article_id') ?? hash.get('article') ?? hash.get('article_id') ?? '',
+    revisionId: query.get('revision') ?? query.get('revision_id') ?? hash.get('revision') ?? hash.get('revision_id') ?? '' }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options })
   if (!response.ok) {
@@ -34,6 +43,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export default function CourseApp() {
+  const [revisionLink] = useState(legacyRevisionLink)
   const [user, setUser] = useState<User | null>(null)
   const [courses, setCourses] = useState<Course[]>([])
   const [course, setCourse] = useState<Course | null>(null)
@@ -82,8 +92,11 @@ export default function CourseApp() {
   }
 
   useEffect(() => {
-    request<User>('/auth/me').then(setUser).catch(e => setError(e.message)).finally(() => setLoading(false))
-  }, [])
+    request<User>('/auth/me').then(found => {
+      setUser(found)
+      if (revisionLink && rank[found.role] >= rank.teacher) { setView('admin'); setAdminTab('knowledge') }
+    }).catch(e => setError(e.message)).finally(() => setLoading(false))
+  }, [revisionLink])
   useEffect(() => {
     if (!user || rank[user.role] < rank.teacher) return
     request<Course[]>(`/admin/courses?search=${encodeURIComponent(search)}`).then(setCourses).catch(e => setError(e.message))
@@ -305,7 +318,7 @@ export default function CourseApp() {
       </section>}
       {!loading && user && view === 'user' && (userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />)}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
-      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} />}
+      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
       {!loading && user && view === 'admin' && adminTab === 'employees' && rank[user.role] >= rank.admin && <>
         <div className="crumb">Рабочее пространство / Сотрудники</div>

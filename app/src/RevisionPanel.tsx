@@ -32,8 +32,8 @@ async function read<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export default function RevisionPanel({ article, canPublish, canWithdraw = false, onBack }: {
-  article: Article; canPublish: boolean; canWithdraw?: boolean; onBack: () => void
+export default function RevisionPanel({ article, canPublish, canWithdraw = false, initialRevisionId = '', onBack }: {
+  article: Article; canPublish: boolean; canWithdraw?: boolean; initialRevisionId?: string; onBack: () => void
 }) {
   const articleId = article.id
   const [revisions, setRevisions] = useState<Revision[]>([])
@@ -58,6 +58,15 @@ export default function RevisionPanel({ article, canPublish, canWithdraw = false
     read<Campaign[]>('/admin/campaigns?target_type=article_revision')
       .then(setCampaigns).catch(e => setError((e as Error).message))
   }, [])
+  useEffect(() => {
+    if (!initialRevisionId) return
+    read<RevisionSnapshot>(`/admin/knowledge/revisions/${initialRevisionId}`)
+      .then(snapshot => {
+        if (snapshot.article_id === articleId) setViewingRevision(snapshot)
+        else setError('Редакция из ссылки принадлежит другой статье. Выберите её в истории.')
+      })
+      .catch(() => setError('Редакция из ссылки не найдена. Выберите её в истории статьи.'))
+  }, [articleId, initialRevisionId])
 
   function closeCampaign() {
     setCampaignRevisionId(null); setSelectedCampaign(null)
