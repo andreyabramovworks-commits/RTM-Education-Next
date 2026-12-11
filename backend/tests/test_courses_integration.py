@@ -53,17 +53,25 @@ def test_course_roles_and_version_conflict():
         article = client.post(f"/admin/courses/{course_id}/sections/{section_id}/articles", headers=headers("editor"),
             json={"title": "Introduction article", "row_version": section.json()["row_version"]})
         assert article.status_code == 201, article.text
+        requirement_path = f"/admin/courses/{course_id}/items/{article.json()['id']}/requirement"
+        requirement = {"required": False, "row_version": article.json()["row_version"]}
+        assert client.put(requirement_path, headers=headers("teacher"), json=requirement).status_code == 403
+        changed_requirement = client.put(requirement_path, headers=headers("editor"), json=requirement)
+        assert changed_requirement.status_code == 200, changed_requirement.text
+        assert changed_requirement.json()["required"] is False
+        assert client.put(requirement_path, headers=headers("editor"), json=requirement).status_code == 409
         assert client.post(f"/admin/courses/{course_id}/sections/{section_id}/articles", headers=headers("teacher"),
             json={"title": "Denied", "row_version": article.json()["row_version"]}).status_code == 403
         program = client.get(f"/admin/courses/{course_id}", headers=headers("teacher")).json()
         assert len(program["sections"]) == 1
         assert program["sections"][0]["items"][0]["article_id"] == article.json()["article_id"]
+        assert program["sections"][0]["items"][0]["required"] is False
         changed = client.put(f"/admin/courses/{course_id}/articles/{article.json()['article_id']}", headers=headers("editor"),
             json={"title": "New title", "summary": "", "body": {"type": "doc", "content": []}, "row_version": 1})
         assert changed.status_code == 200, changed.text
         assert changed.json()["row_version"] == 2
         second_section = client.post(f"/admin/courses/{course_id}/sections", headers=headers("editor"),
-            json={"title": "Practice", "row_version": article.json()["row_version"]})
+            json={"title": "Practice", "row_version": changed_requirement.json()["row_version"]})
         assert second_section.status_code == 201, second_section.text
         second_article = client.post(f"/admin/courses/{course_id}/sections/{second_section.json()['id']}/articles",
             headers=headers("editor"), json={"title": "Practice article", "row_version": second_section.json()["row_version"]})

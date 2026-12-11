@@ -45,6 +45,11 @@ class CopyItem(BaseModel):
     row_version: int = Field(ge=1)
 
 
+class EditItemRequirement(BaseModel):
+    required: bool
+    row_version: int = Field(ge=1)
+
+
 class EditArticle(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     summary: str = Field(max_length=20000)
@@ -64,6 +69,21 @@ def lock_course(db: Session, course_id: uuid.UUID, version: int) -> Course:
     if course.row_version != version:
         raise HTTPException(409, "Course changed; reload before saving")
     return course
+
+
+@router.put("/{course_id}/items/{item_id}/requirement")
+def edit_item_requirement(course_id: uuid.UUID, item_id: uuid.UUID, payload: EditItemRequirement,
+                          db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
+    course = lock_course(db, course_id, payload.row_version)
+    item = db.scalar(select(CourseItem).where(CourseItem.id == item_id,
+        CourseItem.course_id == course_id).with_for_update())
+    if item is None:
+        raise HTTPException(404)
+    item.required = payload.required
+    course.row_version += 1
+    course.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": str(item.id), "required": item.required, "row_version": course.row_version}
 
 
 @router.put("/{course_id}/sections/order")
