@@ -417,7 +417,8 @@ def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFol
     folder_map = {folder.id: folder for folder in folders}
     granted_folders = {grant.target_id for grant in grants if grant.target_type == "folder"}
     direct_articles = {grant.target_id for grant in grants if grant.target_type == "article"}
-    result = set(direct_articles)
+    placed_article_ids = {placement.article_id for placement in placements}
+    result = direct_articles & placed_article_ids
     for placement in placements:
         cursor = placement.folder_id
         visited: set[uuid.UUID] = set()

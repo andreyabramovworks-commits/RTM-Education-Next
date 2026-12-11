@@ -53,6 +53,10 @@ def test_trash_hides_tree_and_restore_keeps_history_and_acl():
                             json={"target_type": "folder", "target_id": root_id,
                                   "subject_type": "employee", "subject_id": str(learner_bitrix_id)})
         assert grant.status_code == 201, grant.text
+        direct_grant = client.post("/admin/knowledge/grants", headers=admin_headers,
+                                   json={"target_type": "article", "target_id": article_id,
+                                         "subject_type": "employee", "subject_id": str(learner_bitrix_id)})
+        assert direct_grant.status_code == 201, direct_grant.text
         assert client.get(f"/knowledge/articles/{article_id}", headers=learner_headers).status_code == 200
         request = {"target_type": "folder", "target_id": root_id}
         preview = client.post("/admin/knowledge/trash-preview", headers=admin_headers, json=request)
@@ -66,6 +70,7 @@ def test_trash_hides_tree_and_restore_keeps_history_and_acl():
         assert child_id not in {folder["id"] for folder in catalog["folders"]}
         assert article_id not in {row["id"] for row in catalog["articles"]}
         assert client.get(f"/knowledge/articles/{article_id}", headers=learner_headers).status_code == 404
+        assert article_id not in {row["id"] for row in client.get("/knowledge", headers=learner_headers).json()["articles"]}
         assert client.post("/admin/knowledge/copy-preview", headers=admin_headers,
                            json={"target_type": "folder", "target_id": root_id,
                                  "destination_id": destination_id}).status_code == 404
