@@ -221,10 +221,15 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None) 
                 result.append(block)
         table = element.get("table")
         if table is not None:
+            cells = [[{"blocks": structural_blocks(cell.get("content", []), inline_objects),
+                       "row_span": max(1, min(100, int(cell.get("rowSpan") or 1))),
+                       "column_span": max(1, min(100, int(cell.get("columnSpan") or 1))),
+                       "background": css_color(cell.get("tableCellStyle", {}).get("backgroundColor"))}
+                      for cell in row.get("tableCells", [])] for row in table.get("tableRows", [])]
             rows = [[content_text(cell.get("content", []), inline_objects) for cell in row.get("tableCells", [])]
                     for row in table.get("tableRows", [])]
             if rows:
-                result.append({"type": "table", "rows": rows})
+                result.append({"type": "table", "rows": rows, "cells": cells})
         toc = element.get("tableOfContents")
         if toc is not None:
             result.extend(structural_blocks(toc.get("content", []), inline_objects))

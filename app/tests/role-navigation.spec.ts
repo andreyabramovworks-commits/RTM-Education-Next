@@ -209,7 +209,7 @@ test('editor saves a knowledge article with structured text', async ({ page }) =
     }
     return route.fulfill({ json: [] })
   })
-  await page.goto('/')
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
   await page.getByRole('button', { name: 'Папка Регламенты', exact: true }).dblclick()
@@ -272,7 +272,10 @@ test('knowledge article renders a live Google document inside the app', async ({
           line_spacing: 150, space_above_pt: 12, runs: [{ text: 'Текст из Google Docs', bold: true,
             italic: false, underline: false, link: '', font_family: 'Arial', font_size_pt: 16, color: '#ff0000', highlight: '#ffff00' }] },
         { type: 'paragraph', style: 'NORMAL_TEXT', text: '[Изображение]', runs: [
-          { text: '[Изображение]', image_object_id: 'image-1', width_pt: 120, height_pt: 60, alt: 'Схема' }] }],
+          { text: '[Изображение]', image_object_id: 'image-1', width_pt: 120, height_pt: 60, alt: 'Схема' }] },
+        { type: 'table', rows: [['Выделено']], cells: [[{ row_span: 1, column_span: 2,
+          background: '#00ff00', blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Выделено',
+            runs: [{ text: 'Выделено', bold: true, italic: false, underline: false, link: '' }] }] }]] }],
     } })
     return route.fulfill({ json: [] })
   })
@@ -289,6 +292,10 @@ test('knowledge article renders a live Google document inside the app', async ({
   await expect(paragraph.locator('span')).toHaveCSS('color', 'rgb(255, 0, 0)')
   await expect(page.locator('.google-document-text img[alt="Схема"]')).toHaveAttribute('src',
     '/education-next/api/google/articles/article-google/documents/doc123456/images/image-1')
+  const cell = page.locator('.google-document-text table td')
+  await expect(cell).toHaveAttribute('colspan', '2')
+  await expect(cell).toHaveCSS('background-color', 'rgb(0, 255, 0)')
+  await expect(cell.locator('strong')).toHaveText('Выделено')
 })
 
 test('editor reads and searches a saved knowledge revision', async ({ page }) => {

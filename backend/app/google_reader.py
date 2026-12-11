@@ -41,7 +41,7 @@ def source_ids(value: object) -> set[tuple[str, str]]:
 def can_read_article(db: Session, employee: Employee, article: Article) -> bool:
     if article.owner_course_id is None and article.deleted_at is not None:
         return False
-    if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["editor"]:
+    if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["teacher"]:
         return True
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()

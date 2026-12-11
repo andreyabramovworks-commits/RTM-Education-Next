@@ -7,7 +7,8 @@ type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolea
 type Paragraph = { type: 'paragraph'; style: string; text: string; runs?: TextRun[]; alignment?: string;
   line_spacing?: number; space_above_pt?: number | null; space_below_pt?: number | null;
   indent_start_pt?: number | null; indent_first_line_pt?: number | null }
-type Block = Paragraph | { type: 'table'; rows: string[][] } | { type: 'sheet'; title: string; rows: string[][] }
+type TableCell = { blocks: Block[]; row_span?: number; column_span?: number; background?: string }
+type Block = Paragraph | { type: 'table'; rows: string[][]; cells?: TableCell[][] } | { type: 'sheet'; title: string; rows: string[][] }
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
 type Snapshot = { text: string; fetched_at: string; revision_id: string }
 
@@ -49,6 +50,21 @@ function paragraphStyle(block: Paragraph): CSSProperties {
   }
 }
 
+function renderDocumentBlock(block: Block, index: number, articleId: string, fileId: string): ReactNode {
+  if (block.type === 'sheet') return <div key={index}><h3>{block.title}</h3><table><tbody>{block.rows.map((row, rowIndex) =>
+    <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
+  if (block.type === 'table') return <table key={index}><tbody>{block.rows.map((row, rowIndex) =>
+    <tr key={rowIndex}>{row.map((cell, cellIndex) => {
+      const structured = block.cells?.[rowIndex]?.[cellIndex]
+      return <td key={cellIndex} rowSpan={structured?.row_span || 1} colSpan={structured?.column_span || 1}
+        style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(structured?.background || '') ? structured?.background : undefined }}>
+        {structured ? structured.blocks.map((nested, nestedIndex) => renderDocumentBlock(nested, nestedIndex, articleId, fileId)) : cell}
+      </td>
+    })}</tr>)}</tbody></table>
+  if (/^HEADING_[1-3]$/.test(block.style)) return <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</h3>
+  return <p key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</p>
+}
+
 export default function GoogleBlock({ node, editor, deleteNode, articleId }: NodeViewProps & { articleId: string }) {
   const fileId = String(node.attrs.fileId || '')
   const kind = node.type.name
@@ -77,9 +93,6 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
     {snapshot ? <div className="google-document-text"><p>Снимок от {new Date(snapshot.fetched_at).toLocaleString('ru-RU')}</p><pre>{snapshot.text}</pre></div>
       : error ? <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>
       : !document ? <p>Загружаем актуальный документ…</p>
-      : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => block.type === 'table' || block.type === 'sheet'
-        ? <div key={index}>{block.type === 'sheet' && <h3>{block.title}</h3>}<table><tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
-        : /^HEADING_[1-3]$/.test(block.style) ? <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</h3>
-        : <p key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</p>)}</div>}
+      : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div>}
   </NodeViewWrapper>
 }

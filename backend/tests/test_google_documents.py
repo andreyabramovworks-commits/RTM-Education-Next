@@ -89,6 +89,20 @@ def test_document_keeps_inline_image_position_without_exposing_google_uri():
     assert "contentUri" not in str(block)
 
 
+def test_table_keeps_cell_structure_and_formatting():
+    blocks = google_documents.structural_blocks([{"table": {"tableRows": [{"tableCells": [{
+        "rowSpan": 2, "columnSpan": 2, "tableCellStyle": {"backgroundColor": {
+            "color": {"rgbColor": {"red": 0, "green": 1, "blue": 0}}}},
+        "content": [{"paragraph": {"elements": [{"textRun": {"content": "Выделено",
+            "textStyle": {"bold": True}}}]}}]},
+    ]}]}}])
+    cell = blocks[0]["cells"][0][0]
+    assert cell["row_span"] == 2 and cell["column_span"] == 2
+    assert cell["background"] == "#00ff00"
+    assert cell["blocks"][0]["runs"][0]["bold"] is True
+    assert blocks[0]["rows"] == [["Выделено"]]
+
+
 def test_image_proxy_rejects_non_google_content_uri(monkeypatch):
     monkeypatch.setattr(google_documents, "request_google_json", lambda *_args: {
         "inlineObjects": {"image-1": {"inlineObjectProperties": {"embeddedObject": {
