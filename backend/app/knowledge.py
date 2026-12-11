@@ -1,4 +1,5 @@
 import uuid
+from copy import deepcopy
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
@@ -100,6 +101,14 @@ class PreviewMove(BaseModel):
     destination_id: uuid.UUID | None = None
 
 
+class CopyKnowledge(BaseModel):
+    target_type: str = Field(pattern="^(article|folder)$")
+    target_id: uuid.UUID
+    destination_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, max_length=240)
+    confirmed: bool = False
+
+
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
             "title": folder.title, "description": folder.description,
@@ -123,6 +132,95 @@ def ensure_name_available(db: Session, parent_id: uuid.UUID | None, title: str,
     for article, _placement in rows:
         if article.title.strip().casefold() == normalized and (except_type != "article" or article.id != except_id):
             raise HTTPException(409, "В этой папке уже есть объект с таким именем. Выберите другое имя или расположение")
+
+
+def copy_plan(db: Session, payload: CopyKnowledge) -> tuple[str, list[KnowledgeFolder], list[Article], dict[uuid.UUID, uuid.UUID]]:
+    if payload.destination_id and db.get(KnowledgeFolder, payload.destination_id) is None:
+        raise HTTPException(404, "Папка назначения не найдена")
+    folders: list[KnowledgeFolder] = []
+    articles: list[Article] = []
+    placements: dict[uuid.UUID, uuid.UUID] = {}
+    if payload.target_type == "article":
+        if payload.destination_id is None:
+            raise HTTPException(422, "Для статьи выберите папку назначения")
+        article = db.get(Article, payload.target_id)
+        placement = db.get(FolderArticle, payload.target_id)
+        if article is None or article.owner_course_id is not None or placement is None:
+            raise HTTPException(404, "Статья не найдена")
+        articles = [article]
+        placements[article.id] = placement.folder_id
+        source_title = article.title
+    else:
+        source = db.get(KnowledgeFolder, payload.target_id)
+        if source is None:
+            raise HTTPException(404, "Папка не найдена")
+        all_folders = db.scalars(select(KnowledgeFolder)).all()
+        children: dict[uuid.UUID, list[KnowledgeFolder]] = {}
+        for folder in all_folders:
+            if folder.parent_id is not None:
+                children.setdefault(folder.parent_id, []).append(folder)
+        queue = [source]
+        seen: set[uuid.UUID] = set()
+        while queue:
+            folder = queue.pop(0)
+            if folder.id in seen:
+                raise HTTPException(409, "В дереве папок обнаружен цикл")
+            seen.add(folder.id)
+            folders.append(folder)
+            queue.extend(children.get(folder.id, []))
+        rows = db.execute(select(Article, FolderArticle).join(FolderArticle,
+            FolderArticle.article_id == Article.id).where(FolderArticle.folder_id.in_(seen),
+            Article.owner_course_id.is_(None))).all()
+        articles = [article for article, _placement in rows]
+        placements = {article.id: placement.folder_id for article, placement in rows}
+        source_title = source.title
+    if len(folders) + len(articles) > 2000:
+        raise HTTPException(422, "Слишком большое дерево для одной операции: максимум 2000 объектов")
+    title = (payload.title if payload.title is not None else source_title).strip()
+    if not title:
+        raise HTTPException(422, "Укажите название копии")
+    ensure_name_available(db, payload.destination_id, title)
+    return title, folders, articles, placements
+
+
+@router.post("/admin/knowledge/copy-preview")
+def preview_copy(payload: CopyKnowledge, db: Session = Depends(get_db),
+                 _actor: Employee = Depends(require_role("admin"))):
+    title, folders, articles, _placements = copy_plan(db, payload)
+    return {"title": title, "folder_count": len(folders), "article_count": len(articles),
+            "destination_id": str(payload.destination_id) if payload.destination_id else None,
+            "access": "Разрешения исходных объектов не копируются; доступ определяется папкой назначения"}
+
+
+@router.post("/admin/knowledge/copy", status_code=201)
+def copy_knowledge(payload: CopyKnowledge, db: Session = Depends(get_db),
+                   actor: Employee = Depends(require_role("admin"))):
+    if not payload.confirmed:
+        raise HTTPException(422, "Подтвердите состав и доступ копии")
+    title, folders, articles, placements = copy_plan(db, payload)
+    folder_ids: dict[uuid.UUID, uuid.UUID] = {}
+    if payload.target_type == "folder":
+        for index, source in enumerate(folders):
+            duplicate = KnowledgeFolder(parent_id=payload.destination_id if index == 0 else folder_ids[source.parent_id],
+                title=title if index == 0 else source.title, description=source.description,
+                cover_asset_id=source.cover_asset_id)
+            db.add(duplicate)
+            db.flush()
+            folder_ids[source.id] = duplicate.id
+    copied_articles: list[str] = []
+    for source in articles:
+        duplicate = Article(owner_course_id=None, copied_from_article_id=source.id,
+            title=title if payload.target_type == "article" else source.title,
+            summary=source.summary, body=deepcopy(source.body), created_by=actor.id)
+        db.add(duplicate)
+        db.flush()
+        destination = payload.destination_id if payload.target_type == "article" else folder_ids[placements[source.id]]
+        db.add(FolderArticle(article_id=duplicate.id, folder_id=destination))
+        copied_articles.append(str(duplicate.id))
+    db.commit()
+    return {"target_type": payload.target_type,
+            "id": str(folder_ids[payload.target_id]) if payload.target_type == "folder" else copied_articles[0],
+            "folder_count": len(folders), "article_count": len(articles)}
 
 
 def article_data(article: Article, folder_id: uuid.UUID | None = None) -> dict:

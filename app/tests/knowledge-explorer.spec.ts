@@ -75,3 +75,38 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   const scope = await page.getByRole('button', { name: /Эта папка/ }).boundingBox()
   expect(search && scope && scope.x - (search.x + search.width) < 20).toBeTruthy()
 })
+
+test('copy dialog previews content and creates an independent folder', async ({ page }) => {
+  let copied = false
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'source', parent_id: null, title: 'Исходная папка', description: '' },
+      ...(copied ? [{ id: 'copy', parent_id: null, title: 'Копия — Исходная папка', description: '' }] : []),
+    ], articles: [] } })
+    if (path.endsWith('/admin/knowledge/copy-preview')) {
+      const body = route.request().postDataJSON() as { target_type: string; target_id: string; title: string }
+      expect(body).toMatchObject({ target_type: 'folder', target_id: 'source', title: 'Копия — Исходная папка' })
+      return route.fulfill({ json: { title: body.title, folder_count: 1, article_count: 0, access: 'Права не копируются' } })
+    }
+    if (path.endsWith('/admin/knowledge/copy')) {
+      expect(route.request().postDataJSON()).toMatchObject({ confirmed: true, target_id: 'source' })
+      copied = true
+      return route.fulfill({ status: 201, json: { id: 'copy', folder_count: 1, article_count: 0 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Действия: Исходная папка' }).click()
+  await page.getByRole('menuitem', { name: 'Копировать' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Копирование объекта' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Проверить состав' }).click()
+  await expect(dialog).toContainText('Будет создано: 1 папок и 0 статей')
+  await dialog.getByRole('button', { name: 'Создать копию' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Папка Копия — Исходная папка' })).toBeVisible()
+})

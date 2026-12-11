@@ -10,6 +10,7 @@ export type Article = { id: string; folder_id?: string; title: string; summary: 
 type Catalog = { folders: Folder[]; articles: Article[] }
 type Department = { id: number; parent_id: number | null; title: string }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
+type CopyPreview = { title: string; folder_count: number; article_count: number; access: string }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
 
@@ -179,6 +180,12 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
   const [moveFolderSearch, setMoveFolderSearch] = useState('')
   const [moveBrowseFolderId, setMoveBrowseFolderId] = useState('')
   const [movePreview, setMovePreview] = useState<MovePreview | null>(null)
+  const [copyTarget, setCopyTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const [copyDestinationId, setCopyDestinationId] = useState('')
+  const [copyTitle, setCopyTitle] = useState('')
+  const [copyFolderSearch, setCopyFolderSearch] = useState('')
+  const [copyPreview, setCopyPreview] = useState<CopyPreview | null>(null)
+  const [copyBusy, setCopyBusy] = useState(false)
   const [articleDirty, setArticleDirty] = useState(false)
   const [importPreview, setImportPreview] = useState<{ folders: number; articles: number;
     already_imported?: boolean; imported_folders?: number; imported_articles?: number; new_folders: number; new_articles: number; google_documents?: number; google_spreadsheets?: number; external_links: number[];
@@ -333,6 +340,44 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     } catch (e) { setMovePreview(null); setError((e as Error).message) }
   }
 
+  function beginCopy(target: { type: 'folder' | 'article'; id: string }) {
+    const folder = catalog.folders.find(row => row.id === target.id)
+    const article = catalog.articles.find(row => row.id === target.id)
+    setCopyTarget(target)
+    setCopyTitle(`Копия — ${folder?.title ?? article?.title ?? ''}`.slice(0, 240))
+    setCopyDestinationId(target.type === 'folder' ? folder?.parent_id ?? '' : article?.folder_id ?? '')
+    setCopyFolderSearch('')
+    setCopyPreview(null)
+    setContextObject(null)
+  }
+
+  async function previewSelectedCopy() {
+    if (!copyTarget || !copyTitle.trim() || (copyTarget.type === 'article' && !copyDestinationId)) return
+    setCopyBusy(true); setError('')
+    try {
+      setCopyPreview(await api<CopyPreview>('/admin/knowledge/copy-preview', { method: 'POST', body: JSON.stringify({
+        target_type: copyTarget.type, target_id: copyTarget.id, destination_id: copyDestinationId || null, title: copyTitle.trim(),
+      }) }))
+    } catch (cause) { setCopyPreview(null); setError((cause as Error).message) }
+    finally { setCopyBusy(false) }
+  }
+
+  async function confirmCopy() {
+    if (!copyTarget || !copyPreview || copyBusy) return
+    setCopyBusy(true); setError('')
+    try {
+      const copied = await api<{ id: string }>('/admin/knowledge/copy', { method: 'POST', body: JSON.stringify({
+        target_type: copyTarget.type, target_id: copyTarget.id, destination_id: copyDestinationId || null,
+        title: copyTitle.trim(), confirmed: true,
+      }) })
+      await reload()
+      setCopyTarget(null); setCopyPreview(null)
+      setFolderId(copyDestinationId)
+      setSelectedObjects([`${copyTarget.type}:${copied.id}`])
+    } catch (cause) { setError((cause as Error).message); setCopyPreview(null) }
+    finally { setCopyBusy(false) }
+  }
+
   const folderMap = new Map(catalog.folders.map(folder => [folder.id, folder]))
   const folderPath: Folder[] = []
   let pathCursor = folderId
@@ -426,6 +471,24 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     </section></div>
   }
 
+  function copyDialog() {
+    if (!copyTarget) return null
+    const folders = catalog.folders.filter(folder => folder.title.toLocaleLowerCase('ru-RU').includes(copyFolderSearch.trim().toLocaleLowerCase('ru-RU')))
+      .sort((left, right) => left.title.localeCompare(right.title, 'ru-RU'))
+    return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog knowledge-copy-dialog" role="dialog" aria-modal="true" aria-label="Копирование объекта">
+      <h2>Копировать {copyTarget.type === 'folder' ? 'папку' : 'статью'}</h2>
+      <p>Копия получит новое имя и сохранённое содержимое. История редакций, назначения и отдельные права не копируются.</p>
+      <label>Название копии<input autoFocus maxLength={240} value={copyTitle} onChange={event => { setCopyTitle(event.target.value); setCopyPreview(null) }} /></label>
+      <label>Расположение<input aria-label="Найти папку для копии" placeholder="Найти папку" value={copyFolderSearch} onChange={event => setCopyFolderSearch(event.target.value)} /></label>
+      <div className="knowledge-move-list"><button type="button" className={!copyDestinationId ? 'selected' : ''} disabled={copyTarget.type === 'article'} onClick={() => { setCopyDestinationId(''); setCopyPreview(null) }}>База знаний · корень</button>
+        {folders.map(folder => <button key={folder.id} type="button" className={copyDestinationId === folder.id ? 'selected' : ''} onClick={() => { setCopyDestinationId(folder.id); setCopyPreview(null) }}>📁 {folder.title}</button>)}</div>
+      <p>Выбрано: {copyDestinationId ? folderMap.get(copyDestinationId)?.title ?? 'Папка' : 'База знаний'}</p>
+      {copyPreview && <div className="knowledge-move-preview" role="status"><p>Будет создано: {copyPreview.folder_count} папок и {copyPreview.article_count} статей. {copyPreview.access}</p></div>}
+      <div className="review-actions"><button onClick={() => { setCopyTarget(null); setCopyPreview(null) }}>Отмена</button><button disabled={copyBusy || !copyTitle.trim() || copyTarget.type === 'article' && !copyDestinationId} onClick={() => void previewSelectedCopy()}>Проверить состав</button>
+        <button className="primary" disabled={copyBusy || !copyPreview} onClick={() => void confirmCopy()}>Создать копию</button></div>
+    </section></div>
+  }
+
   function explorer() {
     return <div className="knowledge-explorer" tabIndex={0} onKeyDown={event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
@@ -473,7 +536,7 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
             <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && <div className="knowledge-object-menu" role="menu" onClick={event => event.stopPropagation()}>
                 <button role="menuitem" onClick={() => { openObject(item.type, item.id); setContextObject(null) }}>Открыть</button>
-                <button role="menuitem" disabled title="Копирование появится после завершения серверной операции">Копировать</button>
+                <button role="menuitem" onClick={() => beginCopy({ type: item.type, id: item.id })}>Копировать</button>
                 <button role="menuitem" onClick={() => { setMoveTarget({ type: item.type, id: item.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null); setContextObject(null) }}>Переместить</button>
                 <button role="menuitem" onClick={() => { setGrantTarget({ type: item.type, id: item.id }); setContextObject(null) }}>Настроить доступ</button>
                 <button role="menuitem" disabled title="Корзина появится после завершения серверной операции">В Корзину</button>
@@ -493,5 +556,6 @@ export default function KnowledgePanel({ mode, role }: { mode: 'admin' | 'user';
     {loading ? <p>Загружаем базу знаний…</p> : explorer()}
     {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}><section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title"><div className="knowledge-grant-head"><div><small>База знаний · доступ</small><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2></div><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}>×</button></div><p>Добавьте сотрудника или подразделение. Доступ к папке распространяется на её содержимое.</p><label>Кому открыть<select value={subjectType} onChange={e => { setSubjectType(e.target.value as typeof subjectType); setSubjectId('') }}><option value="employee">Сотруднику</option><option value="department">Только сотрудникам отдела</option><option value="subdepartment">Отделу и всем подотделам</option></select></label>{subjectType === 'employee' ? <label>ID сотрудника в Битрикс24<input autoFocus value={subjectId} onChange={e => setSubjectId(e.target.value)} inputMode="numeric" placeholder="Введите ID сотрудника" /></label> : <label>Подразделение<select value={subjectId} onChange={e => setSubjectId(e.target.value)}><option value="">Выберите подразделение</option>{departments.map(department => <option key={department.id} value={department.id}>{department.title} · ID {department.id}</option>)}</select></label>}<div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!subjectId.trim()} onClick={grantAccess}>Открыть доступ</button></div></section></div>}
     {moveDialog()}
+    {copyDialog()}
   </>
 }
