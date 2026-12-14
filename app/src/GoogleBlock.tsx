@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { createElement, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 
 type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
@@ -61,7 +61,13 @@ function renderDocumentBlock(block: Block, index: number, articleId: string, fil
         {structured ? structured.blocks.map((nested, nestedIndex) => renderDocumentBlock(nested, nestedIndex, articleId, fileId)) : cell}
       </td>
     })}</tr>)}</tbody></table>
-  if (/^HEADING_[1-3]$/.test(block.style)) return <h3 key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</h3>
+  if (/^HEADING_[1-6]$/.test(block.style)) {
+    const level = Number(block.style.slice(-1))
+    return createElement(`h${level}`, { key: index, style: paragraphStyle(block) }, paragraphContent(block, articleId, fileId))
+  }
+  if (block.style === 'TITLE' || block.style === 'SUBTITLE') return <p key={index}
+    className={block.style === 'TITLE' ? 'google-document-title' : 'google-document-subtitle'}
+    style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</p>
   return <p key={index} style={paragraphStyle(block)}>{paragraphContent(block, articleId, fileId)}</p>
 }
 

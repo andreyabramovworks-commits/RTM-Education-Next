@@ -72,6 +72,28 @@ def test_document_preserves_visual_paragraph_and_run_style():
     assert block["runs"][0]["highlight"] == "#ffff00"
 
 
+def test_document_inherits_named_styles_and_keeps_explicit_overrides():
+    styles = {"styles": [
+        {"namedStyleType": "NORMAL_TEXT", "textStyle": {
+            "weightedFontFamily": {"fontFamily": "Arial"}, "fontSize": {"magnitude": 11, "unit": "PT"}},
+         "paragraphStyle": {"lineSpacing": 120}},
+        {"namedStyleType": "HEADING_1", "textStyle": {
+            "fontSize": {"magnitude": 20, "unit": "PT"}, "bold": True},
+         "paragraphStyle": {"spaceBelow": {"magnitude": 9, "unit": "PT"}}},
+    ]}
+    document = {"tabs": [{"documentTab": {"namedStyles": styles, "body": {"content": [
+        {"paragraph": {"paragraphStyle": {"namedStyleType": "HEADING_1"},
+                       "elements": [{"textRun": {"content": "Заголовок\n"}}]}},
+        {"paragraph": {"paragraphStyle": {"namedStyleType": "HEADING_1", "lineSpacing": 150},
+                       "elements": [{"textRun": {"content": "Исключение", "textStyle": {"bold": False}}}]}},
+    ]}}}]}
+    first, second = google_documents.document_blocks(document)
+    assert first["line_spacing"] == 120 and first["space_below_pt"] == 9
+    assert first["runs"][0]["font_family"] == "Arial"
+    assert first["runs"][0]["font_size_pt"] == 20 and first["runs"][0]["bold"] is True
+    assert second["line_spacing"] == 150 and second["runs"][0]["bold"] is False
+
+
 def test_document_keeps_inline_image_position_without_exposing_google_uri():
     document = {"tabs": [{"documentTab": {"inlineObjects": {
         "image-1": {"inlineObjectProperties": {"embeddedObject": {

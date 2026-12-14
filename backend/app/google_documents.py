@@ -175,11 +175,26 @@ def points(value: object, maximum: float = 200) -> float | None:
     return round(amount, 2) if 0 <= amount <= maximum else None
 
 
-def structural_blocks(elements: list[dict], inline_objects: dict | None = None) -> list[dict]:
+def named_style_map(value: object) -> dict[str, dict]:
+    if not isinstance(value, dict):
+        return {}
+    return {style["namedStyleType"]: style for style in value.get("styles", [])
+            if isinstance(style, dict) and isinstance(style.get("namedStyleType"), str)}
+
+
+def structural_blocks(elements: list[dict], inline_objects: dict | None = None,
+                      named_styles: dict[str, dict] | None = None) -> list[dict]:
     result = []
     for element in elements:
         paragraph = element.get("paragraph")
         if paragraph is not None:
+            declared_paragraph_style = paragraph.get("paragraphStyle", {})
+            style_type = declared_paragraph_style.get("namedStyleType", "NORMAL_TEXT")
+            normal_style = (named_styles or {}).get("NORMAL_TEXT", {})
+            named_style = (named_styles or {}).get(style_type, {})
+            paragraph_style = {**normal_style.get("paragraphStyle", {}),
+                               **named_style.get("paragraphStyle", {}), **declared_paragraph_style}
+            inherited_text_style = {**normal_style.get("textStyle", {}), **named_style.get("textStyle", {})}
             runs = []
             for item in paragraph.get("elements", []):
                 inline = item.get("inlineObjectElement")
@@ -196,7 +211,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None) 
                 content = run.get("content", "")
                 if not content:
                     continue
-                style = run.get("textStyle", {})
+                style = {**inherited_text_style, **run.get("textStyle", {})}
                 link = style.get("link", {}).get("url", "")
                 font_family = style.get("weightedFontFamily", {}).get("fontFamily", "")
                 if not isinstance(font_family, str) or not re.fullmatch(r"[\w .,-]{1,80}", font_family):
@@ -209,9 +224,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None) 
                              "highlight": css_color(style.get("backgroundColor"))})
             text = "".join(run["text"] for run in runs).strip()
             if text:
-                paragraph_style = paragraph.get("paragraphStyle", {})
-                block = {"type": "paragraph", "style": paragraph.get("paragraphStyle", {}).get(
-                    "namedStyleType", "NORMAL_TEXT"), "text": text, "runs": runs,
+                block = {"type": "paragraph", "style": style_type, "text": text, "runs": runs,
                     "alignment": paragraph_style.get("alignment", "START"),
                     "line_spacing": paragraph_style.get("lineSpacing"),
                     "space_above_pt": points(paragraph_style.get("spaceAbove")),
@@ -221,7 +234,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None) 
                 result.append(block)
         table = element.get("table")
         if table is not None:
-            cells = [[{"blocks": structural_blocks(cell.get("content", []), inline_objects),
+            cells = [[{"blocks": structural_blocks(cell.get("content", []), inline_objects, named_styles),
                        "row_span": max(1, min(100, int(cell.get("rowSpan") or 1))),
                        "column_span": max(1, min(100, int(cell.get("columnSpan") or 1))),
                        "background": css_color(cell.get("tableCellStyle", {}).get("backgroundColor"))}
@@ -232,7 +245,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None) 
                 result.append({"type": "table", "rows": rows, "cells": cells})
         toc = element.get("tableOfContents")
         if toc is not None:
-            result.extend(structural_blocks(toc.get("content", []), inline_objects))
+            result.extend(structural_blocks(toc.get("content", []), inline_objects, named_styles))
     return result
 
 
@@ -241,14 +254,17 @@ def document_blocks(document: dict) -> list[dict]:
 
     def tabs(items: list[dict]) -> None:
         for tab in items:
-            result.extend(structural_blocks(tab.get("documentTab", {}).get("body", {}).get("content", []),
-                                            tab.get("documentTab", {}).get("inlineObjects", {})))
+            document_tab = tab.get("documentTab", {})
+            result.extend(structural_blocks(document_tab.get("body", {}).get("content", []),
+                                            document_tab.get("inlineObjects", {}),
+                                            named_style_map(document_tab.get("namedStyles") or document.get("namedStyles"))))
             tabs(tab.get("childTabs", []))
 
     if document.get("tabs"):
         tabs(document["tabs"])
     else:
-        result.extend(structural_blocks(document.get("body", {}).get("content", []), document.get("inlineObjects", {})))
+        result.extend(structural_blocks(document.get("body", {}).get("content", []), document.get("inlineObjects", {}),
+                                        named_style_map(document.get("namedStyles"))))
     return result
 
 
