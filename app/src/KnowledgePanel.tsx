@@ -53,9 +53,9 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMode, assignmentId }: {
+export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMode, assignmentId, hideTitle = false }: {
   article: Article; editable: boolean; onSave: (article: Article, body: Record<string, unknown>) => Promise<void>;
-  onDirtyChange?: (dirty: boolean) => void; sourceMode?: 'knowledge' | 'course'; assignmentId?: string
+  onDirtyChange?: (dirty: boolean) => void; sourceMode?: 'knowledge' | 'course'; assignmentId?: string; hideTitle?: boolean
 }) {
   const [title, setTitle] = useState(article.title)
   const [summary, setSummary] = useState(article.summary)
@@ -232,7 +232,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     </>
   }
   return <div className="article-page">
-    {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <>{!googleOnly && <h1>{article.title}</h1>}{article.summary && <p>{article.summary}</p>}</>}
+    {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <>{!hideTitle && !googleOnly && <h1>{article.title}</h1>}{article.summary && <p>{article.summary}</p>}</>}
     {editable && <div className="editor-toolbar" aria-label="Форматирование статьи">
       <div className="editor-tool-group"><button type="button" aria-label="Отменить" title="Отменить" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}><Undo2 /></button><button type="button" aria-label="Повторить" title="Повторить" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}><Redo2 /></button></div>
       <div className="editor-tool-group"><select aria-label="Стиль абзаца" value={editor?.isActive('heading', { level: 1 }) ? 'h1' : editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'} onChange={event => {

@@ -234,3 +234,13 @@ header nav button:focus-visible,.tabs button:focus-visible{outline:2px solid #a4
 .grant-select.opens-up .grant-select-options{top:auto;bottom:calc(100% + 5px)}
 .course-editor-main+.course-editor-help{display:none}.course-item-row .course-item span{display:none}.course-item-row .course-item{padding-right:0}
 .course-campaigns .table th:nth-child(2),.course-campaigns .table td:nth-child(2),.course-campaigns .table th:nth-child(3),.course-campaigns .table td:nth-child(3){text-align:center}.course-campaigns .table td:last-child{text-align:right}.course-campaigns .table td:last-child button{min-width:94px}
+
+/* Learner assignment detail: keep article reading focused on the material. */
+.learning-detail-heading{display:flex;width:max-content;max-width:100%;margin-top:16px;padding:16px 20px;border:1px solid #e5d8cc;border-radius:18px;background:#fffdfa;box-shadow:0 3px 14px #352c200e}
+.learning-detail-heading h1{margin:0;overflow-wrap:anywhere}
+.learning-detail-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:14px 0 22px}
+.learning-detail-actions .learning-meta{display:flex;flex:0 1 auto;width:max-content;max-width:100%;margin:0;padding:12px 16px;border:1px solid #e5d8cc;border-radius:14px;background:#fffdfa;box-shadow:0 3px 14px #352c200e}
+.learning-detail-actions>.primary{margin:0;min-height:42px}
+.learning-revision{margin-top:0}
+.learning-revision-description{display:block;width:max-content;max-width:100%;margin:0 0 18px!important;padding:12px 16px;border:1px solid #e5d8cc;border-radius:14px;background:#fffdfa;box-shadow:0 3px 14px #352c200e;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){.learning-detail-heading{width:100%;padding:14px 16px}.learning-detail-actions .learning-meta{width:100%}.learning-detail-actions>.primary{width:100%}}
