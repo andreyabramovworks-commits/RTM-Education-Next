@@ -1023,11 +1023,12 @@ test('review center separates active material campaigns and employee view withou
   await page.getByRole('button', { name: 'Проверка отдельных материалов' }).click()
   await expect(page.getByRole('button', { name: 'По документам' })).toBeVisible()
   await expect(page.getByRole('row', { name: /Этический кодекс/ })).toBeVisible()
-  await expect(page.getByRole('row', { name: /Повторное ознакомление/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Кампании: Этический кодекс' }).click()
+  await expect(page.locator('.review-campaign-detail tbody tr', { hasText: 'Повторное ознакомление' })).toBeVisible()
   await expect(page.getByText('Отображено 1 из 1')).toBeVisible()
   await expect(page.getByRole('button', { name: /Экспорт|CSV|XLSX/ })).toHaveCount(0)
   await page.screenshot({ path: 'test-results/review-overview.png', fullPage: true })
-  await page.getByRole('row', { name: /Этический кодекс/ }).getByRole('button', { name: 'Открыть' }).click()
+  await page.locator('.review-campaign-detail tbody tr', { hasText: 'Этический кодекс' }).getByRole('button', { name: 'Открыть' }).click()
   await expect(page.getByRole('row', { name: /Иван Иванов/ })).toContainText('просрочено')
   await page.getByRole('row', { name: /Иван Иванов/ }).getByRole('button', { name: 'Карточка' }).click()
   await expect(page.getByRole('heading', { name: 'Иван Иванов' })).toBeVisible()
@@ -1045,6 +1046,46 @@ test('review center separates active material campaigns and employee view withou
   await page.getByRole('button', { name: 'По сотрудникам' }).click()
   await expect(page.getByRole('row', { name: /Андрей Абрамов/ })).toBeVisible()
   await expect(page.getByRole('row', { name: /Иван Иванов/ })).toBeVisible()
+})
+
+test('review dashboard shows course rows, campaigns and employee photos', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.route('**/education-next/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/auth/me')) return route.fulfill({ json: { id: 'teacher', name: 'Преподаватель', role: 'teacher' } })
+    if (url.pathname.endsWith('/admin/employees/departments') || url.pathname.endsWith('/admin/reviews') || url.pathname.endsWith('/admin/review-center/reviewers')) return route.fulfill({ json: [] })
+    if (url.pathname.endsWith('/admin/review-center/overview')) {
+      const employees = url.searchParams.get('group') === 'employees'
+      const summary = { employees: 1, assignments: 3, completed: 2, not_started: 1, in_progress: 0,
+        pending_review: 0, returned: 0, exempted: 0, overdue: 0, required_total: 5, required_done: 4, progress_percent: 80 }
+      const rows = employees ? [{ employee_id: 'employee-1', bitrix_id: 36, first_name: 'Андрей', last_name: 'Абрамов',
+        department_ids: [], position: 'Руководитель', photo_url: '/avatar.png', assignments: 3, completed: 2,
+        not_started: 1, in_progress: 0, pending_review: 0, returned: 0, exempted: 0, overdue: 0,
+        completion_percent: 67, progress_percent: 80, required_total: 5, required_done: 4 }] :
+        [{ target_type: 'course', target_id: 'course-1', target_title: 'Демо: обучение', campaign_count: 1,
+          assignments: 3, completed: 2, not_started: 1, in_progress: 0, pending_review: 0, returned: 0,
+          exempted: 0, overdue: 0, completion_percent: 67, progress_percent: 80, required_total: 5, required_done: 4,
+          campaigns: [{ campaign_id: 'campaign-1', campaign_title: 'Демо кампания', launched_at: '2026-12-01T10:00:00Z',
+            campaign_due_at: '2026-12-18T10:00:00Z', reviewer_names: ['Андрей Абрамов'], assignments: 3,
+            completed: 2, not_started: 1, in_progress: 0, pending_review: 0, returned: 0, exempted: 0,
+            overdue: 0, completion_percent: 67, progress_percent: 80, required_total: 5, required_done: 4 }] }]
+      return route.fulfill({ json: { summary, rows, total: 1, offset: 0, limit: 30 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'Центр проверок' }).click()
+  await page.getByRole('button', { name: 'Проверка курсов', exact: true }).click()
+  await expect(page.getByRole('row', { name: /Демо: обучение/ })).toBeVisible()
+  await expect(page.getByText('Средний прогресс')).toBeVisible()
+  await page.getByRole('button', { name: 'Кампании: Демо: обучение' }).click()
+  await expect(page.locator('.review-campaign-detail tbody tr', { hasText: 'Демо кампания' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/review-courses.png', fullPage: true })
+  await page.getByRole('button', { name: 'По сотрудникам' }).click()
+  await expect(page.getByRole('row', { name: /Андрей Абрамов/ })).toBeVisible()
+  await expect(page.locator('.review-employee-table img')).toHaveAttribute('src', '/avatar.png')
+  await page.screenshot({ path: 'test-results/review-employees.png', fullPage: true })
 })
 
 test('review center ignores a slower response from an earlier search', async ({ page }) => {

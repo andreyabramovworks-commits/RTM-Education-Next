@@ -92,6 +92,34 @@ test('a name conflict offers an atomic rename during folder move', async ({ page
   await expect(page.getByRole('button', { name: 'Папка Новая папка' })).toBeVisible()
 })
 
+test('keyboard selection supports space, a range and all visible items', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'a', parent_id: null, title: 'Папка А', description: '' },
+      { id: 'b', parent_id: null, title: 'Папка Б', description: '' },
+      { id: 'c', parent_id: null, title: 'Папка В', description: '' },
+    ], articles: [] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  const first = page.getByRole('button', { name: 'Папка Папка А' })
+  await first.focus()
+  await page.keyboard.press('Space')
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Shift+ArrowDown')
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 3' })).toBeVisible()
+  await page.getByRole('button', { name: 'Папка Папка Б' }).focus()
+  await page.keyboard.press('Control+Space')
+  await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 2' })).toBeVisible()
+  await page.keyboard.press('Control+a')
+  await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 3' })).toBeVisible()
+})
+
 test('explorer actions open in a row menu and access opens in a dialog', async ({ page }) => {
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname

@@ -604,7 +604,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   function enterFolder(id: string) {
     if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return
-    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); setSearch(''); setSearchAll(false); setBackgroundMenu(null)
+    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); lastSelected.current = null; setSearch(''); setSearchAll(false); setBackgroundMenu(null)
   }
 
   function selectObject(type: 'folder' | 'article', id: string, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
@@ -614,7 +614,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       if (start >= 0 && end >= 0) setSelectedObjects(visibleKeys.slice(Math.min(start, end), Math.max(start, end) + 1))
     } else if (event.ctrlKey || event.metaKey) setSelectedObjects(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])
     else setSelectedObjects([key])
-    lastSelected.current = key
+    if (!event.shiftKey || !lastSelected.current) lastSelected.current = key
   }
 
   function openObject(type: 'folder' | 'article', id: string) {
@@ -790,7 +790,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
           {viewMode === 'list' && <div className="knowledge-object-head"><span>Название</span><span>Тип</span><span>Изменена</span><span>Действия</span></div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''}`}
-            role="button" tabIndex={0} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
+            role="button" tabIndex={0} aria-pressed={selectedObjects.includes(`${item.type}:${item.id}`)} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
             draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
             onDragEnd={() => { dragging.current = null; setDragOverFolder(null) }}
             onDragOver={event => { if (canManage && dragging.current && item.type === 'folder' && dragging.current.id !== item.id) { event.preventDefault(); event.stopPropagation(); setDragOverFolder(item.id) } }}
@@ -798,7 +798,23 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
             onDrop={event => { if (item.type === 'folder') dropInto(event, item.id) }}
             onClick={event => selectObject(item.type, item.id, event)} onDoubleClick={() => openObject(item.type, item.id)}
             onContextMenu={event => { if (!canManage) return; event.preventDefault(); setBackgroundMenu(null); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject({ type: item.type, id: item.id }) }}
-            onKeyDown={event => { if (event.key === 'Enter') openObject(item.type, item.id); if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) } }}>
+            onKeyDown={event => {
+              if (event.key === 'Enter') { event.preventDefault(); openObject(item.type, item.id) }
+              if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); selectObject(item.type, item.id, event) }
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                const position = visibleKeys.indexOf(`${item.type}:${item.id}`)
+                const nextKey = visibleKeys[position + (event.key === 'ArrowDown' ? 1 : -1)]
+                if (nextKey) {
+                  const next = event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('.knowledge-object')[position + (event.key === 'ArrowDown' ? 1 : -1)]
+                  next?.focus()
+                  if (event.shiftKey && !lastSelected.current) lastSelected.current = `${item.type}:${item.id}`
+                  const [nextType, nextId] = nextKey.split(':') as ['folder' | 'article', string]
+                  selectObject(nextType, nextId, event)
+                }
+              }
+              if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) }
+            }}>
             <span className="knowledge-object-title"><span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
             <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>
             <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
@@ -811,7 +827,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               </div>}</div>
           </div>)}
           {visibleObjects.length === 0 && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
-        </div><p className="knowledge-help">Один щелчок выделяет, двойной открывает. Удерживайте левую кнопку, чтобы перетащить папку или статью в папку.</p>
+        </div><p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. Удерживайте левую кнопку для перетаскивания.</p>
         {canManage && backgroundMenu && <div ref={backgroundMenuRef} className="knowledge-object-menu knowledge-background-menu" role="menu" aria-label="Создать в текущей папке" style={{ left: backgroundMenu.x, top: backgroundMenu.y }}>
           <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button>
           {canEdit && folderId && <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}

@@ -110,11 +110,11 @@ export default function ReviewPanel() {
 
   const free = selected?.questions.filter(q => q.kind === 'free_text') || []
   const rejected = free.some(q => draft[q.id]?.decision === 'rejected')
-  return <div className="review-panel">
+  return <div className={`review-panel${selected ? ' review-panel-detail' : ''}`}>
     <div className="crumb">Рабочее пространство / Центр проверок</div>
     <div className="heading"><div><h1>Центр проверок</h1><p>Активные назначения и ответы сотрудников.</p></div></div>
     {error && <div className="error" role="alert">{error}</div>}
-    <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов обучений</button></div>
+    <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов</button></div>
     {context === 'actions' ? <div className="panel"><h2>Требует действий</h2><p>В будущих версиях здесь будет персональный список действий преподавателя: проверка ответов, напоминания, дополнительные попытки и быстрый переход к сотруднику или курсу.</p></div> : <>
       <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} onOpenReview={id => void open(id)} /></div>
       {!selected ? <>
