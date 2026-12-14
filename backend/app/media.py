@@ -88,7 +88,7 @@ def probe_video_duration(path: Path) -> float:
 def media_in_body(value: object, asset_id: str) -> bool:
     if isinstance(value, dict):
         attrs = value.get("attrs")
-        return (value.get("type") == "mediaEmbed" and isinstance(attrs, dict) and attrs.get("assetId") == asset_id) or any(
+        return (value.get("type") in ("mediaEmbed", "articleImage") and isinstance(attrs, dict) and attrs.get("assetId") == asset_id) or any(
             media_in_body(item, asset_id) for item in value.values())
     if isinstance(value, list):
         return any(media_in_body(item, asset_id) for item in value)
@@ -125,7 +125,6 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
                 option.get("image_asset_id") == str(asset.id) for option in question.options_snapshot)
                    for question in questions):
                 return True
-        return False
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()
     visible = visible_article_ids(db, employee, folders, placements)

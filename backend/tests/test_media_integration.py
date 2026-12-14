@@ -32,7 +32,7 @@ def test_private_uploaded_audio_requires_article_access():
         db.commit()
     client = TestClient(app)
     headers = {name: {"Cookie": f"rtm_next_session={token}"} for name, token in tokens.items()}
-    folder_id = article_id = asset_id = rutube_id = cover_id = video_id = None
+    folder_id = article_id = asset_id = rutube_id = cover_id = video_id = article_image_id = None
     try:
         folder = client.post("/admin/knowledge/folders", headers=headers["admin"], json={"title": "Media"})
         folder_id = uuid.UUID(folder.json()["id"])
@@ -81,6 +81,16 @@ def test_private_uploaded_audio_requires_article_access():
         assert private_info.status_code == 200
         assert private_info.json()["embed_url"] == (
             "https://rutube.ru/play/embed/aabbccddeeff00112233445566778899/?p=sampleKey123456789")
+        article_image = client.post("/admin/media/upload", headers=headers["admin"], data={"kind": "image"},
+            files={"file": ("diagram.png", b"\x89PNG\r\n\x1a\narticle image", "image/png")})
+        assert article_image.status_code == 201, article_image.text
+        article_image_id = uuid.UUID(article_image.json()["id"])
+        assert client.get(f"/media/{article_image_id}", headers=headers["learner"]).status_code == 404
+        body["content"].append({"type": "articleImage", "attrs": {"assetId": str(article_image_id), "alt": "Diagram"}})
+        assert client.put(f"/admin/knowledge/articles/{article_id}", headers=headers["admin"], json={
+            "title": "Audio article", "summary": "", "body": body, "row_version": 3}).status_code == 200
+        assert client.get(f"/media/{article_image_id}", headers=headers["learner"]).status_code == 200
+        assert client.get(f"/media/{article_image_id}", headers=headers["other"]).status_code == 404
         png = b"\x89PNG\r\n\x1a\n" + b"folder cover"
         cover = client.post("/admin/media/upload", headers=headers["admin"], data={"kind": "image"},
             files={"file": ("cover.png", png, "image/png")})
@@ -127,6 +137,8 @@ def test_private_uploaded_audio_requires_article_access():
                 db.execute(delete(MediaAsset).where(MediaAsset.id == cover_id))
             if video_id:
                 db.execute(delete(MediaAsset).where(MediaAsset.id == video_id))
+            if article_image_id:
+                db.execute(delete(MediaAsset).where(MediaAsset.id == article_image_id))
             db.execute(delete(BrowserSession).where(BrowserSession.employee_id.in_(ids)))
             db.execute(delete(Employee).where(Employee.id.in_(ids)))
             db.commit()

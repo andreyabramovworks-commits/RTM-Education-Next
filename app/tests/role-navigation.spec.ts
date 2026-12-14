@@ -215,8 +215,51 @@ test('editor saves a knowledge article with structured text', async ({ page }) =
   await page.getByRole('button', { name: 'Папка Регламенты', exact: true }).dblclick()
   await page.getByRole('button', { name: 'Статья Инструкция', exact: true }).dblclick()
   await page.locator('.article-editor [contenteditable="true"]').fill('Обновлённый текст')
+  await page.locator('.article-editor [contenteditable="true"]').press('ControlOrMeta+A')
+  await page.getByRole('button', { name: 'Жирный' }).click()
+  await page.getByRole('combobox', { name: 'Шрифт', exact: true }).selectOption('Arial')
+  await page.getByRole('button', { name: 'По центру' }).click()
   await page.getByRole('button', { name: 'Сохранить статью' }).click()
   await expect.poll(() => JSON.stringify(savedBody)).toContain('Обновлённый текст')
+  await expect.poll(() => JSON.stringify(savedBody)).toContain('"type":"bold"')
+  await expect.poll(() => JSON.stringify(savedBody)).toContain('"fontFamily":"Arial"')
+  await expect.poll(() => JSON.stringify(savedBody)).toContain('"textAlign":"center"')
+})
+
+test('editor uploads and saves an image inside an article', async ({ page }) => {
+  let savedBody: unknown
+  const article = { id: 'article-image', folder_id: 'folder-1', title: 'Схема', summary: '',
+    body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 1 }
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/knowledge') && route.request().method() === 'GET') return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [article],
+    } })
+    if (path.endsWith('/admin/media/upload')) return route.fulfill({ status: 201, json: { id: '12345678-1234-1234-1234-123456789abc' } })
+    if (path.endsWith('/admin/knowledge/articles/article-image') && route.request().method() === 'PUT') {
+      savedBody = route.request().postDataJSON().body
+      return route.fulfill({ json: { ...article, body: savedBody, row_version: 2 } })
+    }
+    if (path.endsWith('/media/12345678-1234-1234-1234-123456789abc')) return route.fulfill({
+      status: 200, contentType: 'image/png', body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2cAAAAASUVORK5CYII=', 'base64'),
+    })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Схема' }).dblclick()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Изображение' }).click()
+  await (await chooser).setFiles({ name: 'diagram.png', mimeType: 'image/png', buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2cAAAAASUVORK5CYII=', 'base64') })
+  await expect(page.locator('.article-editor img[data-type="article-image"]')).toHaveAttribute('src',
+    '/education-next/api/media/12345678-1234-1234-1234-123456789abc')
+  await page.getByRole('button', { name: 'Сохранить статью' }).click()
+  await expect.poll(() => JSON.stringify(savedBody)).toContain('"type":"articleImage"')
 })
 
 test('article autosave shows a failed save and allows retry', async ({ page }) => {
@@ -284,6 +327,8 @@ test('knowledge article renders a live Google document inside the app', async ({
   await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
   await page.getByRole('button', { name: 'Папка Регламенты', exact: true }).dblclick()
   await page.getByRole('button', { name: 'Статья Регламент', exact: true }).dblclick()
+  await expect(page.locator('.article-editor .rm-with-pagination')).toBeVisible()
+  await expect(page.locator('.article-editor .rm-with-pagination')).toHaveCSS('width', '794px')
   await expect(page.locator('.google-embed')).toContainText('Текст из Google Docs')
   await expect(page.locator('.google-embed')).toContainText('Исходный регламент')
   const paragraph = page.locator('.google-document-text p').filter({ hasText: 'Текст из Google Docs' })
@@ -296,6 +341,34 @@ test('knowledge article renders a live Google document inside the app', async ({
   await expect(cell).toHaveAttribute('colspan', '2')
   await expect(cell).toHaveCSS('background-color', 'rgb(0, 255, 0)')
   await expect(cell.locator('strong')).toHaveText('Выделено')
+})
+
+test('a long knowledge article flows onto another A4 page', async ({ page }) => {
+  const paragraphs = Array.from({ length: 75 }, (_, index) => ({
+    type: 'paragraph', content: [{ type: 'text', text: `Пункт ${index + 1}. ${'Содержание документа для проверки страницы. '.repeat(3)}` }],
+  }))
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }],
+      articles: [{ id: 'article-pages', folder_id: 'folder-1', title: 'Большой регламент', summary: '',
+        body: { type: 'doc', content: paragraphs }, row_version: 1 }],
+    } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Большой регламент' }).dblclick()
+  await expect.poll(() => page.locator('.article-editor .rm-page-break').count()).toBeGreaterThan(1)
+  await expect(page.locator('.article-editor .tiptap')).toContainText('Пункт 75.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.article-editor .rm-with-pagination')).toHaveCSS('width', '278px')
+  await page.locator('.article-editor .tiptap p').first().click()
+  await page.keyboard.type('Мобильный ')
+  await expect(page.locator('.article-editor .tiptap p').first()).toContainText('Мобильный')
 })
 
 test('editor reads and searches a saved knowledge revision', async ({ page }) => {
