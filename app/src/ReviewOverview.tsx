@@ -1,6 +1,7 @@
 import BackButton from './BackButton'
 import { Fragment, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
+import GlassSelect from './GlassSelect'
 import ReviewAssignment from './ReviewAssignment'
 
 type Domain = 'materials' | 'courses'
@@ -186,32 +187,32 @@ export default function ReviewOverview({ context, onOpenReview }: {
     </div></div>
     <div className="review-filters">
       <div className="review-search-field"><Search size={18} strokeWidth={2} aria-hidden="true" /><input aria-label="Поиск по документу или сотруднику" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} placeholder={context === 'courses' ? 'Поиск по курсу или сотруднику' : 'Поиск по документу или сотруднику'} /></div>
-      <select aria-label="Подразделение" value={departmentId} onChange={event => { setDepartmentId(event.target.value); resetPages() }}>
+      <GlassSelect aria-label="Подразделение" value={departmentId} onChange={event => { setDepartmentId(event.target.value); resetPages() }}>
         <option value="">Все подразделения</option>{departments.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
-      </select>
-      <select aria-label="Статус назначения" value={status} onChange={event => { setStatus(event.target.value); resetPages() }}>
+      </GlassSelect>
+      <GlassSelect aria-label="Статус назначения" value={status} onChange={event => { setStatus(event.target.value); resetPages() }}>
         <option value="">Все статусы</option>{Object.entries(statusNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-      {context === 'courses' && <select aria-label="Прогресс курса" value={progressBand} onChange={event => { setProgressBand(event.target.value); resetPages() }}>
+      </GlassSelect>
+      {context === 'courses' && <GlassSelect aria-label="Прогресс курса" value={progressBand} onChange={event => { setProgressBand(event.target.value); resetPages() }}>
         <option value="">Любой прогресс</option>{['0', '1-25', '26-50', '51-75', '76-99', '100'].map(value =>
           <option key={value} value={value}>{value}%</option>)}
-      </select>}
-      {context === 'materials' && <select aria-label="Тип материала" value={targetType} onChange={event => { setTargetType(event.target.value); resetPages() }}>
+      </GlassSelect>}
+      {context === 'materials' && <GlassSelect aria-label="Тип материала" value={targetType} onChange={event => { setTargetType(event.target.value); resetPages() }}>
         <option value="">Все типы материалов</option><option value="article_revision">Статья Базы знаний</option>
         <option value="course_article">Статья курса</option><option value="course_test">Тест курса</option>
-      </select>}
+      </GlassSelect>}
       <label className="review-date">Срок от<input aria-label="Срок от" type="date" value={dueFrom} max={dueTo || undefined} onChange={event => { setDueFrom(event.target.value); resetPages() }} /></label>
       <label className="review-date">Срок до<input aria-label="Срок до" type="date" value={dueTo} min={dueFrom || undefined} onChange={event => { setDueTo(event.target.value); resetPages() }} /></label>
-      <select aria-label="Ответственный преподаватель" value={reviewerId} onChange={event => { setReviewerId(event.target.value); resetPages() }}>
+      <GlassSelect aria-label="Ответственный преподаватель" value={reviewerId} onChange={event => { setReviewerId(event.target.value); resetPages() }}>
         <option value="">Все ответственные</option>{reviewers.map(person => <option key={person.bitrix_id} value={person.bitrix_id}>{person.name}</option>)}
-      </select>
+      </GlassSelect>
       <div className="review-advanced-control"><button type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(value => !value)}>☷&nbsp; Расширенные фильтры</button><button className="review-reset" onClick={reset}>Сбросить</button></div>
       <div className="review-advanced-filters" hidden={!advancedOpen}>
       {context === 'materials' && <input aria-label="Номер редакции" type="number" min="1" value={revisionNumber} onChange={event => { setRevisionNumber(event.target.value); resetPages() }} placeholder="Номер редакции" />}
-      {context === 'materials' && <select aria-label="Способ подтверждения" value={confirmationMethod} onChange={event => { setConfirmationMethod(event.target.value); resetPages() }}>
+      {context === 'materials' && <GlassSelect aria-label="Способ подтверждения" value={confirmationMethod} onChange={event => { setConfirmationMethod(event.target.value); resetPages() }}>
         <option value="">Все способы</option><option value="button">Кнопкой</option>
         <option value="test">Тестом</option><option value="manual">Вручную</option>
-      </select>}
+      </GlassSelect>}
       </div>
     </div>
     {error && <div className="error" role="alert">{error}</div>}
