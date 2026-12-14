@@ -36,6 +36,7 @@ test('folders move into each other by left-button drag and through the location 
   await expect(createMenu).toHaveCount(0)
   await folderA.dragTo(folderB)
   await expect(page.getByRole('dialog', { name: 'Перемещение объекта Папка А' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Название после перемещения' })).toHaveValue('Папка А')
   await expect.poll(() => previews.at(-1)?.destination_id).toBe('folder-b')
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('dialog', { name: 'Перемещение объекта Папка А' }).getByRole('button', { name: 'Переместить' }).click()
@@ -52,6 +53,43 @@ test('folders move into each other by left-button drag and through the location 
   await panel.getByRole('button', { name: 'Переместить' }).click()
   await page.getByRole('navigation', { name: 'Путь по Базе знаний' }).getByRole('button', { name: 'База знаний' }).click()
   await expect(folderA).toBeVisible()
+})
+
+test('a name conflict offers an atomic rename during folder move', async ({ page }) => {
+  let moved = false
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
+      { id: 'source', parent_id: moved ? 'destination' : null, title: moved ? 'Новая папка' : 'Исходная', description: '' },
+      { id: 'destination', parent_id: null, title: 'Назначение', description: '' },
+      { id: 'occupied', parent_id: 'destination', title: 'Исходная', description: '' },
+    ], articles: [] } })
+    if (path.endsWith('/admin/knowledge/move-preview')) {
+      const payload = route.request().postDataJSON() as { title: string; destination_id: string }
+      if (payload.destination_id === 'destination' && payload.title === 'Исходная') return route.fulfill({ status: 409, json: { detail: 'В этой папке уже есть объект с таким именем' } })
+      return route.fulfill({ json: { gained: [], lost: [], affected_article_count: 0 } })
+    }
+    if (path.endsWith('/admin/knowledge/folders/source/parent')) {
+      const payload = route.request().postDataJSON() as { title: string; parent_id: string; confirmed: boolean }
+      expect(payload).toMatchObject({ title: 'Новая папка', parent_id: 'destination', confirmed: true })
+      moved = true
+      return route.fulfill({ json: { id: 'source', parent_id: 'destination', title: 'Новая папка' } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Исходная' }).dragTo(page.getByRole('button', { name: 'Папка Назначение' }))
+  const dialog = page.getByRole('dialog', { name: 'Перемещение объекта Исходная' })
+  await expect(dialog.getByRole('alert')).toContainText('В этой папке уже есть объект с таким именем')
+  await dialog.getByRole('textbox', { name: 'Название после перемещения' }).fill('Новая папка')
+  await dialog.getByRole('button', { name: 'Проверить доступ' }).click()
+  page.once('dialog', confirm => confirm.accept())
+  await dialog.getByRole('button', { name: 'Переместить' }).click()
+  await page.getByRole('button', { name: 'Папка Назначение' }).dblclick()
+  await expect(page.getByRole('button', { name: 'Папка Новая папка' })).toBeVisible()
 })
 
 test('explorer actions open in a row menu and access opens in a dialog', async ({ page }) => {

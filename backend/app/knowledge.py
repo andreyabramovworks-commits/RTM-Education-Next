@@ -88,17 +88,20 @@ class WithdrawRevision(BaseModel):
 class MoveArticle(BaseModel):
     folder_id: uuid.UUID
     confirmed: bool
+    title: str | None = Field(default=None, min_length=1, max_length=240)
 
 
 class MoveFolder(BaseModel):
     parent_id: uuid.UUID | None
     confirmed: bool
+    title: str | None = Field(default=None, min_length=1, max_length=240)
 
 
 class PreviewMove(BaseModel):
     target_type: str = Field(pattern="^(article|folder)$")
     target_id: uuid.UUID
     destination_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=240)
 
 
 class CopyKnowledge(BaseModel):
@@ -648,7 +651,10 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
         if folder is None:
             raise HTTPException(404)
         validate_folder_destination(folder.id, payload.destination_id, folders)
-        ensure_name_available(db, payload.destination_id, folder.title, "folder", folder.id)
+        title = (payload.title if payload.title is not None else folder.title).strip()
+        if not title:
+            raise HTTPException(422, "Введите название объекта")
+        ensure_name_available(db, payload.destination_id, title, "folder", folder.id)
         changed = SimpleNamespace(id=folder.id, parent_id=payload.destination_id)
         next_folders = [changed if row.id == folder.id else row for row in folders]
     else:
@@ -658,7 +664,10 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
         placement = next((row for row in placements if row.article_id == payload.target_id), None)
         if article is None or article.owner_course_id is not None or article.deleted_at is not None or placement is None:
             raise HTTPException(404)
-        ensure_name_available(db, payload.destination_id, article.title, "article", article.id)
+        title = (payload.title if payload.title is not None else article.title).strip()
+        if not title:
+            raise HTTPException(422, "Введите название объекта")
+        ensure_name_available(db, payload.destination_id, title, "article", article.id)
         changed = SimpleNamespace(article_id=placement.article_id, folder_id=payload.destination_id)
         next_placements = [changed if row.article_id == placement.article_id else row for row in placements]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
@@ -819,8 +828,15 @@ def move_article(article_id: uuid.UUID, payload: MoveArticle, db: Session = Depe
     placement = db.scalar(select(FolderArticle).where(FolderArticle.article_id == article_id).with_for_update())
     if placement is None:
         raise HTTPException(404)
-    ensure_name_available(db, payload.folder_id, article.title, "article", article_id)
+    title = (payload.title if payload.title is not None else article.title).strip()
+    if not title:
+        raise HTTPException(422, "Введите название объекта")
+    ensure_name_available(db, payload.folder_id, title, "article", article_id)
     placement.folder_id = payload.folder_id
+    if title != article.title:
+        article.title = title
+        article.row_version += 1
+        article.updated_at = datetime.now(timezone.utc)
     db.commit()
     return article_data(article, payload.folder_id)
 
@@ -834,8 +850,12 @@ def move_folder(folder_id: uuid.UUID, payload: MoveFolder, db: Session = Depends
     if folder is None or folder.id not in {row.id for row in active_folders(db)}:
         raise HTTPException(404)
     validate_folder_destination(folder_id, payload.parent_id, active_folders(db))
-    ensure_name_available(db, payload.parent_id, folder.title, "folder", folder_id)
+    title = (payload.title if payload.title is not None else folder.title).strip()
+    if not title:
+        raise HTTPException(422, "Введите название объекта")
+    ensure_name_available(db, payload.parent_id, title, "folder", folder_id)
     folder.parent_id = payload.parent_id
+    folder.title = title
     db.commit()
     return folder_data(folder)
 

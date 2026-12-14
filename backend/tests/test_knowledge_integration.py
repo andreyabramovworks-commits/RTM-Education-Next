@@ -68,6 +68,13 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
                   "destination_id": root_id}).status_code == 409
         assert client.put(f"/admin/knowledge/folders/{source_target_id}/parent", headers=admin_headers,
             json={"parent_id": root_id, "confirmed": True}).status_code == 409
+        renamed_preview = client.post("/admin/knowledge/move-preview", headers=admin_headers,
+            json={"target_type": "folder", "target_id": source_target_id,
+                  "destination_id": root_id, "title": "Target moved"})
+        assert renamed_preview.status_code == 200, renamed_preview.text
+        renamed_move = client.put(f"/admin/knowledge/folders/{source_target_id}/parent", headers=admin_headers,
+            json={"parent_id": root_id, "title": "Target moved", "confirmed": True})
+        assert renamed_move.status_code == 200 and renamed_move.json()["title"] == "Target moved"
         assert client.put(f"/admin/knowledge/articles/{articles[0]}", headers=admin_headers,
             json={"title": "hidden", "summary": "", "body": {"type": "doc"},
                   "row_version": 1}).status_code == 409
@@ -122,15 +129,22 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
             json={"target_type": "folder", "target_id": child_id, "subject_type": "employee",
                   "subject_id": str(child_bitrix_id)}).status_code == 201
         assert client.get(f"/knowledge/articles/{articles[0]}", headers=child_headers).status_code == 200
+        occupying_name = client.post("/admin/knowledge/folders", headers=admin_headers,
+            json={"title": "Allowed", "parent_id": root_id})
+        assert occupying_name.status_code == 201, occupying_name.text
+        folders.append(uuid.UUID(occupying_name.json()["id"]))
+        assert client.post("/admin/knowledge/move-preview", headers=admin_headers,
+            json={"target_type": "article", "target_id": str(articles[0]), "destination_id": root_id}).status_code == 409
         preview = client.post("/admin/knowledge/move-preview", headers=admin_headers,
-            json={"target_type": "article", "target_id": str(articles[0]), "destination_id": root_id})
+            json={"target_type": "article", "target_id": str(articles[0]), "destination_id": root_id, "title": "Allowed moved"})
         assert preview.status_code == 200, preview.text
         assert any(row["bitrix_id"] == child_bitrix_id for row in preview.json()["lost"])
         assert client.put(f"/admin/knowledge/folders/{root_id}/parent", headers=admin_headers,
             json={"parent_id": child_id, "confirmed": True}).status_code == 422
         moved = client.put(f"/admin/knowledge/articles/{articles[0]}/folder", headers=admin_headers,
-            json={"folder_id": root_id, "confirmed": True})
+            json={"folder_id": root_id, "title": "Allowed moved", "confirmed": True})
         assert moved.status_code == 200 and moved.json()["folder_id"] == root_id
+        assert moved.json()["title"] == "Allowed moved" and moved.json()["row_version"] == 4
         assert client.get(f"/knowledge/articles/{articles[0]}", headers=child_headers).status_code == 404
         assert client.put(f"/admin/knowledge/folders/{child_id}/parent", headers=admin_headers,
             json={"parent_id": None, "confirmed": True}).status_code == 200

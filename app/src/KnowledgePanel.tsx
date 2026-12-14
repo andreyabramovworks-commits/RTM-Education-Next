@@ -280,6 +280,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [subjectType, setSubjectType] = useState<'employee' | 'department' | 'subdepartment'>('employee')
   const [subjectId, setSubjectId] = useState('')
   const [moveTarget, setMoveTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const [moveTitle, setMoveTitle] = useState('')
   const [destinationId, setDestinationId] = useState('')
   const [moveFolderSearch, setMoveFolderSearch] = useState('')
   const [moveBrowseFolderId, setMoveBrowseFolderId] = useState('')
@@ -442,11 +443,11 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     try {
       if (moveTarget.type === 'article') {
         await api(`/admin/knowledge/articles/${moveTarget.id}/folder`, { method: 'PUT',
-          body: JSON.stringify({ folder_id: destinationId, confirmed: true }) })
+          body: JSON.stringify({ folder_id: destinationId, title: moveTitle.trim(), confirmed: true }) })
         setFolderId(destinationId)
       } else {
         await api(`/admin/knowledge/folders/${moveTarget.id}/parent`, { method: 'PUT',
-          body: JSON.stringify({ parent_id: destinationId || null, confirmed: true }) })
+          body: JSON.stringify({ parent_id: destinationId || null, title: moveTitle.trim(), confirmed: true }) })
       }
       setMoveTarget(null); setMovePreview(null); await reload()
     } catch (e) { setError((e as Error).message) }
@@ -458,7 +459,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     try {
       setMovePreview(await api<MovePreview>('/admin/knowledge/move-preview', {
         method: 'POST', body: JSON.stringify({ target_type: moveTarget.type,
-          target_id: moveTarget.id, destination_id: destinationId || null }),
+          target_id: moveTarget.id, destination_id: destinationId || null, title: moveTitle.trim() }),
       }))
     } catch (e) { setMovePreview(null); setError((e as Error).message) }
   }
@@ -621,14 +622,21 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     else { setArticleDirty(false); setArticleId(id); setShowRevisions(false); setSelectedObjects([]) }
   }
 
+  function openMove(target: { type: 'folder' | 'article'; id: string }, destination = '') {
+    const title = target.type === 'folder' ? folderMap.get(target.id)?.title : catalog.articles.find(article => article.id === target.id)?.title
+    setContextObject(null); setError(''); setMoveTarget(target); setMoveTitle(title ?? ''); setDestinationId(destination)
+    setMoveBrowseFolderId(destination); setMoveFolderSearch(''); setMovePreview(null)
+  }
+
   async function prepareMove(target: { type: 'folder' | 'article'; id: string }, destination: string) {
     if (target.type === 'folder' && target.id === destination) { setError('Нельзя переместить папку в саму себя.'); return }
-    setError(''); setMoveTarget(target); setDestinationId(destination); setMoveBrowseFolderId(destination); setMoveFolderSearch(''); setMovePreview(null)
+    openMove(target, destination)
+    const title = target.type === 'folder' ? folderMap.get(target.id)?.title : catalog.articles.find(article => article.id === target.id)?.title
     try {
       const preview = await api<MovePreview>('/admin/knowledge/move-preview', { method: 'POST',
-        body: JSON.stringify({ target_type: target.type, target_id: target.id, destination_id: destination || null }) })
+        body: JSON.stringify({ target_type: target.type, target_id: target.id, destination_id: destination || null, title }) })
       setMovePreview(preview)
-    } catch (cause) { setMoveTarget(null); setError((cause as Error).message) }
+    } catch (cause) { setError((cause as Error).message) }
   }
 
   function dropInto(event: React.DragEvent, destination: string) {
@@ -663,6 +671,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog" role="dialog" aria-modal="true" aria-label={`Перемещение объекта ${title}`}>
       <h2>Перемещение объекта «{title}»</h2>
       <p>Текущее расположение: {currentLocation ? folderMap.get(currentLocation)?.title ?? 'Папка' : 'База знаний'}</p>
+      <label>Название после перемещения<input aria-label="Название после перемещения" value={moveTitle} maxLength={240} onChange={event => { setMoveTitle(event.target.value); setMovePreview(null); setError('') }} /></label>
+      {error && <p role="alert" className="error">{error} Можно изменить название выше или выбрать другую папку.</p>}
       <div className="knowledge-move-tabs"><strong>Все расположения</strong></div>
       <input aria-label="Найти папку для перемещения" placeholder="Найти папку" value={moveFolderSearch} onChange={event => setMoveFolderSearch(event.target.value)} />
       <nav className="knowledge-breadcrumbs" aria-label="Путь выбора папки"><button onClick={() => setMoveBrowseFolderId('')}>База знаний</button>{browsePath.map(folder => <span key={folder.id}>› <button onClick={() => setMoveBrowseFolderId(folder.id)}>{folder.title}</button></span>)}</nav>
@@ -675,8 +685,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         {folders.length === 0 && <p>Вложенных папок нет.</p>}</div>
       <p>Выбрано: {destinationId ? folderMap.get(destinationId)?.title ?? 'Папка' : 'База знаний'}</p>
       {movePreview && <div className="knowledge-move-preview"><p>Затронутых статей: {movePreview.affected_article_count}. Доступ появится у {movePreview.gained.length}, пропадёт у {movePreview.lost.length} сотрудников.</p></div>}
-      <div className="review-actions"><button onClick={() => { setMoveTarget(null); setMovePreview(null) }}>Отмена</button><button disabled={moveTarget.type === 'article' && !destinationId || destinationId === moveTarget.id} onClick={() => void previewSelectedMove()}>Проверить доступ</button>
-        <button className="primary" disabled={!movePreview || destinationId === moveTarget.id} onClick={() => void moveSelected()}>Переместить</button></div>
+      <div className="review-actions"><button onClick={() => { setMoveTarget(null); setMovePreview(null); setError('') }}>Отмена</button><button disabled={!moveTitle.trim() || moveTarget.type === 'article' && !destinationId || destinationId === moveTarget.id} onClick={() => void previewSelectedMove()}>Проверить доступ</button>
+        <button className="primary" disabled={!movePreview || !moveTitle.trim() || destinationId === moveTarget.id} onClick={() => void moveSelected()}>Переместить</button></div>
     </section></div>
   }
 
@@ -767,14 +777,14 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       : selected ? <>
         <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
         {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
-        {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => { setMoveTarget({ type: 'article', id: selected.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null) }}>Переместить статью</button></div>}</>
+        {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => openMove({ type: 'article', id: selected.id })}>Переместить статью</button></div>}</>
       : <>{legacyLinkError && <p role="status" className="knowledge-link-notice">{legacyLinkError}</p>}<div className="knowledge-actions"><div className="knowledge-search"><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в текущей папке'} value={search} onChange={event => setSearch(event.target.value)} />
           <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}>{searchAll ? '◎ Вся база' : '▣ Эта папка'} <span aria-hidden="true">⌄</span></button></div>
           <div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}>Сетка</button></div>
           {canEdit && folderId && <button className="primary" onClick={() => { setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}</div>
         <div className="knowledge-selection" role="status">{selectedObjects.length ? `Выбрано: ${selectedObjects.length}.` : 'Выберите объект одним щелчком; откройте двойным.'} {canManage && selectedObjects.length > 1 && <div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div>} {canManage && selectedObjects.length === 1 && <button onClick={() => {
           const [type, id] = selectedObjects[0].split(':') as ['folder' | 'article', string]
-          setMoveTarget({ type, id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null)
+          openMove({ type, id })
         }}>Переместить через панель</button>}</div>
         <div className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
@@ -795,7 +805,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && <div className="knowledge-object-menu" role="menu" onClick={event => event.stopPropagation()}>
                 <button role="menuitem" onClick={() => { openObject(item.type, item.id); setContextObject(null) }}>Открыть</button>
                 <button role="menuitem" onClick={() => beginCopy({ type: item.type, id: item.id })}>Копировать</button>
-                <button role="menuitem" onClick={() => { setMoveTarget({ type: item.type, id: item.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null); setContextObject(null) }}>Переместить</button>
+                <button role="menuitem" onClick={() => openMove({ type: item.type, id: item.id })}>Переместить</button>
                 <button role="menuitem" onClick={() => { setGrantTarget({ type: item.type, id: item.id }); setContextObject(null) }}>Настроить доступ</button>
                 <button role="menuitem" onClick={() => void beginTrash({ type: item.type, id: item.id })}>В Корзину</button>
               </div>}</div>
