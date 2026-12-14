@@ -736,7 +736,6 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       }
     }}>
       <nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
-        <BackButton label="Назад" onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} disabled={!folderId} />
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}>› <button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
       </nav>
@@ -747,7 +746,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
             {selectedFolder.cover_asset_id && <button type="button" disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}
             <input ref={coverInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={event => { void setFolderCover(event.target.files?.[0] || null); event.target.value = '' }} /></div>}</div></div>}
       {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} initialRevisionId={selected.id === initialArticleId ? initialRevisionId : ''} onBack={() => setShowRevisions(false)} /></Suspense>
-      : selected ? <><BackButton label="К папке" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} />
+      : selected ? <>
         <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
         {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
         {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => { setMoveTarget({ type: 'article', id: selected.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null) }}>Переместить статью</button></div>}</>
@@ -789,7 +788,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   return <>
-    <div className="crumb">{mode === 'admin' ? 'Рабочее пространство / ' : ''}База знаний</div>
+    <BackButton label={selected ? 'К папке' : 'Назад'} disabled={!selected && !folderId} onClick={() => { if (selected) { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') } else enterFolder(selectedFolder?.parent_id ?? '') }} />
     <div className="heading"><div><h1>База знаний</h1><p>Статьи и папки компании.</p></div>{canManage && <div className="review-actions"><button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button><button className="primary" onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button></div>}</div>
     {error && <div role="alert" className="error">{error}</div>}
     {createForm && <form className="panel create-knowledge-form" onSubmit={submitCreate}><h2>{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}<div className="review-actions"><button type="button" onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form>}

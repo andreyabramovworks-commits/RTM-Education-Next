@@ -66,11 +66,10 @@ export default function LearningPanel({ tab, onTabChange }: { tab: 'courses' | '
     ? ['course', 'course_article', 'course_test'].includes(row.target_type)
     : row.target_type === 'article_revision')
   return <>
-    {!detail && <div className="crumb">Обучение</div>}
+    {detail && <BackButton label="К обучению" onClick={() => { setDetail(null); setItemId(null); request<Assignment[]>('/my/assignments').then(setAssignments).catch(e => setError((e as Error).message)) }} />}
     <div className="heading"><div><h1>{detail ? detail.title : 'Обучение'}</h1>{!detail && <p>Ваши назначенные курсы и обновления.</p>}</div></div>
     {error && <div className="error" role="alert">{error}</div>}
     {detail ? <>
-      <BackButton label="К обучению" onClick={() => { setDetail(null); setItemId(null); request<Assignment[]>('/my/assignments').then(setAssignments).catch(e => setError((e as Error).message)) }} />
       <div className="learning-meta"><span className="learning-status">{statusNames[detail.status] ?? detail.status}</span>{detail.due_at && <span>Срок: {new Date(detail.due_at).toLocaleDateString('ru-RU')}</span>}{detail.target_type === 'course' && <span>{detail.required_total ? 'Обязательных материалов' : 'Просмотрено материалов'}: {detail.progress_done ?? detail.required_done} из {detail.progress_total ?? detail.required_total}</span>}</div>
       {detail.status === 'not_started' && <button className="primary" disabled={busy} onClick={() => action(`/my/assignments/${detail.id}/start`)}>Начать обучение</button>}
       {detail.target_type === 'course' && <>

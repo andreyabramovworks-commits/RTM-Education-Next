@@ -97,10 +97,9 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
   }
 
   return <section className="review-assignment">
-    <BackButton label="Назад к назначениям" onClick={onBack} />
     {error && <div className="error" role="alert">{error}</div>}
     {!detail ? <p role="status">Загружаем карточку…</p> : <>
-      {detail.target_type === 'course' && <div className="crumb">{detail.target_title} / {detail.employee_name}</div>}
+      <BackButton label="Назад к назначениям" onClick={onBack} />
       <div className="heading"><div className="review-person"><span className="review-avatar" aria-hidden="true">{detail.photo_url ? <img src={detail.photo_url} alt="" /> : detail.employee_name.split(' ').map(part => part.slice(0, 1)).slice(0, 2).join('')}</span><div><h2>{detail.employee_name}</h2><p>{[detail.position, detail.department_titles?.join(', ') || `Битрикс24 #${detail.bitrix_id}`, detail.campaign_title].filter(Boolean).join(' · ')}</p></div></div>
         <span className="review-state">{statusNames[detail.status] ?? detail.status}{detail.is_overdue && ' · просрочено'}</span></div>
       <div className="review-detail-grid">
