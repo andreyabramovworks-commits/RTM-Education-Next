@@ -183,8 +183,13 @@ test('keyboard selection supports space, a range and all visible items', async (
 })
 
 test('explorer actions open in a row menu and access opens in a dialog', async ({ page }) => {
+  const grants: { subject_type: string; subject_id: string }[] = []
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/admin/knowledge/grants') && route.request().method() === 'POST') {
+      grants.push(route.request().postDataJSON())
+      return route.fulfill({ json: {} })
+    }
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
     if (path.endsWith('/admin/employees/departments')) return route.fulfill({ json: [
       { id: 10, parent_id: null, title: 'Маркетинг' }, { id: 11, parent_id: 10, title: 'Продажи' },
@@ -215,7 +220,10 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   await page.getByRole('textbox', { name: 'Поиск: Сотрудник' }).fill('Иван')
   await expect(page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option')).toHaveCount(1)
   await page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option', { name: 'Иван Иванов' }).click()
-  await expect(access.getByRole('button', { name: 'Сотрудник' })).toContainText('Иван Иванов')
+  await expect(access.getByRole('button', { name: 'Сотрудник' })).toContainText('Выбрано: 1')
+  await expect(access.getByRole('button', { name: /Иван Иванов/ })).toBeVisible()
+  await page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option', { name: 'Андрей Абрамов' }).click()
+  await expect(access.getByRole('button', { name: 'Сотрудник' })).toContainText('Выбрано: 2')
   await access.getByRole('button', { name: 'Кому открыть' }).click()
   const kindList = page.getByRole('listbox', { name: 'Кому открыть' })
   await expect(kindList).toBeVisible()
@@ -232,7 +240,13 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   await page.getByRole('listbox', { name: 'Кому открыть' }).getByRole('option', { name: 'Только сотрудникам отдела' }).click()
   await access.getByRole('button', { name: 'Подразделение' }).click()
   await expect(page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Маркетинг/ }).locator('.grant-avatar')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Закрыть окно доступа' }).click()
+  await page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Маркетинг/ }).click()
+  await page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Продажи/ }).click()
+  await page.keyboard.press('Escape')
+  page.on('dialog', dialog => dialog.accept())
+  await access.getByRole('button', { name: 'Открыть доступ' }).click()
+  await expect.poll(() => grants.map(grant => grant.subject_id)).toEqual(['10', '11'])
+  expect(grants.every(grant => grant.subject_type === 'department')).toBe(true)
   await page.getByRole('button', { name: 'Сетка' }).click()
   const card = page.getByRole('button', { name: `Папка ${title}` })
   const cardBox = await card.boundingBox()

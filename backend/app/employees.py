@@ -45,6 +45,7 @@ def search_recipients(search: str = Query(default="", max_length=160),
         query = query.where(condition)
     rows = db.scalars(query.order_by(Employee.last_name, Employee.first_name, Employee.id).limit(50)).all()
     return [{"bitrix_id": row.bitrix_id, "name": f"{row.first_name} {row.last_name}".strip(),
+             "photo_url": row.photo_url,
              "can_review": row.effective_role in ("teacher", "editor", "admin", "developer")}
             for row in rows]
 
