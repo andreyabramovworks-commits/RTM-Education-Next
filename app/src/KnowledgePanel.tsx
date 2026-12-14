@@ -73,6 +73,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [title, setTitle] = useState(article.title)
   const [summary, setSummary] = useState(article.summary)
   const [busy, setBusy] = useState(false)
+  const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaError, setMediaError] = useState('')
   const [linkForm, setLinkForm] = useState<'rutube' | 'google' | 'link' | null>(null)
   const [insertOpen, setInsertOpen] = useState(false)
@@ -162,7 +163,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
 
   async function addFile(file: File | undefined, kind: 'video' | 'audio' | 'image') {
     if (!file || !editor) return
-    setBusy(true); setMediaError('')
+    setMediaBusy(true); setMediaError('')
     try {
       const body = new FormData(); body.append('kind', kind); body.append('file', file)
       const response = await fetch(`${base}/admin/media/upload`, { method: 'POST', credentials: 'include', body })
@@ -171,12 +172,12 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       editor.chain().focus().insertContent(kind === 'image'
         ? { type: 'articleImage', attrs: { assetId: asset.id, alt: file.name } }
         : { type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } }).run()
-    } catch (e) { setMediaError((e as Error).message) } finally { setBusy(false) }
+    } catch (e) { setMediaError((e as Error).message) } finally { setMediaBusy(false) }
   }
 
   async function addRutube(url: string) {
     if (!editor) return
-    setBusy(true); setMediaError('')
+    setMediaBusy(true); setMediaError('')
     try {
       const response = await fetch(`${base}/admin/media/rutube`, { method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, title: 'Видео RUTUBE' }) })
@@ -184,7 +185,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       const asset = await response.json() as { id: string }
       editor.chain().focus().insertContent({ type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } }).run()
       setLinkForm(null); setLinkValue('')
-    } catch (e) { setMediaError((e as Error).message) } finally { setBusy(false) }
+    } catch (e) { setMediaError((e as Error).message) } finally { setMediaBusy(false) }
   }
   async function addGoogleDocument(url: string) {
     if (!editor || sourceMode !== 'knowledge') return
@@ -236,12 +237,12 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       <button type="button" onClick={() => { editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); close() }}>Таблица</button>
       <button type="button" disabled={!editor?.can().addRowAfter()} onClick={() => { editor?.chain().focus().addRowAfter().run(); close() }}>Добавить строку таблицы</button>
       <button type="button" disabled={!editor?.can().addColumnAfter()} onClick={() => { editor?.chain().focus().addColumnAfter().run(); close() }}>Добавить столбец таблицы</button>
-      <button type="button" disabled={busy} onClick={() => { setLinkForm('rutube'); setLinkValue(''); close() }}>Видео RUTUBE</button>
-      {sourceMode === 'knowledge' && <button type="button" disabled={busy} onClick={() => { setLinkForm('google'); setLinkValue(''); close() }}>Google Документ</button>}
+      <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('rutube'); setLinkValue(''); close() }}>Видео RUTUBE</button>
+      {sourceMode === 'knowledge' && <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('google'); setLinkValue(''); close() }}>Google Документ</button>}
       {sourceMode === 'course' && <><GlassSelect aria-label="Документ из Базы знаний" value={selectedGoogle} onChange={event => setSelectedGoogle(event.target.value)}><option value="">Документ из Базы знаний</option>{googleSources.map(source => <option key={`${source.article_id}:${source.file_id}`} value={`${source.article_id}:${source.file_id}`}>{source.article_title}{source.source_kind === 'google_spreadsheet' ? ' · таблица' : ''}</option>)}</GlassSelect><button type="button" disabled={!selectedGoogle} onClick={() => { insertSelectedGoogle(); close() }}>Вставить документ</button></>}
-      <button type="button" disabled={busy} onClick={() => { videoInput.current?.click(); close() }}>Загрузить видео</button>
-      <button type="button" disabled={busy} onClick={() => { audioInput.current?.click(); close() }}>Загрузить аудио</button>
-      <button type="button" disabled={busy} onClick={() => { imageInput.current?.click(); close() }}>Изображение</button>
+      <button type="button" disabled={mediaBusy} onClick={() => { videoInput.current?.click(); close() }}>Загрузить видео</button>
+      <button type="button" disabled={mediaBusy} onClick={() => { audioInput.current?.click(); close() }}>Загрузить аудио</button>
+      <button type="button" disabled={mediaBusy} onClick={() => { imageInput.current?.click(); close() }}>Изображение</button>
     </>
   }
   return <div className="article-page">
@@ -270,13 +271,13 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
         {insertOpen && <div className="editor-insert-menu" id="article-insert-menu" aria-label="Вставить в статью">{insertActions(() => setInsertOpen(false))}</div>}
       </div>
     </div>}
-    {editable && linkForm && <form className="panel create-knowledge-form" onSubmit={event => { event.preventDefault(); const url = linkValue.trim(); if (!url) return; if (linkForm === 'rutube') void addRutube(url); else if (linkForm === 'google') void addGoogleDocument(url); else addLink(url) }}><label>{linkForm === 'rutube' ? 'Ссылка на видео RUTUBE' : linkForm === 'google' ? 'Ссылка на Google Документ' : 'Ссылка HTTPS'}<input autoFocus type="url" required value={linkValue} onChange={event => setLinkValue(event.target.value)} placeholder="https://" /></label><div className="review-actions"><button type="button" onClick={() => { setLinkForm(null); setLinkValue('') }}>Отмена</button><button className="primary" type="submit" disabled={busy || !linkValue.trim()}>Добавить</button></div></form>}
+    {editable && linkForm && <form className="panel create-knowledge-form" onSubmit={event => { event.preventDefault(); const url = linkValue.trim(); if (!url) return; if (linkForm === 'rutube') void addRutube(url); else if (linkForm === 'google') void addGoogleDocument(url); else addLink(url) }}><label>{linkForm === 'rutube' ? 'Ссылка на видео RUTUBE' : linkForm === 'google' ? 'Ссылка на Google Документ' : 'Ссылка HTTPS'}<input autoFocus type="url" required value={linkValue} onChange={event => setLinkValue(event.target.value)} placeholder="https://" /></label><div className="review-actions"><button type="button" onClick={() => { setLinkForm(null); setLinkValue('') }}>Отмена</button><button className="primary" type="submit" disabled={mediaBusy || !linkValue.trim()}>Добавить</button></div></form>}
     {editable && <><input ref={videoInput} hidden type="file" accept=".mp4,.webm,.mov" onChange={event => { void addFile(event.target.files?.[0], 'video'); event.target.value = '' }} /><input ref={audioInput} hidden type="file" accept=".mp3,.wav" onChange={event => { void addFile(event.target.files?.[0], 'audio'); event.target.value = '' }} /><input ref={imageInput} hidden type="file" accept=".png,.jpg,.jpeg,.webp" onChange={event => { void addFile(event.target.files?.[0], 'image'); event.target.value = '' }} /></>}
     {mediaError && <div role="alert" className="error">{mediaError}</div>}
     {saveError && <div role="alert" className="error">Автосохранение не удалось: {saveError}</div>}
     <EditorContent editor={editor} className="article-editor" onContextMenu={editable ? event => { event.preventDefault(); setInsertOpen(false); setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 320) }) } : undefined} />
     {editable && contextMenu && <div ref={contextRef} className="editor-context-menu editor-insert-menu" style={window.innerWidth <= 760 ? undefined : { left: contextMenu.x, top: contextMenu.y }} aria-label="Действия с текстом">{insertActions(() => setContextMenu(null))}</div>}
-    {editable && <div className="course-actions article-save-actions"><button className="primary" disabled={busy || !editor || draftSeq <= savedSeq} onClick={() => { void saveDraft() }}>Сохранить статью</button><span role="status">{busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div>}
+    {editable && <div className="course-actions article-save-actions"><button className="primary" disabled={busy || mediaBusy || !editor || draftSeq <= savedSeq} onClick={() => { void saveDraft() }}>Сохранить статью</button><span role="status">{mediaBusy ? 'Загружается медиа…' : busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div>}
   </div>
 }
 
@@ -348,6 +349,12 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [newTitle, setNewTitle] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [creating, setCreating] = useState(false)
+  useEffect(() => {
+    if (!createForm) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !creating) setCreateForm(null) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [createForm, creating])
   const [coverBusy, setCoverBusy] = useState(false)
   const coverInput = useRef<HTMLInputElement>(null)
   const canEdit = mode === 'admin' && ['editor', 'admin', 'developer'].includes(role)
@@ -896,7 +903,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   return <>
     {selected && <BackButton label="К папке" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} />}
     {error && <div role="alert" className="error">{error}</div>}
-    {createForm && <form className="panel create-knowledge-form" onSubmit={submitCreate}><h2>{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}<div className="review-actions"><button type="button" onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form>}
+    {createForm && <div className="knowledge-move-overlay knowledge-create-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateForm(null) }}><form className="panel create-knowledge-form knowledge-create-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-create-title" onSubmit={submitCreate}><h2 id="knowledge-create-title">{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}{error && <p className="error" role="alert">{error}</p>}<div className="review-actions"><button type="button" disabled={creating} onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form></div>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}
     {loading ? <p>Загружаем базу знаний…</p> : explorer()}
     {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}><section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title"><div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div><p>Добавьте сотрудника или подразделение. Доступ к папке распространяется на её содержимое.</p><GrantSelect label="Кому открыть" value={subjectType} onChange={value => { setSubjectType(value as typeof subjectType); setGrantSubjectIds([]) }} options={[{ value: 'employee', label: 'Сотруднику' }, { value: 'department', label: 'Только сотрудникам отдела' }, { value: 'subdepartment', label: 'Отделу и всем подотделам' }]} />{subjectType === 'employee' ? <GrantSelect label="Сотрудник" value="" onChange={() => {}} values={grantSubjectIds} onToggle={id => setGrantSubjectIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} /> : <GrantSelect label="Подразделение" value="" onChange={() => {}} values={grantSubjectIds} onToggle={id => setGrantSubjectIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])} searchable options={departments.map(department => { const members = grantEmployees.filter(person => person.department_ids.includes(department.id)); const children = subdepartments(department.id); return { value: String(department.id), label: department.title, extra: subjectType === 'department' ? <span className="grant-department-avatars" aria-label={`Сотрудников: ${members.length}`}>{members.slice(0, 10).map(person => <EmployeeAvatar key={person.bitrix_id} person={person} />)}{members.length > 10 && <span className="grant-avatar grant-overflow">+{members.length - 10}</span>}</span> : <span className="grant-subdepartments">{children.slice(0, 5).map(child => <span className="grant-subdept-chip" key={child.id}>{child.title}</span>)}{children.length > 5 && <span className="grant-subdept-more" tabIndex={0}>…<span className="grant-subdept-tooltip" role="tooltip">{children.map(child => child.title).join(' · ')}</span></span>}</span> } })} />}<div className="grant-selected-list">{grantSubjectIds.map(id => <button type="button" key={id} onClick={() => setGrantSubjectIds(current => current.filter(value => value !== id))}>{subjectType === "employee" ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title} <X size={13} aria-hidden="true" /></button>)}</div><div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!grantSubjectIds.length || grantBusy} onClick={grantAccess}>Открыть доступ</button></div></section></div>}
