@@ -1,5 +1,6 @@
 import BackButton from './BackButton'
 import { Fragment, useEffect, useState } from 'react'
+import { Search } from 'lucide-react'
 import ReviewAssignment from './ReviewAssignment'
 
 type Domain = 'materials' | 'courses'
@@ -39,7 +40,7 @@ const methodNames: Record<string, string> = { button: 'Кнопкой', test: '�
 const PAGE = 30
 type SavedFilters = { group?: Group; search?: string; departmentId?: string; status?: string;
   targetType?: string; dueFrom?: string; dueTo?: string; progressBand?: string;
-  mine?: boolean; reviewerId?: string; revisionNumber?: string; confirmationMethod?: string }
+  reviewerId?: string; revisionNumber?: string; confirmationMethod?: string }
 
 function savedFilters(context: Domain): SavedFilters {
   try {
@@ -93,7 +94,6 @@ export default function ReviewOverview({ context, onOpenReview }: {
   const [dueFrom, setDueFrom] = useState(saved.dueFrom || '')
   const [dueTo, setDueTo] = useState(saved.dueTo || '')
   const [progressBand, setProgressBand] = useState(saved.progressBand || '')
-  const [mine, setMine] = useState(Boolean(saved.mine))
   const [reviewerId, setReviewerId] = useState(saved.reviewerId || '')
   const [revisionNumber, setRevisionNumber] = useState(saved.revisionNumber || '')
   const [confirmationMethod, setConfirmationMethod] = useState(saved.confirmationMethod || '')
@@ -110,10 +110,10 @@ export default function ReviewOverview({ context, onOpenReview }: {
 
   useEffect(() => {
     sessionStorage.setItem(`review-center:${context}`, JSON.stringify({ group, search, departmentId,
-      status, targetType, dueFrom, dueTo, progressBand, mine, reviewerId,
+      status, targetType, dueFrom, dueTo, progressBand, reviewerId,
       revisionNumber, confirmationMethod }))
   }, [context, group, search, departmentId, status, targetType, dueFrom, dueTo,
-    progressBand, mine, reviewerId, revisionNumber, confirmationMethod])
+    progressBand, reviewerId, revisionNumber, confirmationMethod])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -139,7 +139,6 @@ export default function ReviewOverview({ context, onOpenReview }: {
       if (dueFrom) params.set('due_from', new Date(`${dueFrom}T00:00:00`).toISOString())
       if (dueTo) params.set('due_to', new Date(`${dueTo}T23:59:59`).toISOString())
       if (context === 'courses' && progressBand) params.set('progress_band', progressBand)
-      if (mine) params.set('mine', 'true')
       if (reviewerId) params.set('reviewer_bitrix_id', reviewerId)
       if (context === 'materials' && revisionNumber) params.set('revision_number', revisionNumber)
       if (context === 'materials' && confirmationMethod) params.set('confirmation_method', confirmationMethod)
@@ -149,7 +148,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
         .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     }, search ? 250 : 0)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [context, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, mine, reviewerId, revisionNumber, confirmationMethod, offset])
+  }, [context, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, offset])
 
   useEffect(() => {
     if (!selection) return
@@ -162,7 +161,6 @@ export default function ReviewOverview({ context, onOpenReview }: {
     if (dueFrom) params.set('due_from', new Date(`${dueFrom}T00:00:00`).toISOString())
     if (dueTo) params.set('due_to', new Date(`${dueTo}T23:59:59`).toISOString())
     if (context === 'courses' && progressBand) params.set('progress_band', progressBand)
-    if (mine) params.set('mine', 'true')
     if (reviewerId) params.set('reviewer_bitrix_id', reviewerId)
     if (context === 'materials' && revisionNumber) params.set('revision_number', revisionNumber)
     if (context === 'materials' && confirmationMethod) params.set('confirmation_method', confirmationMethod)
@@ -170,10 +168,10 @@ export default function ReviewOverview({ context, onOpenReview }: {
       .then(value => { setAssignments(value); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [context, selection, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, mine, reviewerId, revisionNumber, confirmationMethod, assignmentOffset, refresh])
+  }, [context, selection, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, assignmentOffset, refresh])
 
   function switchGroup(value: Group) { setOverview(null); setGroup(value); setSelection(null); setSelectedAssignment(null); setExpandedTargetId(null); setOffset(0); setAssignmentOffset(0) }
-  function reset() { setSearch(''); setDepartmentId(''); setStatus(''); setTargetType(''); setDueFrom(''); setDueTo(''); setProgressBand(''); setMine(false); setReviewerId(''); setRevisionNumber(''); setConfirmationMethod(''); setOffset(0); setAssignmentOffset(0); setSelection(null); setSelectedAssignment(null) }
+  function reset() { setSearch(''); setDepartmentId(''); setStatus(''); setTargetType(''); setDueFrom(''); setDueTo(''); setProgressBand(''); setReviewerId(''); setRevisionNumber(''); setConfirmationMethod(''); setOffset(0); setAssignmentOffset(0); setSelection(null); setSelectedAssignment(null) }
   function resetPages() { setOffset(0); setAssignmentOffset(0); setAssignments(null) }
 
   return <div className="review-overview">
@@ -187,7 +185,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
       <button className={group === 'employees' ? 'active' : ''} onClick={() => switchGroup('employees')}>По сотрудникам</button>
     </div></div>
     <div className="review-filters">
-      <div className="review-search-field"><span aria-hidden="true">⌕</span><input aria-label="Поиск по документу или сотруднику" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} placeholder={context === 'courses' ? 'Поиск по курсу или сотруднику' : 'Поиск по документу или сотруднику'} /></div>
+      <div className="review-search-field"><Search size={18} strokeWidth={2} aria-hidden="true" /><input aria-label="Поиск по документу или сотруднику" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} placeholder={context === 'courses' ? 'Поиск по курсу или сотруднику' : 'Поиск по документу или сотруднику'} /></div>
       <select aria-label="Подразделение" value={departmentId} onChange={event => { setDepartmentId(event.target.value); resetPages() }}>
         <option value="">Все подразделения</option>{departments.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
       </select>
@@ -207,7 +205,6 @@ export default function ReviewOverview({ context, onOpenReview }: {
       <select aria-label="Ответственный преподаватель" value={reviewerId} onChange={event => { setReviewerId(event.target.value); resetPages() }}>
         <option value="">Все ответственные</option>{reviewers.map(person => <option key={person.bitrix_id} value={person.bitrix_id}>{person.name}</option>)}
       </select>
-      <label className="review-mine"><input aria-label="Мои кампании" type="checkbox" checked={mine} onChange={event => { setMine(event.target.checked); resetPages() }} /> Мои кампании</label>
       <div className="review-advanced-control"><button type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(value => !value)}>☷&nbsp; Расширенные фильтры</button><button className="review-reset" onClick={reset}>Сбросить</button></div>
       <div className="review-advanced-filters" hidden={!advancedOpen}>
       {context === 'materials' && <input aria-label="Номер редакции" type="number" min="1" value={revisionNumber} onChange={event => { setRevisionNumber(event.target.value); resetPages() }} placeholder="Номер редакции" />}
@@ -251,9 +248,9 @@ export default function ReviewOverview({ context, onOpenReview }: {
             <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? target.progress_percent : target.completion_percent))}%` }} /></div>{context === 'courses' ? target.progress_percent : target.completion_percent}%</td>
             <td>{[...new Set(target.campaigns.flatMap(campaign => campaign.reviewer_names || []))].join(', ') || '—'}</td>
             <td><button aria-label={`${expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'} кампании: ${target.target_title}`} aria-expanded={expandedTargetId === target.target_id} onClick={() => setExpandedTargetId(current => current === target.target_id ? null : target.target_id)}>{expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'}</button></td></tr>
-          {expandedTargetId === target.target_id && <tr className="review-campaign-row"><td colSpan={8}><div className="review-campaign-detail"><h3>{context === 'courses' ? 'Кампании курса' : 'Кампании материала'} · {target.target_title}</h3>
+          {expandedTargetId === target.target_id && <tr className="review-campaign-row"><td colSpan={8}><div className="review-campaign-detail"><h3>Активные кампании</h3>
             <div className="table"><table><thead><tr><th>Кампания</th><th>Участники</th><th>Завершено</th><th>В процессе</th><th>Прогресс</th><th>Просрочено</th><th>Срок</th><th></th></tr></thead><tbody>
-              {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td><b>{campaign.campaign_title}</b><small>Запуск: {dateLabel(campaign.launched_at)}</small>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
+              {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td>{campaign.campaign_title !== target.target_title && <b>{campaign.campaign_title}</b>}<span className="review-campaign-launch">Запуск: {dateLabel(campaign.launched_at)}</span>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
                 <td>{campaign.assignments}</td><td>{campaign.completed} <small>{campaign.completion_percent}% от назначений</small></td><td>{campaign.in_progress + campaign.pending_review + campaign.returned}</td>
                 <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? campaign.progress_percent : campaign.completion_percent))}%` }} /></div>{context === 'courses' ? campaign.progress_percent : campaign.completion_percent}%</td><td>{campaign.overdue}</td><td>{dateLabel(campaign.campaign_due_at)}</td>
                 <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: campaign.campaign_id, name: campaign.campaign_title, group }) }}>Открыть</button></td></tr>)}
