@@ -634,7 +634,7 @@ test('editor creates a course article and returns to its program', async ({ page
   await page.locator('.title-form').getByRole('button', { name: 'Сохранить' }).click()
   await expect(page.getByRole('button', { name: 'К программе курса' })).toBeVisible()
   await page.getByRole('button', { name: 'К программе курса' }).click()
-  await expect(page.getByRole('button', { name: /Статья Правила/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Правила', exact: true })).toBeVisible()
 })
 
 test('editor confirms course activation inside the app', async ({ page }) => {
@@ -1179,7 +1179,7 @@ test('review center keeps all employees when moving between large pages', async 
   await expect(page.getByRole('row', { name: /Сотрудник00/ })).toBeVisible()
 })
 
-test('editor reorders course sections with accessible controls', async ({ page }) => {
+test('editor reorders course sections by dragging the section heading', async ({ page }) => {
   const course = { id: 'course-1', title: 'Курс', description: '', mode: 'free', status: 'draft', row_version: 2,
     updated_at: '2026-11-25T12:00:00Z', sections: [
       { id: 'first', title: 'Первый', position: 0, items: [] },
@@ -1200,7 +1200,33 @@ test('editor reorders course sections with accessible controls', async ({ page }
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Курс', exact: true }) }).click()
-  await page.getByRole('button', { name: 'Поднять раздел Второй' }).click()
+  await page.getByRole('heading', { name: '2. Второй' }).dragTo(page.locator('.course-section').first())
   await expect.poll(() => (ordered?.sections as { id: string }[] | undefined)?.[0]?.id).toBe('second')
   await expect(page.getByRole('heading', { name: '1. Второй' })).toBeVisible()
+})
+
+test('editor switches course material requirement from its label', async ({ page }) => {
+  const course = { id: 'course-1', title: 'Курс', description: '', mode: 'free', status: 'draft', row_version: 2,
+    updated_at: '2026-12-14T12:00:00Z', sections: [{ id: 'section-1', title: 'Материалы', position: 0,
+      items: [{ id: 'item-1', kind: 'article', article_id: 'article-1', test_id: null, title: 'Правила', position: 0, required: false }] }] }
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/courses')) return route.fulfill({ json: [course] })
+    if (path.endsWith('/admin/courses/course-1/items/item-1/requirement')) {
+      expect(route.request().postDataJSON()).toEqual({ required: true, row_version: 2 })
+      return route.fulfill({ json: { id: 'item-1', required: true, row_version: 3 } })
+    }
+    if (path.endsWith('/admin/courses/course-1')) return route.fulfill({ json: course })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Курс', exact: true }) }).click()
+  await expect(page.getByRole('button', { name: 'Поднять раздел Материалы' })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Как редактировать курс' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Необязательно: Правила. Переключить' }).click()
+  await expect(page.getByRole('button', { name: 'Обязательно: Правила. Переключить' })).toBeVisible()
+  await page.locator('.course-item-menu summary[aria-label="Действия: Правила"]').click()
+  await expect(page.getByRole('button', { name: 'Сделать необязательным' })).toHaveCount(0)
 })
