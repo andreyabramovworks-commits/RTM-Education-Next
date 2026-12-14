@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useEffect, useState } from 'react'
 import ReviewAssignment from './ReviewAssignment'
 
@@ -214,7 +215,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
     {error && <div className="error" role="alert">{error}</div>}
     {overview && <MetricsStrip summary={overview.summary} context={context} />}
     {selectedAssignment ? <ReviewAssignment id={selectedAssignment} onBack={() => { setSelectedAssignment(null); setRefresh(value => value + 1) }} onOpenReview={onOpenReview} /> : selection ? <div className="review-selection">
-      <button className="back" onClick={() => setSelection(null)}>← Назад к списку</button>
+      <BackButton label="Назад к списку" onClick={() => setSelection(null)} />
       <div className="heading"><div>{selection.person ? <div className="review-person"><span className="review-avatar" aria-hidden="true">{selection.person.photo_url ? <img src={selection.person.photo_url} alt="" /> : <>{selection.person.first_name.slice(0, 1)}{selection.person.last_name.slice(0, 1)}</>}</span><div><h2>{selection.name}</h2><p>{[selection.person.position, selection.person.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ')].filter(Boolean).join(' · ') || `Битрикс24 #${selection.person.bitrix_id}`}</p></div></div> : <h2>{selection.name}</h2>}<p>Назначения только из активных кампаний этого раздела.</p>{selection.person?.employee_updated_at && <p>Данные сотрудника обновлены {new Date(selection.person.employee_updated_at).toLocaleString('ru-RU')}</p>}</div></div>
       {selection.person && <div className="review-metrics"><div><small>Назначено</small><strong>{selection.person.assignments}</strong></div><div><small>Завершено</small><strong>{selection.person.completed}</strong></div><div><small>В работе и проверке</small><strong>{selection.person.in_progress + selection.person.pending_review + selection.person.returned}</strong></div><div><small>Просрочено</small><strong>{selection.person.overdue}</strong></div>{context === 'courses' && <div><small>Прогресс</small><strong>{selection.person.progress_percent}%</strong></div>}</div>}
       {!assignments ? <p role="status">Загружаем назначения…</p> : <>
@@ -232,7 +233,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
                 {attempt.review_id && <button onClick={() => onOpenReview(attempt.review_id!)}>Открыть ответы</button>}</span>) : '—'}</td>
             <td><button onClick={() => setSelectedAssignment(row.id)}>Карточка</button></td></tr>)}
         </tbody></table>{assignments.rows.length === 0 && <div className="empty">Назначений по фильтру нет.</div>}</div>
-        {assignments.total > PAGE && <div className="review-pages"><button disabled={assignmentOffset === 0} onClick={() => setAssignmentOffset(Math.max(0, assignmentOffset - PAGE))}>Назад</button>
+        {assignments.total > PAGE && <div className="review-pages"><BackButton label="Назад" disabled={assignmentOffset === 0} onClick={() => setAssignmentOffset(Math.max(0, assignmentOffset - PAGE))} />
           <span>{assignmentOffset + 1}–{Math.min(assignmentOffset + PAGE, assignments.total)} из {assignments.total}</span>
           <button disabled={assignmentOffset + PAGE >= assignments.total} onClick={() => setAssignmentOffset(assignmentOffset + PAGE)}>Далее</button></div>}
       </>}
@@ -261,7 +262,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
             <td>{person.overdue}</td>
             <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: person.employee_id, name: personName(person), group, person }) }}>Открыть</button></td></tr>)}
         </tbody></table></div>}{overview.rows.length === 0 && <div className="empty">Активных назначений по фильтру нет.</div>}
-      {overview.total > PAGE && <div className="review-pages"><button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Назад</button>
+      {overview.total > PAGE && <div className="review-pages"><BackButton label="Назад" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} />
         <span>{offset + 1}–{Math.min(offset + PAGE, overview.total)} из {overview.total}</span>
         <button disabled={offset + PAGE >= overview.total} onClick={() => setOffset(offset + PAGE)}>Далее</button></div>}
     </>}

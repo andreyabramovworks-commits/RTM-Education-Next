@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Option = { id?: string; text: string; correct: boolean; image_asset_id?: string | null }
@@ -102,7 +103,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
   }
 
   return <>
-    <button className="back" onClick={back}>← {backLabel}</button>
+    <BackButton label={backLabel} onClick={back} />
     {error && <div role="alert" className="error">{error}</div>}
     {!test && !error && <p>Загружаем тест…</p>}
     {test && <div className="test-editor">

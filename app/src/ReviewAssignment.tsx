@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useEffect, useState } from 'react'
 
 type Attempt = { id: string; attempt_no: number; course_item_id: string | null; status: string;
@@ -96,7 +97,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
   }
 
   return <section className="review-assignment">
-    <button className="back" onClick={onBack}>← Назад к назначениям</button>
+    <BackButton label="Назад к назначениям" onClick={onBack} />
     {error && <div className="error" role="alert">{error}</div>}
     {!detail ? <p role="status">Загружаем карточку…</p> : <>
       {detail.target_type === 'course' && <div className="crumb">{detail.target_title} / {detail.employee_name}</div>}

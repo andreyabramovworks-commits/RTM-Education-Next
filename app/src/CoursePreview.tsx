@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useEffect, useState } from 'react'
 import { ArticleView, type Article } from './KnowledgePanel'
 
@@ -62,7 +63,7 @@ export default function CoursePreview({ course, onBack, onEditItem }: {
   }
 
   return <>
-    <button className="back" onClick={selected ? () => setSelected(null) : onBack}>← {selected ? 'К программе предпросмотра' : 'К редактору курса'}</button>
+    <BackButton label={selected ? 'К программе предпросмотра' : 'К редактору курса'} onClick={selected ? () => setSelected(null) : onBack} />
     <div className="heading"><div><h1>{course.title}</h1><p>Предпросмотр пути ученика · {course.mode === 'sequential' ? 'последовательно' : 'свободно'}</p></div></div>
     <p>Действия здесь только показывают сценарий. Назначения, попытки, баллы и уведомления не создаются.</p>
     {error && <div className="error" role="alert">{error}</div>}

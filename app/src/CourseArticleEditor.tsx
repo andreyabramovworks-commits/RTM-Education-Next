@@ -1,3 +1,4 @@
+import BackButton from './BackButton'
 import { useEffect, useState } from 'react'
 import { ArticleView, type Article } from './KnowledgePanel'
 
@@ -33,7 +34,7 @@ export default function CourseArticleEditor({ courseId, articleId, canEdit, onBa
   }
 
   return <>
-    <button className="back" onClick={() => { if (!dirty || window.confirm('Есть несохранённые изменения. Покинуть статью?')) onBack() }}>← К программе курса</button>
+    <BackButton label="К программе курса" onClick={() => { if (!dirty || window.confirm('Есть несохранённые изменения. Покинуть статью?')) onBack() }} />
     {error && <div role="alert" className="error">{error}</div>}
     {!article && !error && <p>Загружаем статью…</p>}
     {article && <ArticleView article={article} editable={canEdit} onSave={save} onDirtyChange={setDirty} sourceMode={canEdit ? 'course' : undefined} />}

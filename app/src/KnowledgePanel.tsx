@@ -7,9 +7,11 @@ import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
-import { PaginationPlus } from 'tiptap-pagination-plus'
 import { mediaEmbedNode } from './MediaEmbedNode'
 import { articleImageNode } from './ArticleImageNode'
+import { ParagraphIndent } from './ParagraphIndent'
+import BackButton from './BackButton'
+import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, Type, Highlighter } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
@@ -26,15 +28,6 @@ type BulkAction = 'move' | 'copy' | 'trash' | 'grant'
 type BulkPreview = { item_count: number; folder_count: number; article_count: number; gained: unknown[]; lost: unknown[]; affected_article_count: number }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
-
-function pageGeometry() {
-  const compact = window.innerWidth <= 760
-  const width = compact ? Math.max(220, Math.min(350, window.innerWidth - 112)) : 794
-  const height = Math.round(width * 297 / 210)
-  const margin = compact ? Math.round(width * 0.075) : 72
-  return { pageWidth: width, pageHeight: height, marginTop: margin, marginBottom: margin,
-    marginLeft: margin, marginRight: margin }
-}
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${base}${path}`, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options })
@@ -54,6 +47,8 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [busy, setBusy] = useState(false)
   const [mediaError, setMediaError] = useState('')
   const [linkForm, setLinkForm] = useState<'rutube' | 'google' | 'link' | null>(null)
+  const [insertOpen, setInsertOpen] = useState(false)
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [linkValue, setLinkValue] = useState('')
   const [googleSources, setGoogleSources] = useState<GoogleSource[]>([])
   const [selectedGoogle, setSelectedGoogle] = useState('')
@@ -66,27 +61,19 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const videoInput = useRef<HTMLInputElement>(null)
   const audioInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
+  const insertRef = useRef<HTMLDivElement>(null)
+  const contextRef = useRef<HTMLDivElement>(null)
   function markDirty() {
     draftSeqRef.current += 1
     setDraftSeq(draftSeqRef.current)
     setSaveError('')
   }
-  const initialPage = pageGeometry()
-  const editor = useEditor({ extensions: [StarterKit, TableKit, TextStyleKit,
+  const editor = useEditor({ extensions: [StarterKit, TableKit, TextStyleKit, ParagraphIndent,
     TextAlign.configure({ types: ['heading', 'paragraph'] }), Highlight.configure({ multicolor: true }),
-    TaskList, TaskItem.configure({ nested: true }), PaginationPlus.configure({
-    ...initialPage, pageGap: 24,
-    footerRight: '{page}',
-  }), articleImageNode, mediaEmbedNode(assignmentId), ...googleEmbedNodes(article.id)], content: article.body,
+    TaskList, TaskItem.configure({ nested: true }), articleImageNode, mediaEmbedNode(assignmentId),
+    ...googleEmbedNodes(article.id)], content: article.body,
     editable, immediatelyRender: false, onUpdate: () => { if (editable) markDirty() },
     onSelectionUpdate: () => setToolbarTick(value => value + 1) }, [article.id, assignmentId, editable])
-
-  useEffect(() => {
-    if (!editor) return
-    const onResize = () => { editor.commands.updatePageSize(pageGeometry()) }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [editor])
 
   useEffect(() => {
     if (sourceMode !== 'course' || !editable) return
@@ -126,6 +113,20 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   }, [editable, draftSeq, savedSeq])
 
   useEffect(() => { onDirtyChange?.(editable && draftSeq > savedSeq) }, [editable, draftSeq, savedSeq, onDirtyChange])
+
+  useEffect(() => {
+    if (!insertOpen && !contextMenu) return
+    const dismiss = (event: MouseEvent) => {
+      if (insertRef.current?.contains(event.target as Node) || contextRef.current?.contains(event.target as Node)) return
+      setInsertOpen(false); setContextMenu(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setInsertOpen(false); setContextMenu(null) }
+    }
+    document.addEventListener('mousedown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('mousedown', dismiss); document.removeEventListener('keydown', escape) }
+  }, [insertOpen, contextMenu])
 
   async function addFile(file: File | undefined, kind: 'video' | 'audio' | 'image') {
     if (!file || !editor) return
@@ -182,10 +183,39 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       setLinkForm(null); setLinkValue('')
     } catch { setMediaError('Укажите корректную ссылку HTTPS.') }
   }
+  function changeIndent(direction: 1 | -1) {
+    if (!editor) return
+    if (editor.isActive('taskItem')) {
+      if (direction > 0) editor.chain().focus().sinkListItem('taskItem').run()
+      else editor.chain().focus().liftListItem('taskItem').run()
+      return
+    }
+    if (editor.isActive('listItem')) {
+      if (direction > 0) editor.chain().focus().sinkListItem('listItem').run()
+      else editor.chain().focus().liftListItem('listItem').run()
+      return
+    }
+    const type = editor.isActive('heading') ? 'heading' : 'paragraph'
+    const level = Number(editor.getAttributes(type).indentLevel || 0)
+    editor.chain().focus().updateAttributes(type, { indentLevel: Math.max(0, Math.min(8, level + direction)) }).run()
+  }
+  function insertActions(close: () => void) {
+    return <>
+      <button type="button" onClick={() => { editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); close() }}>Таблица</button>
+      <button type="button" disabled={!editor?.can().addRowAfter()} onClick={() => { editor?.chain().focus().addRowAfter().run(); close() }}>Добавить строку таблицы</button>
+      <button type="button" disabled={!editor?.can().addColumnAfter()} onClick={() => { editor?.chain().focus().addColumnAfter().run(); close() }}>Добавить столбец таблицы</button>
+      <button type="button" disabled={busy} onClick={() => { setLinkForm('rutube'); setLinkValue(''); close() }}>Видео RUTUBE</button>
+      {sourceMode === 'knowledge' && <button type="button" disabled={busy} onClick={() => { setLinkForm('google'); setLinkValue(''); close() }}>Google Документ</button>}
+      {sourceMode === 'course' && <><select aria-label="Документ из Базы знаний" value={selectedGoogle} onChange={event => setSelectedGoogle(event.target.value)}><option value="">Документ из Базы знаний</option>{googleSources.map(source => <option key={`${source.article_id}:${source.file_id}`} value={`${source.article_id}:${source.file_id}`}>{source.article_title}{source.source_kind === 'google_spreadsheet' ? ' · таблица' : ''}</option>)}</select><button type="button" disabled={!selectedGoogle} onClick={() => { insertSelectedGoogle(); close() }}>Вставить документ</button></>}
+      <button type="button" disabled={busy} onClick={() => { videoInput.current?.click(); close() }}>Загрузить видео</button>
+      <button type="button" disabled={busy} onClick={() => { audioInput.current?.click(); close() }}>Загрузить аудио</button>
+      <button type="button" disabled={busy} onClick={() => { imageInput.current?.click(); close() }}>Изображение</button>
+    </>
+  }
   return <div className="article-page">
     {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /><span>{busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <><h1>{article.title}</h1>{article.summary && <p>{article.summary}</p>}</>}
     {editable && <div className="editor-toolbar" aria-label="Форматирование статьи">
-      <div className="editor-tool-group"><button type="button" aria-label="Отменить" title="Отменить" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}>↶</button><button type="button" aria-label="Повторить" title="Повторить" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}>↷</button></div>
+      <div className="editor-tool-group"><button type="button" aria-label="Отменить" title="Отменить" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}><Undo2 /></button><button type="button" aria-label="Повторить" title="Повторить" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}><Redo2 /></button></div>
       <div className="editor-tool-group"><select aria-label="Стиль абзаца" value={editor?.isActive('heading', { level: 1 }) ? 'h1' : editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'} onChange={event => {
         const value = event.target.value
         if (value === 'p') editor?.chain().focus().setParagraph().run()
@@ -193,32 +223,27 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       }}><option value="p">Обычный текст</option><option value="h1">Заголовок 1</option><option value="h2">Заголовок 2</option><option value="h3">Заголовок 3</option></select>
       <select aria-label="Шрифт" value={editor?.getAttributes('textStyle').fontFamily || ''} onChange={event => editor?.chain().focus().setFontFamily(event.target.value).run()}><option value="">Шрифт</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option></select>
       <select aria-label="Размер шрифта" value={editor?.getAttributes('textStyle').fontSize || ''} onChange={event => editor?.chain().focus().setFontSize(event.target.value).run()}><option value="">Размер</option>{[10, 12, 14, 16, 18, 24, 32].map(size => <option key={size} value={`${size}px`}>{size}</option>)}</select></div>
-      <div className="editor-tool-group"><button type="button" aria-label="Жирный" title="Жирный" aria-pressed={editor?.isActive('bold') || false} className={editor?.isActive('bold') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleBold().run()}><b>Ж</b></button>
-      <button type="button" aria-label="Курсив" title="Курсив" aria-pressed={editor?.isActive('italic') || false} className={editor?.isActive('italic') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleItalic().run()}><i>К</i></button>
-      <button type="button" aria-label="Подчёркивание" title="Подчёркивание" aria-pressed={editor?.isActive('underline') || false} className={editor?.isActive('underline') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleUnderline().run()}><u>Ч</u></button>
-      <label className="editor-color-tool" title="Цвет текста"><span>Цвет</span><input aria-label="Цвет текста" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').color || '') ? editor?.getAttributes('textStyle').color : '#30271c'} onChange={event => editor?.chain().focus().setColor(event.target.value).run()} /></label>
-      <label className="editor-color-tool" title="Выделение цветом"><span>Маркер</span><input aria-label="Цвет выделения" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').backgroundColor || '') ? editor?.getAttributes('textStyle').backgroundColor : '#ffe680'} onChange={event => editor?.chain().focus().setBackgroundColor(event.target.value).run()} /></label>
-      <button type="button" aria-label="Ссылка" title="Ссылка" onClick={() => { setLinkForm('link'); setLinkValue(editor?.getAttributes('link').href || '') }}>Ссылка</button></div>
-      <div className="editor-tool-group"><button type="button" aria-label="По левому краю" aria-pressed={editor?.isActive({ textAlign: 'left' }) || false} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>≡</button><button type="button" aria-label="По центру" aria-pressed={editor?.isActive({ textAlign: 'center' }) || false} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>☰</button><button type="button" aria-label="По правому краю" aria-pressed={editor?.isActive({ textAlign: 'right' }) || false} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>≡</button>
+      <div className="editor-tool-group"><button type="button" aria-label="Жирный" title="Жирный" aria-pressed={editor?.isActive('bold') || false} className={editor?.isActive('bold') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleBold().run()}><Bold /></button>
+      <button type="button" aria-label="Курсив" title="Курсив" aria-pressed={editor?.isActive('italic') || false} className={editor?.isActive('italic') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleItalic().run()}><Italic /></button>
+      <button type="button" aria-label="Подчёркивание" title="Подчёркивание" aria-pressed={editor?.isActive('underline') || false} className={editor?.isActive('underline') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleUnderline().run()}><Underline /></button>
+      <label className="editor-color-tool" title="Цвет текста"><Type aria-hidden="true"/><input aria-label="Цвет текста" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').color || '') ? editor?.getAttributes('textStyle').color : '#30271c'} onChange={event => editor?.chain().focus().setColor(event.target.value).run()} /></label>
+      <label className="editor-color-tool" title="Выделение цветом"><Highlighter aria-hidden="true"/><input aria-label="Цвет выделения" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').backgroundColor || '') ? editor?.getAttributes('textStyle').backgroundColor : '#ffe680'} onChange={event => editor?.chain().focus().setBackgroundColor(event.target.value).run()} /></label>
+      <button type="button" aria-label="Ссылка" title="Ссылка" onClick={() => { setLinkForm('link'); setLinkValue(editor?.getAttributes('link').href || '') }}><Link2 /></button></div>
+      <div className="editor-tool-group"><button type="button" aria-label="По левому краю" aria-pressed={editor?.isActive({ textAlign: 'left' }) || false} onClick={() => editor?.chain().focus().setTextAlign('left').run()}><AlignLeft /></button><button type="button" aria-label="По центру" aria-pressed={editor?.isActive({ textAlign: 'center' }) || false} onClick={() => editor?.chain().focus().setTextAlign('center').run()}><AlignCenter /></button><button type="button" aria-label="По правому краю" aria-pressed={editor?.isActive({ textAlign: 'right' }) || false} onClick={() => editor?.chain().focus().setTextAlign('right').run()}><AlignRight /></button>
       <select aria-label="Межстрочный интервал" value={editor?.getAttributes('textStyle').lineHeight || ''} onChange={event => editor?.chain().focus().setLineHeight(event.target.value).run()}><option value="">Интервал</option><option value="1">1</option><option value="1.15">1,15</option><option value="1.5">1,5</option><option value="2">2</option></select></div>
-      <div className="editor-tool-group"><button type="button" aria-label="Маркированный список" aria-pressed={editor?.isActive('bulletList') || false} onClick={() => editor?.chain().focus().toggleBulletList().run()}>• Список</button><button type="button" aria-label="Нумерованный список" aria-pressed={editor?.isActive('orderedList') || false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. Список</button><button type="button" aria-label="Контрольный список" aria-pressed={editor?.isActive('taskList') || false} onClick={() => editor?.chain().focus().toggleTaskList().run()}>☑ Список</button>
-      <button type="button" aria-label="Очистить форматирование" onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}>Очистить</button></div>
-      <div className="editor-tool-group"><button type="button" onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Таблица</button>
-      <button type="button" disabled={!editor?.can().addRowAfter()} onClick={() => editor?.chain().focus().addRowAfter().run()}>Строка +</button>
-      <button type="button" disabled={!editor?.can().addColumnAfter()} onClick={() => editor?.chain().focus().addColumnAfter().run()}>Столбец +</button>
-      <button type="button" disabled={busy} onClick={() => { setLinkForm('rutube'); setLinkValue('') }}>RUTUBE</button>
-      {sourceMode === 'knowledge' && <button type="button" disabled={busy} onClick={() => { setLinkForm('google'); setLinkValue('') }}>Google Документ</button>}
-      {sourceMode === 'course' && <><select aria-label="Документ из Базы знаний" value={selectedGoogle} onChange={event => setSelectedGoogle(event.target.value)}><option value="">Документ из Базы знаний</option>{googleSources.map(source => <option key={`${source.article_id}:${source.file_id}`} value={`${source.article_id}:${source.file_id}`}>{source.article_title}{source.source_kind === 'google_spreadsheet' ? ' · таблица' : ''}</option>)}</select><button type="button" disabled={!selectedGoogle} onClick={insertSelectedGoogle}>Вставить документ</button></>}
-      <button type="button" disabled={busy} onClick={() => videoInput.current?.click()}>Загрузить видео</button>
-      <button type="button" disabled={busy} onClick={() => audioInput.current?.click()}>Загрузить аудио</button>
-      <button type="button" disabled={busy} onClick={() => imageInput.current?.click()}>Изображение</button>
+      <div className="editor-tool-group"><button type="button" aria-label="Маркированный список" aria-pressed={editor?.isActive('bulletList') || false} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List /></button><button type="button" aria-label="Нумерованный список" aria-pressed={editor?.isActive('orderedList') || false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered /></button><button type="button" aria-label="Контрольный список" aria-pressed={editor?.isActive('taskList') || false} onClick={() => editor?.chain().focus().toggleTaskList().run()}><ListTodo /></button>
+      <button type="button" aria-label="Уменьшить отступ" title="Уменьшить отступ" onClick={() => changeIndent(-1)}><IndentDecrease /></button><button type="button" aria-label="Увеличить отступ" title="Увеличить отступ" onClick={() => changeIndent(1)}><IndentIncrease /></button>
+      <button type="button" aria-label="Очистить форматирование" title="Очистить форматирование" onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}><Eraser /></button></div>
+      <div className="editor-tool-group editor-insert-wrap" ref={insertRef}><button type="button" className="editor-insert-trigger" aria-label="Вставка" title="Вставка" aria-expanded={insertOpen} aria-controls="article-insert-menu" onClick={() => { setContextMenu(null); setInsertOpen(value => !value) }}><Plus /><ChevronDown /></button>
+        {insertOpen && <div className="editor-insert-menu" id="article-insert-menu" aria-label="Вставить в статью">{insertActions(() => setInsertOpen(false))}</div>}
       </div>
     </div>}
     {editable && linkForm && <form className="panel create-knowledge-form" onSubmit={event => { event.preventDefault(); const url = linkValue.trim(); if (!url) return; if (linkForm === 'rutube') void addRutube(url); else if (linkForm === 'google') void addGoogleDocument(url); else addLink(url) }}><label>{linkForm === 'rutube' ? 'Ссылка на видео RUTUBE' : linkForm === 'google' ? 'Ссылка на Google Документ' : 'Ссылка HTTPS'}<input autoFocus type="url" required value={linkValue} onChange={event => setLinkValue(event.target.value)} placeholder="https://" /></label><div className="review-actions"><button type="button" onClick={() => { setLinkForm(null); setLinkValue('') }}>Отмена</button><button className="primary" type="submit" disabled={busy || !linkValue.trim()}>Добавить</button></div></form>}
     {editable && <><input ref={videoInput} hidden type="file" accept=".mp4,.webm,.mov" onChange={event => { void addFile(event.target.files?.[0], 'video'); event.target.value = '' }} /><input ref={audioInput} hidden type="file" accept=".mp3,.wav" onChange={event => { void addFile(event.target.files?.[0], 'audio'); event.target.value = '' }} /><input ref={imageInput} hidden type="file" accept=".png,.jpg,.jpeg,.webp" onChange={event => { void addFile(event.target.files?.[0], 'image'); event.target.value = '' }} /></>}
     {mediaError && <div role="alert" className="error">{mediaError}</div>}
     {saveError && <div role="alert" className="error">Автосохранение не удалось: {saveError}</div>}
-    <EditorContent editor={editor} className="article-editor" />
+    <EditorContent editor={editor} className="article-editor" onContextMenu={editable ? event => { event.preventDefault(); setInsertOpen(false); setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 320) }) } : undefined} />
+    {editable && contextMenu && <div ref={contextRef} className="editor-context-menu editor-insert-menu" style={window.innerWidth <= 760 ? undefined : { left: contextMenu.x, top: contextMenu.y }} aria-label="Действия с текстом">{insertActions(() => setContextMenu(null))}</div>}
     {editable && <div className="course-actions"><span role="status">{busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span><button className="primary" disabled={busy || !editor || draftSeq <= savedSeq} onClick={() => { void saveDraft() }}>Сохранить статью</button></div>}
   </div>
 }
@@ -682,7 +707,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     return <div className="knowledge-move-overlay" role="presentation"><section className="knowledge-move-dialog knowledge-trash-list" role="dialog" aria-modal="true" aria-label="Корзина Базы знаний">
       <h2>Корзина Базы знаний</h2><p>Восстановление вернёт объект и его историю. Выберите новое имя или папку, если прежнее расположение занято.</p>
       {!restoreTarget ? <div className="knowledge-move-list">{items.map(item => <button key={`${item.type}:${item.id}`} type="button" onClick={() => chooseRestore(item)}>{item.type === 'folder' ? '📁' : '▤'} {item.title} · {new Date(item.deleted_at).toLocaleString('ru-RU')}</button>)}{items.length === 0 && <p>Корзина пуста.</p>}</div>
-      : <div className="knowledge-restore-form"><label>Название<input value={restoreTitle} maxLength={240} onChange={event => setRestoreTitle(event.target.value)} /></label><label>Куда восстановить<select value={restoreDestinationId} onChange={event => setRestoreDestinationId(event.target.value)}>{restoreTarget.type === 'folder' && <option value="">Корень Базы знаний</option>}{catalog.folders.map(folder => <option key={folder.id} value={folder.id}>{folder.title}</option>)}</select></label><p>Если прежнее имя или место занято, выберите другое и повторите восстановление.</p>{error && <p role="alert" className="error">{error}</p>}<div className="review-actions"><button onClick={() => { setRestoreTarget(null); setError('') }}>Назад</button><button className="primary" disabled={trashBusy || !restoreTitle.trim() || restoreTarget.type === 'article' && !restoreDestinationId} onClick={() => void confirmRestore()}>Восстановить</button></div></div>}
+      : <div className="knowledge-restore-form"><label>Название<input value={restoreTitle} maxLength={240} onChange={event => setRestoreTitle(event.target.value)} /></label><label>Куда восстановить<select value={restoreDestinationId} onChange={event => setRestoreDestinationId(event.target.value)}>{restoreTarget.type === 'folder' && <option value="">Корень Базы знаний</option>}{catalog.folders.map(folder => <option key={folder.id} value={folder.id}>{folder.title}</option>)}</select></label><p>Если прежнее имя или место занято, выберите другое и повторите восстановление.</p>{error && <p role="alert" className="error">{error}</p>}<div className="review-actions"><BackButton label="Назад" onClick={() => { setRestoreTarget(null); setError('') }} /><button className="primary" disabled={trashBusy || !restoreTitle.trim() || restoreTarget.type === 'article' && !restoreDestinationId} onClick={() => void confirmRestore()}>Восстановить</button></div></div>}
       <div className="review-actions"><button onClick={() => { setTrashCatalog(null); setRestoreTarget(null); setError('') }}>Закрыть</button></div>
     </section></div>
   }
@@ -711,7 +736,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       }
     }}>
       <nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
-        <button type="button" onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} disabled={!folderId}>← Назад</button>
+        <BackButton label="Назад" onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} disabled={!folderId} />
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}>› <button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
       </nav>
@@ -722,7 +747,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
             {selectedFolder.cover_asset_id && <button type="button" disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}
             <input ref={coverInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={event => { void setFolderCover(event.target.files?.[0] || null); event.target.value = '' }} /></div>}</div></div>}
       {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} initialRevisionId={selected.id === initialArticleId ? initialRevisionId : ''} onBack={() => setShowRevisions(false)} /></Suspense>
-      : selected ? <><button className="back" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }}>← К папке</button>
+      : selected ? <><BackButton label="К папке" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} />
         <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
         {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
         {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => { setMoveTarget({ type: 'article', id: selected.id }); setDestinationId(''); setMoveBrowseFolderId(''); setMovePreview(null) }}>Переместить статью</button></div>}</>

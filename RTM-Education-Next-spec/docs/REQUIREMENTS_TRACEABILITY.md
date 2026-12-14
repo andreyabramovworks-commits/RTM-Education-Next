@@ -214,7 +214,7 @@
 | REQ-208 | POST_MVP_SPEC_2026-12-11.md §1 | Проводник БЗ: путь, поиск, список/сетка, множественный выбор, DnD, контекстные и массовые действия, копирование, Корзина, ACL и атомарность. | APPROVED | [KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md](KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md) | QA-144; ADR-099 |
 | REQ-209 | POST_MVP_SPEC_2026-12-11.md §2 | Редакции и кампании находятся в статье БЗ; отдельный раздел удалён; ссылки, права, результаты и история сохраняются. | APPROVED | [UI_NAVIGATION.md](UI_NAVIGATION.md) | QA-145; ADR-098 |
 | REQ-210 | POST_MVP_SPEC_2026-12-11.md §3 | Актуальные Google Docs внутри RTM сохраняют экранное форматирование, показывают время успешного обновления и явную ошибку доступа. | APPROVED | [KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md](KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md) | QA-146; ADR-099 |
-| REQ-211 | POST_MVP_SPEC_2026-12-11.md §4 | Редактор статьи: отдельные заголовок и описание, страницы A4 и сохраняемые разрывы, полное форматирование и мобильный режим. | APPROVED | [KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md](KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md) | QA-147; ADR-099 |
+| REQ-211 | POST_MVP_SPEC_2026-12-11.md §4; решение пользователя 14.12.2026 | Редактор статьи: отдельные заголовок и описание, непрерывная адаптивная область без страниц и номеров, форматирование, компактные медиа и мобильный режим. | APPROVED | [KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md](KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md) | QA-147; ADR-100 |
 | REQ-212 | POST_MVP_SPEC_2026-12-11.md §§5–6 | Инвентаризация названий, UX-прототип, согласование остальных переименований, визуальный аудит и браузерная приёмка. | APPROVED | [QUALITY_AND_TEST_MATRIX.md](QUALITY_AND_TEST_MATRIX.md) | QA-148; ADR-099 |
 
 ## Контроль спорных/отменённых решений
