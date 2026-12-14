@@ -712,7 +712,7 @@ test('standalone article connects video watch after assignment start', async ({ 
     }
     return route.fulfill({ json: [] })
   })
-  await page.goto('/')
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.getByRole('row', { name: /Видео/ }).click()
   await expect(page.getByRole('button', { name: 'Начать обучение' })).toBeVisible()
   expect(watchReads).toBe(0)

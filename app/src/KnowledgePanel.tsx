@@ -261,8 +261,18 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [selectedObjects, setSelectedObjects] = useState<string[]>([])
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const [contextObject, setContextObject] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
+  const [backgroundMenu, setBackgroundMenu] = useState<{ x: number; y: number } | null>(null)
+  const backgroundMenuRef = useRef<HTMLDivElement>(null)
   const lastSelected = useRef<string | null>(null)
   const dragging = useRef<{ type: 'folder' | 'article'; id: string; keys: string[] } | null>(null)
+  useEffect(() => {
+    if (!backgroundMenu) return
+    const close = (event: PointerEvent) => { if (!backgroundMenuRef.current?.contains(event.target as Node)) setBackgroundMenu(null) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setBackgroundMenu(null) }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
+  }, [backgroundMenu])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [departments, setDepartments] = useState<Department[]>([])
@@ -593,7 +603,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   function enterFolder(id: string) {
     if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return
-    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); setSearch(''); setSearchAll(false)
+    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); setSearch(''); setSearchAll(false); setBackgroundMenu(null)
   }
 
   function selectObject(type: 'folder' | 'article', id: string, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
@@ -729,7 +739,15 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   function explorer() {
-    return <div className="knowledge-explorer" tabIndex={0} onKeyDown={event => {
+    return <div className="knowledge-explorer" tabIndex={0} onContextMenu={event => {
+      if (!canManage || selected || (event.target as HTMLElement).closest('.knowledge-object,button,input,textarea,select')) return
+      event.preventDefault(); setContextObject(null)
+      setBackgroundMenu({ x: Math.max(12, Math.min(event.clientX, window.innerWidth - 210)), y: Math.max(12, Math.min(event.clientY, window.innerHeight - 110)) })
+    }} onKeyDown={event => {
+      if (event.target === event.currentTarget && event.shiftKey && event.key === 'F10' && canManage && !selected) {
+        event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect()
+        setBackgroundMenu({ x: Math.min(bounds.left + 24, window.innerWidth - 210), y: Math.min(bounds.top + 48, window.innerHeight - 110) })
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
         !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
         event.preventDefault(); setSelectedObjects(visibleKeys)
@@ -769,7 +787,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
             onDragLeave={() => { if (dragOverFolder === item.id) setDragOverFolder(null) }}
             onDrop={event => { if (item.type === 'folder') dropInto(event, item.id) }}
             onClick={event => selectObject(item.type, item.id, event)} onDoubleClick={() => openObject(item.type, item.id)}
-            onContextMenu={event => { if (!canManage) return; event.preventDefault(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject({ type: item.type, id: item.id }) }}
+            onContextMenu={event => { if (!canManage) return; event.preventDefault(); setBackgroundMenu(null); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject({ type: item.type, id: item.id }) }}
             onKeyDown={event => { if (event.key === 'Enter') openObject(item.type, item.id); if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) } }}>
             <span className="knowledge-object-title"><span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
             <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>
@@ -783,7 +801,11 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               </div>}</div>
           </div>)}
           {visibleObjects.length === 0 && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
-        </div><p className="knowledge-help">Один щелчок выделяет, двойной открывает. Удерживайте левую кнопку, чтобы перетащить папку или статью в папку.</p></>}
+        </div><p className="knowledge-help">Один щелчок выделяет, двойной открывает. Удерживайте левую кнопку, чтобы перетащить папку или статью в папку.</p>
+        {canManage && backgroundMenu && <div ref={backgroundMenuRef} className="knowledge-object-menu knowledge-background-menu" role="menu" aria-label="Создать в текущей папке" style={{ left: backgroundMenu.x, top: backgroundMenu.y }}>
+          <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button>
+          {canEdit && folderId && <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}
+        </div>}</>}
     </div>
   }
 
