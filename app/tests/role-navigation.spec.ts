@@ -727,9 +727,9 @@ test('optional course counts an opened article and waits for explicit completion
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
-    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', title: 'Свободный курс', target_type: 'course', status, due_at: null, is_overdue: false }] })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', title: 'Свободный курс', target_type: 'course', status, due_at: '2026-12-18T16:36:26+03:00', is_overdue: false }] })
     if (path.endsWith('/my/assignments/assignment-1') && route.request().method() === 'GET') return route.fulfill({ json: {
-      id: 'assignment-1', title: 'Свободный курс', status, target_type: 'course', due_at: null,
+      id: 'assignment-1', title: 'Свободный курс', status, target_type: 'course', due_at: '2026-12-18T16:36:26+03:00',
       required_total: 0, required_done: 0, progress_total: 1, progress_done: viewed ? 1 : 0,
       course: { title: 'Свободный курс', description: '', mode: 'free', sections: [{ id: 'section-1', title: 'Раздел', items: [{
         id: 'item-1', kind: 'article', title: 'Материал', required: false, completed: viewed, locked: false,
@@ -747,12 +747,15 @@ test('optional course counts an opened article and waits for explicit completion
   await page.goto('/')
   await page.getByRole('row', { name: /Свободный курс/ }).click()
   await expect(page.getByText('Просмотрено материалов: 0 из 1')).toBeVisible()
+  await expect(page.locator('.learning-meta span')).toHaveText(['В процессе', 'Срок: 18.12.2026', 'Просмотрено материалов: 0 из 1'])
+  await expect(page.locator('.learning-meta')).not.toContainText('16:36:26')
+  await expect(page.locator('.crumb')).toHaveCount(0)
   await page.getByRole('button', { name: /Статья Материал/ }).click()
   await expect(page.getByText('Просмотрено материалов: 1 из 1')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Завершить курс' })).toBeVisible()
   await expect(page.getByText('В процессе', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Завершить курс' }).click()
-  await expect(page.getByRole('paragraph').filter({ hasText: 'Завершено' })).toBeVisible()
+  await expect(page.locator('.learning-meta .learning-status')).toHaveText('Завершено')
 })
 
 test('revision test start button remains readable inside a panel', async ({ page }) => {
