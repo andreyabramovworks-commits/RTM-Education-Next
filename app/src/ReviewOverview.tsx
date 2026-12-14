@@ -35,9 +35,6 @@ const statusNames: Record<string, string> = {
   returned: 'Возвращено', completed: 'Завершено', exempted: 'Освобождён',
   cancelled: 'Отменено', overdue: 'Просрочено',
 }
-const targetNames: Record<string, string> = {
-  article_revision: 'Редакция статьи', course_article: 'Статья курса', course_test: 'Тест курса', course: 'Курс',
-}
 const methodNames: Record<string, string> = { button: 'Кнопкой', test: 'Тестом', manual: 'Вручную' }
 const PAGE = 30
 type SavedFilters = { group?: Group; search?: string; departmentId?: string; status?: string;
@@ -75,10 +72,11 @@ function MetricsStrip({ summary, context }: { summary: Summary; context: Domain 
     ['Просрочено', summary.overdue], ['Возвращено', summary.returned],
     ['Освобождено', summary.exempted],
   ] as const
-  return <><div className="review-metrics" aria-label="Показатели назначений">{primary.map(([label, value]) =>
+  return <div className="review-metrics" aria-label="Показатели назначений">{primary.map(([label, value]) =>
     <div key={label}><strong>{value}</strong><small>{label}</small></div>)}
     <div className="review-metric-progress"><small>{context === 'courses' ? 'Средний прогресс' : 'Завершено назначений'}</small><strong>{context === 'courses' ? summary.progress_percent : summary.assignments ? Math.round(summary.completed / summary.assignments * 100) : 0}%</strong><div className="review-progress"><span style={{ width: `${context === 'courses' ? summary.progress_percent : summary.assignments ? Math.round(summary.completed / summary.assignments * 100) : 0}%` }} /></div></div>
-  </div><details className="review-secondary-metrics"><summary>Остальные показатели</summary><div>{secondary.map(([label, value]) => <span key={label}>{label}: <b>{value}</b></span>)}</div></details></>
+    <div className="review-secondary-metrics" aria-label="Дополнительные показатели">{secondary.map(([label, value]) => <span key={label}><b>{value}</b><small>{label}</small></span>)}</div>
+  </div>
 }
 
 export default function ReviewOverview({ context, onOpenReview }: {
@@ -248,15 +246,15 @@ export default function ReviewOverview({ context, onOpenReview }: {
       <p className="review-count">Отображено {overview.rows.length} из {overview.total}</p>
       {group === 'targets' ? <div className="table review-target-table"><table><thead><tr><th>{context === 'courses' ? 'Курс' : 'Документ / материал'}</th><th>Срок</th><th>Кампании</th><th>Назначения</th><th>Завершено</th><th>Прогресс</th><th>Ответственный</th><th></th></tr></thead><tbody>
         {(overview.rows as TargetRow[]).map(target => <Fragment key={`${target.target_type}:${target.target_id}`}>
-          <tr><td><button className="review-expand" aria-label={`Кампании: ${target.target_title}`} aria-expanded={expandedTargetId === target.target_id} onClick={() => setExpandedTargetId(current => current === target.target_id ? null : target.target_id)}>{expandedTargetId === target.target_id ? '⌄' : '›'}</button><b>{target.target_title}</b><small>{targetNames[target.target_type] ?? target.target_type}{target.revision_number ? ` · редакция № ${target.revision_number}` : ''}</small></td>
+          <tr><td><b>{target.target_title}</b>{target.revision_number ? <small>Редакция № {target.revision_number}</small> : null}</td>
             <td>{dateLabel(target.campaigns[0]?.campaign_due_at ?? null)}</td><td>{target.campaign_count}</td><td>{target.assignments}</td><td>{target.completed}</td>
             <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? target.progress_percent : target.completion_percent))}%` }} /></div>{context === 'courses' ? target.progress_percent : target.completion_percent}%</td>
             <td>{[...new Set(target.campaigns.flatMap(campaign => campaign.reviewer_names || []))].join(', ') || '—'}</td>
-            <td><button onClick={() => { setExpandedTargetId(target.target_id) }}>Открыть</button></td></tr>
-          {expandedTargetId === target.target_id && <tr className="review-campaign-row"><td colSpan={8}><div className="review-campaign-detail"><h3>Активные кампании · {target.target_title}</h3>
+            <td><button aria-label={`${expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'} кампании: ${target.target_title}`} aria-expanded={expandedTargetId === target.target_id} onClick={() => setExpandedTargetId(current => current === target.target_id ? null : target.target_id)}>{expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'}</button></td></tr>
+          {expandedTargetId === target.target_id && <tr className="review-campaign-row"><td colSpan={8}><div className="review-campaign-detail"><h3>{context === 'courses' ? 'Кампании курса' : 'Кампании материала'} · {target.target_title}</h3>
             <div className="table"><table><thead><tr><th>Кампания</th><th>Участники</th><th>Завершено</th><th>В процессе</th><th>Прогресс</th><th>Просрочено</th><th>Срок</th><th></th></tr></thead><tbody>
-              {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td><b>{campaign.campaign_title}</b><small>#{campaign.campaign_id.slice(0, 8)} · запуск {dateLabel(campaign.launched_at)}</small>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
-                <td>{campaign.assignments}</td><td>{campaign.completed} · {campaign.completion_percent}%</td><td>{campaign.in_progress + campaign.pending_review + campaign.returned}</td>
+              {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td><b>{campaign.campaign_title}</b><small>Запуск: {dateLabel(campaign.launched_at)}</small>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
+                <td>{campaign.assignments}</td><td>{campaign.completed} <small>{campaign.completion_percent}% от назначений</small></td><td>{campaign.in_progress + campaign.pending_review + campaign.returned}</td>
                 <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? campaign.progress_percent : campaign.completion_percent))}%` }} /></div>{context === 'courses' ? campaign.progress_percent : campaign.completion_percent}%</td><td>{campaign.overdue}</td><td>{dateLabel(campaign.campaign_due_at)}</td>
                 <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: campaign.campaign_id, name: campaign.campaign_title, group }) }}>Открыть</button></td></tr>)}
             </tbody></table></div></div></td></tr>}

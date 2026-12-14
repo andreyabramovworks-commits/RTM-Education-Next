@@ -218,6 +218,7 @@ test('trash dialog shows affected content and restores a folder', async ({ page 
   await expect(confirm).toContainText('2 папок и 3 статей')
   await confirm.getByRole('button', { name: 'Переместить в Корзину' }).click()
   await expect(page.getByRole('button', { name: 'Папка Исходная папка' })).toHaveCount(0)
+  await page.locator('.knowledge-more-menu summary').click()
   await page.getByRole('button', { name: 'Корзина', exact: true }).click()
   const trash = page.getByRole('dialog', { name: 'Корзина Базы знаний' })
   await trash.getByRole('button', { name: /Исходная папка/ }).click()
