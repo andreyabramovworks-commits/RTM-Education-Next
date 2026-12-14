@@ -321,6 +321,8 @@ test('knowledge article renders a live Google document inside the app', async ({
     if (path.endsWith('/google/articles/article-google/documents/doc123456')) return route.fulfill({ json: {
       title: 'Исходный регламент', revision_id: 'google-rev-1', fetched_at: '2026-11-26T00:00:00Z',
       blocks: [{ type: 'paragraph', style: 'HEADING_1', text: 'Правила работы' },
+        { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Первый пункт', list_marker: '1.', list_level: 0 },
+        { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Второй пункт', list_marker: '2.', list_level: 0 },
         { type: 'paragraph', style: 'NORMAL_TEXT', text: 'Текст из Google Docs', alignment: 'CENTER',
           line_spacing: 150, space_above_pt: 12, runs: [{ text: 'Текст из Google Docs', bold: true,
             italic: false, underline: false, link: '', font_family: 'Arial', font_size_pt: 16, color: '#ff0000', highlight: '#ffff00' }] },
@@ -337,11 +339,14 @@ test('knowledge article renders a live Google document inside the app', async ({
   await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
   await page.getByRole('button', { name: 'Папка Регламенты', exact: true }).dblclick()
   await page.getByRole('button', { name: 'Статья Регламент', exact: true }).dblclick()
+  await expect(page.getByRole('button', { name: 'К папке' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Регламенты' })).toHaveCount(0)
   await expect(page.locator('.article-editor .tiptap')).toBeVisible()
   await expect(page.locator('.article-editor .rm-page-break')).toHaveCount(0)
   await expect(page.locator('.google-embed')).toContainText('Текст из Google Docs')
   await expect(page.locator('.google-embed')).toContainText('Исходный регламент')
   await expect(page.locator('.google-document-text h1')).toHaveText('Правила работы')
+  await expect(page.locator('.google-list-marker')).toHaveText(['1.', '2.'])
   const paragraph = page.locator('.google-document-text p').filter({ hasText: 'Текст из Google Docs' })
   await expect(paragraph).toHaveCSS('text-align', 'center')
   await expect(paragraph).toHaveCSS('line-height', '32px')

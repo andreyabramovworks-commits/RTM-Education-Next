@@ -94,6 +94,19 @@ def test_document_inherits_named_styles_and_keeps_explicit_overrides():
     assert second["line_spacing"] == 150 and second["runs"][0]["bold"] is False
 
 
+def test_google_lists_keep_ordered_markers_and_nested_symbols():
+    levels = [{"glyphType": "DECIMAL", "glyphFormat": "%0."},
+              {"glyphSymbol": "○", "glyphFormat": "%1"}]
+    document = {"lists": {"list-1": {"listProperties": {"nestingLevels": levels}}},
+                "body": {"content": [
+                    {"paragraph": {"bullet": {"listId": "list-1", "nestingLevel": level},
+                                   "elements": [{"textRun": {"content": text + "\n"}}]}}
+                    for level, text in [(0, "Первый"), (1, "Подпункт"), (0, "Второй")] ]}}
+    blocks = google_documents.document_blocks(document)
+    assert [(block["list_marker"], block["list_level"], block["text"]) for block in blocks] == [
+        ("1.", 0, "Первый"), ("○", 1, "Подпункт"), ("2.", 0, "Второй")]
+
+
 def test_document_keeps_inline_image_position_without_exposing_google_uri():
     document = {"tabs": [{"documentTab": {"inlineObjects": {
         "image-1": {"inlineObjectProperties": {"embeddedObject": {

@@ -763,11 +763,11 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         event.preventDefault(); setSelectedObjects(visibleKeys)
       }
     }}>
-      <div className="knowledge-location"><BackButton label="Назад" disabled={!folderId} onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} /><nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
+      {!selected && <><div className="knowledge-location"><BackButton label="Назад" disabled={!folderId} onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} /><nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
       </nav></div>
-      <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#ffc95e" stroke="#eeb54a" aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div>
+      <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#ffc95e" stroke="#eeb54a" aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
       {selectedFolder && !selected && <div className="knowledge-folder-header">{selectedFolder.cover_asset_id &&
         <img src={`${base}/media/${selectedFolder.cover_asset_id}`} alt={`Обложка папки «${selectedFolder.title}»`} />}
         <div><h2>{selectedFolder.title}</h2>{selectedFolder.description && <p>{selectedFolder.description}</p>}{canManage &&

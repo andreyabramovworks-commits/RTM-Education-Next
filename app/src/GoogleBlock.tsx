@@ -6,7 +6,8 @@ type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolea
   image_object_id?: string; width_pt?: number | null; height_pt?: number | null; alt?: string }
 type Paragraph = { type: 'paragraph'; style: string; text: string; runs?: TextRun[]; alignment?: string;
   line_spacing?: number; space_above_pt?: number | null; space_below_pt?: number | null;
-  indent_start_pt?: number | null; indent_first_line_pt?: number | null }
+  indent_start_pt?: number | null; indent_first_line_pt?: number | null;
+  list_marker?: string; list_level?: number }
 type TableCell = { blocks: Block[]; row_span?: number; column_span?: number; background?: string }
 type Block = Paragraph | { type: 'table'; rows: string[][]; cells?: TableCell[][] } | { type: 'sheet'; title: string; rows: string[][] }
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
@@ -61,6 +62,11 @@ function renderDocumentBlock(block: Block, index: number, articleId: string, fil
         {structured ? structured.blocks.map((nested, nestedIndex) => renderDocumentBlock(nested, nestedIndex, articleId, fileId)) : cell}
       </td>
     })}</tr>)}</tbody></table>
+  if (block.list_marker !== undefined) return <p key={index} className="google-list-item"
+    style={{ ...paragraphStyle(block), marginLeft: block.indent_start_pt != null
+      ? `${block.indent_start_pt}pt` : `${Math.min(8, block.list_level || 0) * 20}px`, textIndent: undefined }}>
+    <span className="google-list-marker" aria-hidden="true">{block.list_marker}</span>
+    <span>{paragraphContent(block, articleId, fileId)}</span></p>
   if (/^HEADING_[1-6]$/.test(block.style)) {
     const level = Number(block.style.slice(-1))
     return createElement(`h${level}`, { key: index, style: paragraphStyle(block) }, paragraphContent(block, articleId, fileId))

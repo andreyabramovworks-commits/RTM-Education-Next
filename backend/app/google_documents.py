@@ -182,9 +182,61 @@ def named_style_map(value: object) -> dict[str, dict]:
             if isinstance(style, dict) and isinstance(style.get("namedStyleType"), str)}
 
 
+def list_marker(bullet: object, lists: dict | None, counters: dict[str, dict[int, int]]) -> str:
+    if not isinstance(bullet, dict) or not isinstance(bullet.get("listId"), str):
+        return ""
+    list_id = bullet["listId"]
+    levels = (lists or {}).get(list_id, {}).get("listProperties", {}).get("nestingLevels", [])
+    level = bullet.get("nestingLevel", 0)
+    if not isinstance(level, int) or not 0 <= level < min(len(levels), 9):
+        return "•"
+    style = levels[level]
+    if not isinstance(style, dict):
+        return "•"
+    symbol = style.get("glyphSymbol")
+    if isinstance(symbol, str) and symbol:
+        return symbol[:8]
+    glyph_type = style.get("glyphType")
+    if glyph_type == "NONE":
+        return ""
+    if glyph_type not in {"DECIMAL", "ZERO_DECIMAL", "UPPER_ALPHA", "ALPHA", "UPPER_ROMAN", "ROMAN"}:
+        return "•"
+    counts = counters.setdefault(list_id, {})
+    for deeper in [depth for depth in counts if depth > level]:
+        del counts[deeper]
+    counts[level] = counts.get(level, int(style.get("startNumber") or 1) - 1) + 1
+
+    def numeral(number: int, kind: str) -> str:
+        if kind == "ZERO_DECIMAL":
+            return f"{number:02d}"
+        if kind in {"ALPHA", "UPPER_ALPHA"}:
+            letters = ""
+            while number > 0:
+                number, remainder = divmod(number - 1, 26)
+                letters = chr(97 + remainder) + letters
+            return letters.upper() if kind == "UPPER_ALPHA" else letters
+        if kind in {"ROMAN", "UPPER_ROMAN"}:
+            roman = ""
+            for value, letter in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"),
+                                  (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"),
+                                  (5, "V"), (4, "IV"), (1, "I")):
+                repeats, number = divmod(number, value)
+                roman += letter * repeats
+            return roman if kind == "UPPER_ROMAN" else roman.lower()
+        return str(number)
+
+    marker = str(style.get("glyphFormat") or f"%{level}.")
+    for depth, number in counts.items():
+        if depth < len(levels) and isinstance(levels[depth], dict):
+            marker = marker.replace(f"%{depth}", numeral(number, str(levels[depth].get("glyphType") or "DECIMAL")))
+    return marker[:40]
+
+
 def structural_blocks(elements: list[dict], inline_objects: dict | None = None,
-                      named_styles: dict[str, dict] | None = None) -> list[dict]:
+                      named_styles: dict[str, dict] | None = None, lists: dict | None = None,
+                      counters: dict[str, dict[int, int]] | None = None) -> list[dict]:
     result = []
+    counters = counters if counters is not None else {}
     for element in elements:
         paragraph = element.get("paragraph")
         if paragraph is not None:
@@ -231,10 +283,13 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None,
                     "space_below_pt": points(paragraph_style.get("spaceBelow")),
                     "indent_start_pt": points(paragraph_style.get("indentStart")),
                     "indent_first_line_pt": points(paragraph_style.get("indentFirstLine"))}
+                if paragraph.get("bullet"):
+                    block["list_marker"] = list_marker(paragraph["bullet"], lists, counters)
+                    block["list_level"] = min(8, max(0, int(paragraph["bullet"].get("nestingLevel") or 0)))
                 result.append(block)
         table = element.get("table")
         if table is not None:
-            cells = [[{"blocks": structural_blocks(cell.get("content", []), inline_objects, named_styles),
+            cells = [[{"blocks": structural_blocks(cell.get("content", []), inline_objects, named_styles, lists),
                        "row_span": max(1, min(100, int(cell.get("rowSpan") or 1))),
                        "column_span": max(1, min(100, int(cell.get("columnSpan") or 1))),
                        "background": css_color(cell.get("tableCellStyle", {}).get("backgroundColor"))}
@@ -245,7 +300,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None,
                 result.append({"type": "table", "rows": rows, "cells": cells})
         toc = element.get("tableOfContents")
         if toc is not None:
-            result.extend(structural_blocks(toc.get("content", []), inline_objects, named_styles))
+            result.extend(structural_blocks(toc.get("content", []), inline_objects, named_styles, lists, counters))
     return result
 
 
@@ -257,14 +312,15 @@ def document_blocks(document: dict) -> list[dict]:
             document_tab = tab.get("documentTab", {})
             result.extend(structural_blocks(document_tab.get("body", {}).get("content", []),
                                             document_tab.get("inlineObjects", {}),
-                                            named_style_map(document_tab.get("namedStyles") or document.get("namedStyles"))))
+                                            named_style_map(document_tab.get("namedStyles") or document.get("namedStyles")),
+                                            document_tab.get("lists") or document.get("lists")))
             tabs(tab.get("childTabs", []))
 
     if document.get("tabs"):
         tabs(document["tabs"])
     else:
         result.extend(structural_blocks(document.get("body", {}).get("content", []), document.get("inlineObjects", {}),
-                                        named_style_map(document.get("namedStyles"))))
+                                        named_style_map(document.get("namedStyles")), document.get("lists")))
     return result
 
 
