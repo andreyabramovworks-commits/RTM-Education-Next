@@ -49,6 +49,17 @@ def search_recipients(search: str = Query(default="", max_length=160),
             for row in rows]
 
 
+@router.get("/grant-directory")
+def grant_directory(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("admin"))):
+    """Active Bitrix employees for the knowledge access picker."""
+    rows = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(
+        Employee.last_name, Employee.first_name, Employee.bitrix_id)).all()
+    return [{"bitrix_id": row.bitrix_id,
+             "name": f"{row.first_name} {row.last_name}".strip(),
+             "photo_url": row.photo_url,
+             "department_ids": row.department_ids} for row in rows]
+
+
 @router.get("")
 def list_employees(
     offset: int = Query(default=0, ge=0), limit: int = Query(default=50, ge=1, le=100),

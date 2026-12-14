@@ -32,7 +32,7 @@ test('developer starts in learner view and can open role management', async ({ p
 
 test('ordinary employee has no admin entry', async ({ page }) => {
   await page.route('**/education-next/api/auth/me', route => route.fulfill({ json: { id: 'student', name: 'Ученик', role: 'employee' } }))
-  await page.goto('/')
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Обучение' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Админка' })).toHaveCount(0)
 })
@@ -1211,6 +1211,11 @@ test('editor reorders course sections by dragging the section heading', async ({
   await page.goto('/')
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Курс', exact: true }) }).click()
+  await page.locator('.course-mode-menu summary').click()
+  await expect(page.locator('.course-mode-menu')).toHaveAttribute('open', '')
+  await page.locator('.course-mode-menu').getByRole('button', { name: 'Последовательный' }).click()
+  await expect(page.locator('.course-mode-menu summary')).toContainText('Последовательный')
+  await expect(page.locator('.course-editor-main>.heading h1')).toHaveCSS('border-radius', '999px')
   await page.getByRole('heading', { name: '2. Второй' }).dragTo(page.locator('.course-section').first())
   await expect.poll(() => (ordered?.sections as { id: string }[] | undefined)?.[0]?.id).toBe('second')
   await expect(page.getByRole('heading', { name: '1. Второй' })).toBeVisible()

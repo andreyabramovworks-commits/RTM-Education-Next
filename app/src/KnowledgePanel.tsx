@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
@@ -11,7 +12,7 @@ import { mediaEmbedNode } from './MediaEmbedNode'
 import { articleImageNode } from './ArticleImageNode'
 import { ParagraphIndent } from './ParagraphIndent'
 import BackButton from './BackButton'
-import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2, X } from 'lucide-react'
+import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2, X, FileText } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
@@ -20,6 +21,7 @@ type Folder = { id: string; parent_id: string | null; title: string; description
 export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number }
 type Catalog = { folders: Folder[]; articles: Article[] }
 type Department = { id: number; parent_id: number | null; title: string }
+type GrantEmployee = { bitrix_id: number; name: string; photo_url: string | null; department_ids: number[] }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
 type CopyPreview = { title: string; folder_count: number; article_count: number; access: string }
 type TrashPreview = { title: string; folder_count: number; article_count: number; message: string }
@@ -29,19 +31,29 @@ type BulkPreview = { item_count: number; folder_count: number; article_count: nu
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
 
-function GrantSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
+function GrantSelect({ label, value, options, onChange, searchable = false }: { label: string; value: string; options: { value: string; label: string; extra?: ReactNode }[]; onChange: (value: string) => void; searchable?: boolean }) {
   const [open, setOpen] = useState(false)
-  const [upward, setUpward] = useState(false)
+  const [search, setSearch] = useState('')
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 280 })
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const dismiss = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
+    const dismiss = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false) }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) setOpen(false) }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape) }
+    window.addEventListener('resize', scroll)
+    window.addEventListener('scroll', scroll, true)
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); window.removeEventListener('resize', scroll); window.removeEventListener('scroll', scroll, true) }
   }, [open])
-  return <div className={`grant-select ${upward ? 'opens-up' : ''}`} ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={() => { if (!open) setUpward(window.innerHeight - (root.current?.getBoundingClientRect().bottom ?? 0) < Math.min(options.length * 42 + 24, 280)); setOpen(!open) }}>{options.find(option => option.value === value)?.label ?? 'Выберите подразделение'}<ChevronDown size={17} aria-hidden="true" /></button>{open && <div className="grant-select-options" role="listbox" aria-label={label}>{options.map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} onClick={() => { onChange(option.value); setOpen(false) }}>{option.label}</button>)}</div>}</div>
+  const visible = searchable ? options.filter(option => option.label.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru'))) : options
+  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={() => { if (!open && root.current) { const box = root.current.getBoundingClientRect(); setPosition({ top: box.bottom + 5, left: box.left, width: box.width, maxHeight: Math.max(120, window.innerHeight - box.bottom - 14) }); setSearch('') } setOpen(!open) }}>{options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} onClick={() => { onChange(option.value); setOpen(false) }}><span className="grant-option-name">{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
+}
+
+function EmployeeAvatar({ person }: { person: GrantEmployee }) {
+  return <span className="grant-avatar" title={person.name}>{person.photo_url ? <img src={person.photo_url} alt="" referrerPolicy="no-referrer" /> : person.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span>
 }
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
@@ -295,6 +307,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [departments, setDepartments] = useState<Department[]>([])
+  const [grantEmployees, setGrantEmployees] = useState<GrantEmployee[]>([])
   const [grantTarget, setGrantTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
   const [subjectType, setSubjectType] = useState<'employee' | 'department' | 'subdepartment'>('employee')
   const [subjectId, setSubjectId] = useState('')
@@ -363,7 +376,23 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   useEffect(() => {
     if (!canManage) return
     api<Department[]>('/admin/employees/departments').then(setDepartments).catch(e => setError((e as Error).message))
+    api<GrantEmployee[]>('/admin/employees/grant-directory').then(setGrantEmployees).catch(e => setError((e as Error).message))
   }, [canManage])
+
+  function subdepartments(id: number): Department[] {
+    const result: Department[] = []
+    const pending = [id]
+    const visited = new Set([id])
+    while (pending.length) {
+      const parent = pending.shift()
+      for (const row of departments.filter(department => department.parent_id === parent)) {
+        if (visited.has(row.id)) continue
+        visited.add(row.id)
+        result.push(row); pending.push(row.id)
+      }
+    }
+    return result
+  }
 
   async function createFolder(title: string) {
     if (!title) return
@@ -835,7 +864,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               }
               if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) }
             }}>
-            <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
+            <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span className={item.type === 'article' ? 'knowledge-article-icon' : 'knowledge-folder-icon'} aria-hidden="true">{item.type === 'folder' ? '📁' : <FileText size={20} strokeWidth={1.8} />}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
             <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className="knowledge-access-badge">Доступно</span>}
             {canManage && <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && <div className="knowledge-object-menu" role="menu" onClick={event => event.stopPropagation()}>
@@ -861,7 +890,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     {createForm && <form className="panel create-knowledge-form" onSubmit={submitCreate}><h2>{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}<div className="review-actions"><button type="button" onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}
     {loading ? <p>Загружаем базу знаний…</p> : explorer()}
-    {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}><section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title"><div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div><p>Добавьте сотрудника или подразделение. Доступ к папке распространяется на её содержимое.</p><GrantSelect label="Кому открыть" value={subjectType} onChange={value => { setSubjectType(value as typeof subjectType); setSubjectId('') }} options={[{ value: 'employee', label: 'Сотруднику' }, { value: 'department', label: 'Только сотрудникам отдела' }, { value: 'subdepartment', label: 'Отделу и всем подотделам' }]} />{subjectType === 'employee' ? <label>ID сотрудника в Битрикс24<input autoFocus value={subjectId} onChange={e => setSubjectId(e.target.value)} inputMode="numeric" placeholder="Введите ID сотрудника" /></label> : <GrantSelect label="Подразделение" value={subjectId} onChange={setSubjectId} options={departments.map(department => ({ value: String(department.id), label: department.title }))} />}<div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!subjectId.trim()} onClick={grantAccess}>Открыть доступ</button></div></section></div>}
+    {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}><section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title"><div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div><p>Добавьте сотрудника или подразделение. Доступ к папке распространяется на её содержимое.</p><GrantSelect label="Кому открыть" value={subjectType} onChange={value => { setSubjectType(value as typeof subjectType); setSubjectId('') }} options={[{ value: 'employee', label: 'Сотруднику' }, { value: 'department', label: 'Только сотрудникам отдела' }, { value: 'subdepartment', label: 'Отделу и всем подотделам' }]} />{subjectType === 'employee' ? <GrantSelect label="Сотрудник" value={subjectId} onChange={setSubjectId} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} /> : <GrantSelect label="Подразделение" value={subjectId} onChange={setSubjectId} searchable options={departments.map(department => { const members = grantEmployees.filter(person => person.department_ids.includes(department.id)); const children = subdepartments(department.id); return { value: String(department.id), label: department.title, extra: subjectType === 'department' ? <span className="grant-department-avatars" aria-label={`Сотрудников: ${members.length}`}>{members.slice(0, 10).map(person => <EmployeeAvatar key={person.bitrix_id} person={person} />)}{members.length > 10 && <span className="grant-avatar grant-overflow">+{members.length - 10}</span>}</span> : <span className="grant-subdepartments">{children.slice(0, 5).map(child => <span className="grant-subdept-chip" key={child.id}>{child.title}</span>)}{children.length > 5 && <span className="grant-subdept-more" tabIndex={0}>…<span className="grant-subdept-tooltip" role="tooltip">{children.map(child => child.title).join(' · ')}</span></span>}</span> } })} />}<div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!subjectId.trim()} onClick={grantAccess}>Открыть доступ</button></div></section></div>}
     {moveDialog()}
     {copyDialog()}
     {trashDialog()}

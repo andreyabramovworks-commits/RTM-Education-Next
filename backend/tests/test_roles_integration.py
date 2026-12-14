@@ -16,7 +16,8 @@ def test_admin_assigns_roles_but_cannot_assign_developer_or_change_id_36():
     token = f"test-{marker}"
     with SessionLocal() as db:
         admin = Employee(bitrix_id=1_300_000_000 + int(marker[:6], 16), first_name="Test", last_name="Admin", bitrix_admin=True)
-        student = Employee(bitrix_id=1_400_000_000 + int(marker[:6], 16), first_name="Test", last_name="Student")
+        student = Employee(bitrix_id=1_400_000_000 + int(marker[:6], 16), first_name="Test", last_name="Student",
+                           photo_url="https://cdn-ru.bitrix24.ru/test-avatar.jpg", department_ids=[10])
         developer = Employee(bitrix_id=36, first_name="Andrey", last_name="Abramov")
         db.add_all([admin, student, developer])
         db.flush()
@@ -28,6 +29,12 @@ def test_admin_assigns_roles_but_cannot_assign_developer_or_change_id_36():
         client = TestClient(app)
         headers = {"Cookie": f"rtm_next_session={token}"}
         assert client.get("/admin/employees", headers=headers).status_code == 200
+        directory = client.get("/admin/employees/grant-directory", headers=headers)
+        assert directory.status_code == 200, directory.text
+        person = next(row for row in directory.json() if row["bitrix_id"] == student.bitrix_id)
+        assert person == {"bitrix_id": student.bitrix_id, "name": "Test Student",
+                          "photo_url": "https://cdn-ru.bitrix24.ru/test-avatar.jpg", "department_ids": [10]}
+        assert client.get("/admin/employees/grant-directory").status_code == 401
         settings = client.get("/admin/settings/status", headers=headers)
         assert settings.status_code == 200, settings.text
         assert set(settings.json()) == {"bitrix", "google", "delivery"}

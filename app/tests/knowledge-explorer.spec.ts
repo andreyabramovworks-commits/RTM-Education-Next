@@ -55,6 +55,11 @@ test('explorer menus close after use and grid cards keep only names and actions'
   await expect(card.locator('.knowledge-object-title b')).toBeVisible()
   await expect(card.locator('> span:nth-child(2)')).toBeHidden()
   await expect(card.getByRole('button', { name: /Действия:/ })).toBeVisible()
+  const iconBox = await card.locator('.knowledge-folder-icon').boundingBox()
+  const nameBox = await card.locator('.knowledge-object-title b').boundingBox()
+  const actionBox = await card.getByRole('button', { name: /Действия:/ }).boundingBox()
+  const cardBox = await card.boundingBox()
+  expect(iconBox && nameBox && actionBox && cardBox && Math.abs(iconBox.y - nameBox.y) < 8 && actionBox.y > nameBox.y && actionBox.x + actionBox.width < cardBox.x + cardBox.width + 1).toBeTruthy()
 })
 
 test('folders move into each other by left-button drag and through the location panel', async ({ page }) => {
@@ -181,6 +186,16 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/employees/departments')) return route.fulfill({ json: [
+      { id: 10, parent_id: null, title: 'Маркетинг' }, { id: 11, parent_id: 10, title: 'Продажи' },
+      { id: 12, parent_id: 10, title: 'Реклама' }, { id: 13, parent_id: 10, title: 'Контент' },
+      { id: 14, parent_id: 10, title: 'Бренд' }, { id: 15, parent_id: 10, title: 'Аналитика' },
+      { id: 16, parent_id: 10, title: 'Дизайн' },
+    ] })
+    if (path.endsWith('/admin/employees/grant-directory')) return route.fulfill({ json: [
+      { bitrix_id: 36, name: 'Андрей Абрамов', photo_url: 'https://example.com/avatar.png', department_ids: [10] },
+      { bitrix_id: 37, name: 'Иван Иванов', photo_url: null, department_ids: [10] },
+    ] })
     if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [
       { id: 'folder-one', parent_id: null, title: 'Папка с очень длинным названием, которое должно оставаться внутри карточки сетки', description: '' },
     ], articles: [] } })
@@ -195,10 +210,28 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   await page.getByRole('menuitem', { name: 'Настроить доступ' }).click()
   const access = page.getByRole('dialog', { name: `Доступ — ${title}` })
   await expect(access).toBeVisible()
+  await access.getByRole('button', { name: 'Сотрудник' }).click()
+  await expect(page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option', { name: 'Андрей Абрамов' }).locator('.grant-avatar img')).toHaveCount(1)
+  await page.getByRole('textbox', { name: 'Поиск: Сотрудник' }).fill('Иван')
+  await expect(page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option')).toHaveCount(1)
+  await page.getByRole('listbox', { name: 'Сотрудник' }).getByRole('option', { name: 'Иван Иванов' }).click()
+  await expect(access.getByRole('button', { name: 'Сотрудник' })).toContainText('Иван Иванов')
   await access.getByRole('button', { name: 'Кому открыть' }).click()
-  await expect(access.getByRole('listbox', { name: 'Кому открыть' })).toBeVisible()
-  await access.getByRole('option', { name: 'Отделу и всем подотделам' }).click()
+  const kindList = page.getByRole('listbox', { name: 'Кому открыть' })
+  await expect(kindList).toBeVisible()
+  const triggerBox = await access.getByRole('button', { name: 'Кому открыть' }).boundingBox()
+  const menuBox = await kindList.boundingBox()
+  expect(triggerBox && menuBox && menuBox.y >= triggerBox.y + triggerBox.height).toBeTruthy()
+  await kindList.getByRole('option', { name: 'Отделу и всем подотделам' }).click()
   await expect(access.getByRole('button', { name: 'Подразделение' })).toBeVisible()
+  await access.getByRole('button', { name: 'Подразделение' }).click()
+  await expect(page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Маркетинг/ }).locator('.grant-subdept-chip')).toHaveCount(5)
+  await expect(page.locator('.grant-subdept-more')).toBeVisible()
+  await page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Маркетинг/ }).click()
+  await access.getByRole('button', { name: 'Кому открыть' }).click()
+  await page.getByRole('listbox', { name: 'Кому открыть' }).getByRole('option', { name: 'Только сотрудникам отдела' }).click()
+  await access.getByRole('button', { name: 'Подразделение' }).click()
+  await expect(page.getByRole('listbox', { name: 'Подразделение' }).getByRole('option', { name: /Маркетинг/ }).locator('.grant-avatar')).toHaveCount(2)
   await page.getByRole('button', { name: 'Закрыть окно доступа' }).click()
   await page.getByRole('button', { name: 'Сетка' }).click()
   const card = page.getByRole('button', { name: `Папка ${title}` })
