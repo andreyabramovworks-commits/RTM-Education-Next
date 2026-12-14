@@ -45,6 +45,38 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export default function CourseApp() {
+  useEffect(() => {
+    const selector = 'details.knowledge-create-menu, details.course-menu, .review-detail-actions details'
+    const closeExcept = (inside: Element | null) => {
+      document.querySelectorAll<HTMLDetailsElement>(`${selector.split(', ').join('[open], ')}[open]`).forEach(menu => {
+        if (menu !== inside && !menu.contains(inside)) menu.open = false
+      })
+    }
+    const onPointerDown = (event: PointerEvent) => closeExcept((event.target as Element).closest(selector))
+    const onFocus = (event: FocusEvent) => closeExcept((event.target as Element).closest(selector))
+    const onClick = (event: MouseEvent) => {
+      const button = (event.target as Element).closest('button')
+      const menu = button?.closest<HTMLDetailsElement>(selector)
+      if (menu && button && menu.querySelector(':scope > div')?.contains(button)) menu.open = false
+    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closeExcept(null) }
+    const onToggle = (event: Event) => {
+      const menu = event.target as HTMLDetailsElement
+      if (menu.matches(selector) && menu.open) closeExcept(menu)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('focusin', onFocus)
+    document.addEventListener('click', onClick)
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('toggle', onToggle, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('focusin', onFocus)
+      document.removeEventListener('click', onClick)
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('toggle', onToggle, true)
+    }
+  }, [])
   const [revisionLink] = useState(legacyRevisionLink)
   const [user, setUser] = useState<User | null>(null)
   const [courses, setCourses] = useState<Course[]>([])

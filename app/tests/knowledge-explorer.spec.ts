@@ -1,5 +1,62 @@
 import { expect, test } from '@playwright/test'
 
+test('learner knowledge keeps search on the left and opens a Google article without duplicate chrome', async ({ page }) => {
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Сотрудник', role: 'employee' } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Описание должности', summary: '', row_version: 1,
+        body: { type: 'doc', content: [{ type: 'google_document', attrs: { fileId: 'doc12345678' } }] } }],
+    } })
+    if (path.endsWith('/google/articles/article-1/documents/doc12345678')) return route.fulfill({ json: {
+      title: 'Исходный документ', revision_id: 'r1', fetched_at: '2026-12-14T10:00:00Z',
+      blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Содержание' }],
+    } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'База знаний' }).click()
+  await expect(page.getByRole('button', { name: 'Выбрать все видимые объекты' })).toHaveCount(0)
+  await expect(page.locator('.knowledge-row-check')).toHaveCount(0)
+  await expect(page.locator('.knowledge-toolbar .knowledge-search')).toHaveCSS('margin-left', '0px')
+  await page.getByRole('button', { name: 'Папка Регламенты' }).click()
+  await page.getByRole('button', { name: 'Статья Описание должности' }).click()
+  await expect(page.getByRole('button', { name: 'К папке' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Регламенты' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Описание должности' })).toHaveCount(0)
+  await expect(page.locator('.google-embed')).toContainText('Содержание')
+})
+
+test('explorer menus close after use and grid cards keep only names and actions', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Длинное название папки для проверки переноса', description: '' }], articles: [],
+    } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await expect(page.getByRole('button', { name: 'Новая папка' })).toHaveCount(0)
+  const create = page.locator('details.knowledge-create-menu').first()
+  await create.locator('summary').click()
+  await expect(create).toHaveAttribute('open', '')
+  await page.getByRole('heading', { name: 'База знаний' }).click()
+  await expect(create).not.toHaveAttribute('open', '')
+  await create.locator('summary').click()
+  await create.getByRole('button', { name: 'Новая папка' }).click()
+  await expect(create).not.toHaveAttribute('open', '')
+  await page.getByRole('button', { name: 'Отмена' }).click()
+  await page.getByRole('button', { name: 'Сетка' }).click()
+  const card = page.getByRole('button', { name: 'Папка Длинное название папки для проверки переноса' })
+  await expect(card.locator('.knowledge-object-title b')).toBeVisible()
+  await expect(card.locator('> span:nth-child(2)')).toBeHidden()
+  await expect(card.getByRole('button', { name: /Действия:/ })).toBeVisible()
+})
+
 test('folders move into each other by left-button drag and through the location panel', async ({ page }) => {
   let parentA: string | null = null
   const previews: { target_type: string; target_id: string; destination_id: string | null }[] = []

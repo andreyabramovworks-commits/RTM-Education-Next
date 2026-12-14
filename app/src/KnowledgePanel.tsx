@@ -11,7 +11,7 @@ import { mediaEmbedNode } from './MediaEmbedNode'
 import { articleImageNode } from './ArticleImageNode'
 import { ParagraphIndent } from './ParagraphIndent'
 import BackButton from './BackButton'
-import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, FolderPlus, Search, Filter, LayoutGrid, Share2 } from 'lucide-react'
+import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2 } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
@@ -74,6 +74,9 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     ...googleEmbedNodes(article.id)], content: article.body,
     editable, immediatelyRender: false, onUpdate: () => { if (editable) markDirty() },
     onSelectionUpdate: () => setToolbarTick(value => value + 1) }, [article.id, assignmentId, editable])
+  const bodyContent = article.body?.content
+  const googleOnly = !editable && Array.isArray(bodyContent) && bodyContent.length === 1 &&
+    (bodyContent[0] as { type?: string })?.type === 'google_document'
 
   useEffect(() => {
     if (sourceMode !== 'course' || !editable) return
@@ -213,7 +216,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     </>
   }
   return <div className="article-page">
-    {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /><span>{busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <><h1>{article.title}</h1>{article.summary && <p>{article.summary}</p>}</>}
+    {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /><span>{busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <>{!googleOnly && <h1>{article.title}</h1>}{article.summary && <p>{article.summary}</p>}</>}
     {editable && <div className="editor-toolbar" aria-label="Форматирование статьи">
       <div className="editor-tool-group"><button type="button" aria-label="Отменить" title="Отменить" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}><Undo2 /></button><button type="button" aria-label="Повторить" title="Повторить" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}><Redo2 /></button></div>
       <div className="editor-tool-group"><select aria-label="Стиль абзаца" value={editor?.isActive('heading', { level: 1 }) ? 'h1' : editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'} onChange={event => {
@@ -749,7 +752,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   function explorer() {
-    return <div className="knowledge-explorer" tabIndex={0} onContextMenu={event => {
+    return <div className={`knowledge-explorer ${mode === 'user' ? 'user' : ''} ${!canManage ? 'no-management' : ''}`} tabIndex={0} onContextMenu={event => {
       if (!canManage || selected || (event.target as HTMLElement).closest('.knowledge-object,button,input,textarea,select')) return
       event.preventDefault(); setContextObject(null)
       setBackgroundMenu({ x: Math.max(12, Math.min(event.clientX, window.innerWidth - 210)), y: Math.max(12, Math.min(event.clientY, window.innerHeight - 110)) })
@@ -758,7 +761,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect()
         setBackgroundMenu({ x: Math.min(bounds.left + 24, window.innerWidth - 210), y: Math.min(bounds.top + 48, window.innerHeight - 110) })
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
+      if (mode === 'admin' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' &&
         !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
         event.preventDefault(); setSelectedObjects(visibleKeys)
       }
@@ -780,30 +783,30 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         {mode === 'admin' && <button className="back" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}
         {canManage && <div className="review-actions"><button onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button><button onClick={() => openMove({ type: 'article', id: selected.id })}>Переместить статью</button></div>}</>
       : <>{legacyLinkError && <p role="status" className="knowledge-link-notice">{legacyLinkError}</p>}<div className="knowledge-toolbar">
-          {canManage && <div className="knowledge-create-actions"><details className="knowledge-create-menu"><summary className="primary"><Plus size={17} aria-hidden="true" /> Создать <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Новая папка</button>{canEdit && folderId && <button onClick={() => { setCreateForm('article'); setNewTitle('') }}>Новая статья</button>}</div></details><button onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}><FolderPlus size={18} aria-hidden="true" /> Новая папка</button>{selectedFolder && <button onClick={() => setGrantTarget({ type: 'folder', id: selectedFolder.id })}><Share2 size={18} aria-hidden="true" /> Поделиться</button>}<details className="knowledge-create-menu knowledge-more-menu"><summary>Ещё <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button></div></details></div>}
+          {canManage && <div className="knowledge-create-actions"><details className="knowledge-create-menu"><summary className="primary"><Plus size={17} aria-hidden="true" /> Создать <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Новая папка</button>{canEdit && folderId && <button onClick={() => { setCreateForm('article'); setNewTitle('') }}>Новая статья</button>}</div></details>{selectedFolder && <button onClick={() => setGrantTarget({ type: 'folder', id: selectedFolder.id })}><Share2 size={18} aria-hidden="true" /> Поделиться</button>}<details className="knowledge-create-menu knowledge-more-menu"><summary>Ещё <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button></div></details></div>}
           <div className="knowledge-search"><Search size={18} aria-hidden="true" /><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в папке'} value={search} onChange={event => setSearch(event.target.value)} />
-          <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'} <ChevronDown size={14} aria-hidden="true" /></button></div>
+          <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'}</button></div>
           <div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}><LayoutGrid size={15} aria-hidden="true" /> Сетка</button></div>
         </div>
-        <div className="knowledge-selection" role="status">{selectedObjects.length ? `Выбрано: ${selectedObjects.length}.` : 'Выберите объект одним щелчком; откройте двойным.'} {canManage && selectedObjects.length > 1 && <div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div>} {canManage && selectedObjects.length === 1 && <button onClick={() => {
+        {mode === 'admin' && <div className="knowledge-selection" role="status">{selectedObjects.length ? `Выбрано: ${selectedObjects.length}.` : 'Выберите объект одним щелчком; откройте двойным.'} {canManage && selectedObjects.length > 1 && <div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div>} {canManage && selectedObjects.length === 1 && <button onClick={() => {
           const [type, id] = selectedObjects[0].split(':') as ['folder' | 'article', string]
           openMove({ type, id })
-        }}>Переместить через панель</button>}</div>
+        }}>Переместить через панель</button>}</div>}
         <div className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
-          {viewMode === 'list' && <div className="knowledge-object-head"><span><button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>Название</span><span>Тип</span><span>Изменено</span><span>Доступ</span><span>Действия</span></div>}
+          {viewMode === 'list' && <div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Доступ</span><span>Действия</span></>}</div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''}`}
-            role="button" tabIndex={0} aria-pressed={selectedObjects.includes(`${item.type}:${item.id}`)} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
+            role="button" tabIndex={0} aria-pressed={mode === 'admin' ? selectedObjects.includes(`${item.type}:${item.id}`) : undefined} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
             draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
             onDragEnd={() => { dragging.current = null; setDragOverFolder(null) }}
             onDragOver={event => { if (canManage && dragging.current && item.type === 'folder' && dragging.current.id !== item.id) { event.preventDefault(); event.stopPropagation(); setDragOverFolder(item.id) } }}
             onDragLeave={() => { if (dragOverFolder === item.id) setDragOverFolder(null) }}
             onDrop={event => { if (item.type === 'folder') dropInto(event, item.id) }}
-            onClick={event => selectObject(item.type, item.id, event)} onDoubleClick={() => openObject(item.type, item.id)}
+            onClick={event => mode === 'admin' ? selectObject(item.type, item.id, event) : openObject(item.type, item.id)} onDoubleClick={() => { if (mode === 'admin') openObject(item.type, item.id) }}
             onContextMenu={event => { if (!canManage) return; event.preventDefault(); setBackgroundMenu(null); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject({ type: item.type, id: item.id }) }}
             onKeyDown={event => {
               if (event.key === 'Enter') { event.preventDefault(); openObject(item.type, item.id) }
-              if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); selectObject(item.type, item.id, event) }
+              if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); if (mode === 'admin') selectObject(item.type, item.id, event); else openObject(item.type, item.id) }
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
                 const position = visibleKeys.indexOf(`${item.type}:${item.id}`)
@@ -813,24 +816,24 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
                   next?.focus()
                   if (event.shiftKey && !lastSelected.current) lastSelected.current = `${item.type}:${item.id}`
                   const [nextType, nextId] = nextKey.split(':') as ['folder' | 'article', string]
-                  selectObject(nextType, nextId, event)
+                  if (mode === 'admin') selectObject(nextType, nextId, event)
                 }
               }
               if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); setContextObject({ type: item.type, id: item.id }) }
             }}>
-            <span className="knowledge-object-title"><span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span><span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
-            <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span><span className="knowledge-access-badge">Доступно</span>
-            <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
+            <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span aria-hidden="true">{item.type === 'folder' ? '📁' : '▤'}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <small>{item.article.revision_count ?? 0} ред.</small>}</span>
+            <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className="knowledge-access-badge">Доступно</span>}
+            {canManage && <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && <div className="knowledge-object-menu" role="menu" onClick={event => event.stopPropagation()}>
                 <button role="menuitem" onClick={() => { openObject(item.type, item.id); setContextObject(null) }}>Открыть</button>
                 <button role="menuitem" onClick={() => beginCopy({ type: item.type, id: item.id })}>Копировать</button>
                 <button role="menuitem" onClick={() => openMove({ type: item.type, id: item.id })}>Переместить</button>
                 <button role="menuitem" onClick={() => { setGrantTarget({ type: item.type, id: item.id }); setContextObject(null) }}>Настроить доступ</button>
                 <button role="menuitem" onClick={() => void beginTrash({ type: item.type, id: item.id })}>В Корзину</button>
-              </div>}</div>
+              </div>}</div>}
           </div>)}
           {visibleObjects.length === 0 && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
-        </div><p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. Удерживайте левую кнопку для перетаскивания.</p>
+        </div>{mode === 'admin' && <p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. {canManage && 'Удерживайте левую кнопку для перетаскивания.'}</p>}
         {canManage && backgroundMenu && <div ref={backgroundMenuRef} className="knowledge-object-menu knowledge-background-menu" role="menu" aria-label="Создать в текущей папке" style={{ left: backgroundMenu.x, top: backgroundMenu.y }}>
           <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button>
           {canEdit && folderId && <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}

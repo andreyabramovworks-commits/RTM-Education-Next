@@ -663,6 +663,7 @@ test('editor confirms course activation inside the app', async ({ page }) => {
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Отмена' }).click()
   expect(activated).toBe(false)
+  await page.locator('.course-actions .course-menu summary').click()
   await page.getByRole('button', { name: 'Сделать доступным' }).click()
   await dialog.getByRole('button', { name: 'Сделать доступным' }).click()
   await expect(page.getByText('Доступен для назначения')).toBeVisible()
