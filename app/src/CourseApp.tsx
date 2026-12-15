@@ -1,5 +1,6 @@
 import GlassSelect from './GlassSelect'
 import BackButton from './BackButton'
+import { appConfirm, appPrompt } from './AppDialog'
 import { ChevronDown, GripVertical, MoreHorizontal, Plus, Eye, Copy, GraduationCap, Pencil, FileText, ClipboardList } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type DragEvent } from 'react'
 import './App.css'
@@ -152,10 +153,10 @@ export default function CourseApp() {
 
   async function changeRole(person: Staff, role: string) {
     if (role === person.local_role) return
-    const reason = window.prompt(`Причина изменения роли сотрудника ${person.name}`)?.trim()
+    const reason = (await appPrompt(`Причина изменения роли сотрудника ${person.name}`))?.trim()
     if (!reason) return
     if (reason.length < 10) { setError('Укажите причину не короче 10 символов.'); return }
-    if (!window.confirm(`Назначить роль «${roleNames[role]}» сотруднику ${person.name}?`)) return
+    if (!await appConfirm(`Назначить роль «${roleNames[role]}» сотруднику ${person.name}?`)) return
     setSaving(true); setError('')
     try {
       const updated = await request<Staff>(`/admin/employees/${person.id}/role`, { method: 'PUT', body: JSON.stringify({ role, reason }) })
@@ -196,7 +197,7 @@ export default function CourseApp() {
     } catch (e) { setError((e as Error).message); return false } finally { setSaving(false) }
   }
   async function copyCourse() {
-    if (!course || !window.confirm(`Создать независимую копию курса «${course.title}»?`)) return
+    if (!course || !await appConfirm(`Создать независимую копию курса «${course.title}»?`)) return
     setSaving(true); setError('')
     try {
       const copied = await request<Course>(`/admin/courses/${course.id}/copy`, { method: 'POST' })
@@ -253,7 +254,7 @@ export default function CourseApp() {
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
   async function copyItem(section: Section, item: CourseItem) {
-    if (!course || !window.confirm(`Создать независимую копию материала «${item.title}» в разделе «${section.title}»?`)) return
+    if (!course || !await appConfirm(`Создать независимую копию материала «${item.title}» в разделе «${section.title}»?`)) return
     setSaving(true); setError('')
     try {
       await request(`/admin/courses/${course.id}/sections/${section.id}/copy-item`, { method: 'POST',

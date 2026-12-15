@@ -1,4 +1,5 @@
 import BackButton from './BackButton'
+import { appConfirm } from './AppDialog'
 import { useEffect, useState } from 'react'
 import ReviewOverview from './ReviewOverview'
 
@@ -85,7 +86,7 @@ export default function ReviewPanel() {
   }
 
   async function complete() {
-    if (!selected || !window.confirm('Завершить проверку? Решение будет зафиксировано в истории.')) return
+    if (!selected || !await appConfirm('Завершить проверку? Решение будет зафиксировано в истории.')) return
     setBusy(true); setError('')
     try {
       const result = await call<Review>(`/reviews/${selected.id}/complete`, { method: 'POST', body: JSON.stringify({ row_version: selected.row_version, return_mode: returnMode, confirmed: true }) })
@@ -95,7 +96,7 @@ export default function ReviewPanel() {
   }
 
   async function grantAttempt() {
-    if (!selected || !window.confirm('Выдать сотруднику одну дополнительную попытку?')) return
+    if (!selected || !await appConfirm('Выдать сотруднику одну дополнительную попытку?')) return
     setBusy(true); setError('')
     try {
       const path = selected.course_item_id

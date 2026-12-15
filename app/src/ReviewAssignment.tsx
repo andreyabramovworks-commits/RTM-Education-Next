@@ -1,5 +1,7 @@
 import BackButton from './BackButton'
+import { appConfirm } from './AppDialog'
 import { useEffect, useState } from 'react'
+import { BookOpen, CalendarDays, CheckCircle2, Clock3, FileText, HelpCircle, History, Layers3, ShieldCheck, Users } from 'lucide-react'
 
 type Attempt = { id: string; attempt_no: number; course_item_id: string | null; status: string;
   correct_count: number | null; auto_count: number | null; reward_points?: number;
@@ -76,7 +78,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
       : allowanceItemId ? `/assignments/${id}/items/${allowanceItemId}/attempt-allowances`
       : `/assignments/${id}/${detail.target_type === 'course_test' ? 'test' : 'revision'}/attempt-allowances`
     if (action === 'due' && !due) return
-    if (!window.confirm(`${labels[action]} для ${detail.employee_name}? Причина будет записана в историю.`)) return
+    if (!await appConfirm(`${labels[action]} для ${detail.employee_name}? Причина будет записана в историю.`)) return
     setBusy(true); setError('')
     try {
       const payload = action === 'due' ? { due_at: new Date(due).toISOString(), reason: reason.trim(), confirmed: true }
@@ -103,13 +105,13 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
       <div className="heading"><div className="review-person"><span className="review-avatar" aria-hidden="true">{detail.photo_url ? <img src={detail.photo_url} alt="" /> : detail.employee_name.split(' ').map(part => part.slice(0, 1)).slice(0, 2).join('')}</span><div><h2>{detail.employee_name}</h2><p>{[detail.position, detail.department_titles?.join(', ') || `Битрикс24 #${detail.bitrix_id}`, detail.campaign_title].filter(Boolean).join(' · ')}</p></div></div>
         <span className="review-state">{statusNames[detail.status] ?? detail.status}{detail.is_overdue && ' · просрочено'}</span></div>
       <div className="review-detail-grid">
-        <div><small>Материал</small><b>{detail.target_title}{detail.revision_number && ` · редакция № ${detail.revision_number}`}</b></div>
-        <div><small>Назначено</small><b>{when(detail.assigned_at)}</b></div>
-        <div><small>Срок</small><b>{when(detail.due_at)}</b></div>
-        <div><small>Завершено</small><b>{when(detail.completed_at)}</b></div>
-        <div><small>Кампания</small><b>{detail.campaign_title} · {detail.campaign_id.slice(0, 8)}</b></div>
-        <div><small>Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
-        <div><small>Способ подтверждения</small><b>{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || detail.confirmation_method : 'Пока не подтверждено'}</b></div>
+        <div><small><BookOpen size={15} />Материал</small><b>{detail.target_title}{detail.revision_number && ` · редакция № ${detail.revision_number}`}</b></div>
+        <div><small><CalendarDays size={15} />Назначено</small><b>{when(detail.assigned_at)}</b></div>
+        <div><small><Clock3 size={15} />Срок</small><b>{when(detail.due_at)}</b></div>
+        <div><small><CheckCircle2 size={15} />Завершено</small><b>{when(detail.completed_at)}</b></div>
+        <div><small><Layers3 size={15} />Кампания</small><b>{detail.campaign_title} · {detail.campaign_id.slice(0, 8)}</b></div>
+        <div><small><Users size={15} />Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
+        <div><small><ShieldCheck size={15} />Способ подтверждения</small><b>{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || detail.confirmation_method : 'Пока не подтверждено'}</b></div>
         {detail.target_type === 'course' && <><div><small>{detail.required_total ? 'Обязательные элементы' : 'Просмотрено материалов'}</small><b>{detail.progress_done} из {detail.progress_total} · {detail.progress_total ? Math.round(100 * detail.progress_done / detail.progress_total) : 0}%</b></div>
           <div><small>Курс обновлён</small><b>{when(detail.course_updated_at || null)}</b></div></>}
       </div>
@@ -139,12 +141,12 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
         <label>Причина<textarea value={reason} onChange={event => setReason(event.target.value)} placeholder="Не менее 10 символов" /></label>
         <div><button disabled={busy || reason.trim().length < 10 || (action === 'due' && !due)} onClick={() => void perform()}>Подтвердить</button>
           <button disabled={busy} onClick={() => setAction(null)}>Отмена</button></div></div>}
-      <section id="review-attempt-history"><h3>Попытки и ответы</h3>{detail.attempts.length ? detail.attempts.map(row =>
+      <section id="review-attempt-history"><h3><HelpCircle size={20} /> Попытки и ответы</h3>{detail.attempts.length ? detail.attempts.map(row =>
         <div className="review-attempt-row" key={row.id}><b>Попытка № {row.attempt_no}</b><span>{row.status} · {row.correct_count ?? '—'}/{row.auto_count ?? '—'}{row.reward_points ? ` · +${row.reward_points} баллов` : ''}</span>
           <span>{when(row.started_at)}</span>{row.review_id && <button onClick={() => onOpenReview(row.review_id!)}>Открыть ответы</button>}
-          <button disabled={isClosed} onClick={() => choose('attempt', row)}>Выдать попытку</button></div>) : <p>Попыток пока нет.</p>}</section>
-      <section id="review-assignment-history"><h3>История действий</h3>{detail.history.length ? detail.history.map(row =>
-        <div className="review-history-row" key={row.id}><b>{row.action}</b><span>{when(row.occurred_at)}</span><p>{row.reason}</p></div>) : <p>Дополнительных действий пока нет.</p>}</section>
+          <button disabled={isClosed} onClick={() => choose('attempt', row)}>Выдать попытку</button></div>) : <div className="review-empty-state"><HelpCircle size={34} /><p>Попыток пока нет.</p></div>}</section>
+      <section id="review-assignment-history"><h3><History size={20} /> История действий</h3>{detail.history.length ? detail.history.map(row =>
+        <div className="review-history-row" key={row.id}><b>{row.action}</b><span>{when(row.occurred_at)}</span><p>{row.reason}</p></div>) : <div className="review-empty-state"><FileText size={34} /><p>Дополнительных действий пока нет.</p></div>}</section>
     </>}
   </section>
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import BackButton from './BackButton'
+import { appConfirm } from './AppDialog'
 
 type Question = { id: string; kind: 'single' | 'multiple' | 'free_text'; prompt: string; required: boolean; image_asset_id: string | null; options: { id: string; text: string; image_asset_id: string | null }[]; answer: Record<string, unknown> | null; correction_required: boolean; review_comment: string | null }
 type Attempt = { id: string; attempt_no: number; status: string; deadline_at: string | null; correction_deadline_at: string | null; questions: Question[] }
@@ -34,7 +35,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   }
 
   async function submit() {
-    if (!attempt || !window.confirm(attempt.status === 'returned' ? 'Отправить исправленные ответы преподавателю?' : 'Отправить ответы на проверку?')) return
+    if (!attempt || !await appConfirm(attempt.status === 'returned' ? 'Отправить исправленные ответы преподавателю?' : 'Отправить ответы на проверку?')) return
     setBusy(true); setError('')
     try {
       const correcting = attempt.status === 'returned'

@@ -116,3 +116,59 @@ def test_revision_full_test_and_independent_copy():
             db.execute(delete(BrowserSession).where(BrowserSession.employee_id.in_(ids)))
             db.execute(delete(Employee).where(Employee.id.in_(ids)))
             db.commit()
+
+
+def test_draft_test_is_hidden_until_revision_is_published():
+    assert SessionLocal is not None
+    marker = int(uuid.uuid4().hex[:6], 16)
+    token = f"revision-draft-editor-{marker}"
+    with SessionLocal() as db:
+        editor = Employee(bitrix_id=1_700_000_000 + marker, first_name="Draft", last_name="Editor", local_role="editor")
+        db.add(editor)
+        db.flush()
+        article = Article(title="Draft policy", summary="", body={"type": "doc", "content": []}, created_by=editor.id)
+        db.add(article)
+        db.add(BrowserSession(token_hash=hashlib.sha256(token.encode()).hexdigest(), employee_id=editor.id,
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1)))
+        db.commit()
+        article_id, editor_id = article.id, editor.id
+    client = TestClient(app)
+    headers = {"Cookie": f"rtm_next_session={token}"}
+    try:
+        created = client.post(f"/admin/knowledge/articles/{article_id}/draft-tests", headers=headers)
+        assert created.status_code == 201, created.text
+        draft_id = created.json()["id"]
+        assert any(row["id"] == draft_id for row in client.get(
+            f"/admin/knowledge/articles/{article_id}/draft-tests", headers=headers).json())
+        assert all(row["id"] != draft_id for row in client.get("/admin/knowledge/test-sources", headers=headers).json())
+        edited = client.put(f"/admin/tests/{draft_id}", headers=headers, json={
+            "title": "Draft quiz", "summary": "", "row_version": 1, "min_correct": 1,
+            "questions": [{"kind": "single", "prompt": "Understood?", "required": True,
+                "options": [{"text": "Yes", "correct": True}, {"text": "No", "correct": False}]}]})
+        assert edited.status_code == 200, edited.text
+        published = client.post(f"/admin/knowledge/articles/{article_id}/revisions", headers=headers, json={
+            "revision_date": "2026-12-15", "title": "First revision", "description": "Initial release",
+            "row_version": 1, "completion_mode": "full_test", "draft_test_id": draft_id})
+        assert published.status_code == 201, published.text
+        assert published.json()["test_id"] == draft_id
+        assert client.get(f"/admin/knowledge/articles/{article_id}/draft-tests", headers=headers).json() == []
+        assert any(row["id"] == draft_id for row in client.get("/admin/knowledge/test-sources", headers=headers).json())
+        with SessionLocal() as db:
+            test = db.get(TestDefinition, uuid.UUID(draft_id))
+            assert test is not None and test.draft_article_id is None
+            assert str(test.article_revision_id) == published.json()["id"]
+    finally:
+        with SessionLocal() as db:
+            tests = list(db.scalars(select(TestDefinition).where(TestDefinition.draft_article_id == article_id)))
+            revisions = list(db.scalars(select(ArticleRevision).where(ArticleRevision.article_id == article_id)))
+            tests.extend(db.scalars(select(TestDefinition).where(TestDefinition.article_revision_id.in_([r.id for r in revisions]))))
+            test_ids = [t.id for t in tests]
+            question_ids = list(db.scalars(select(TestQuestion.id).where(TestQuestion.test_id.in_(test_ids))))
+            db.execute(delete(TestOption).where(TestOption.question_id.in_(question_ids)))
+            db.execute(delete(TestQuestion).where(TestQuestion.id.in_(question_ids)))
+            db.execute(delete(TestDefinition).where(TestDefinition.id.in_(test_ids)))
+            db.execute(delete(ArticleRevision).where(ArticleRevision.article_id == article_id))
+            db.execute(delete(Article).where(Article.id == article_id))
+            db.execute(delete(BrowserSession).where(BrowserSession.employee_id == editor_id))
+            db.execute(delete(Employee).where(Employee.id == editor_id))
+            db.commit()

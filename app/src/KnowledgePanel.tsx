@@ -14,6 +14,7 @@ import { mediaEmbedNode } from './MediaEmbedNode'
 import { articleImageNode } from './ArticleImageNode'
 import { ParagraphIndent } from './ParagraphIndent'
 import BackButton from './BackButton'
+import { appAlert, appConfirm } from './AppDialog'
 import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2, X, FileText } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 
@@ -451,7 +452,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   async function runImport() {
-    if (!importPreview || !window.confirm(`Добавить ${importPreview.new_folders} папок и ${importPreview.new_articles} статей из каталога?`)) return
+    if (!importPreview || !await appConfirm(`Добавить ${importPreview.new_folders} папок и ${importPreview.new_articles} статей из каталога?`)) return
     setError(''); setImportBusy(true)
     try {
       await api('/admin/knowledge/catalog-import', { method: 'POST', body: JSON.stringify({ confirmed: true }) })
@@ -518,7 +519,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     const recipients = (Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][])
       .flatMap(([type, ids]) => ids.map(id => ({ type, id })))
     if (!grantTarget || !recipients.length || grantBusy) return
-    if (!window.confirm(`Открыть доступ: ${recipients.length} получателей?`)) return
+    if (!await appConfirm(`Открыть доступ: ${recipients.length} получателей?`)) return
     setError('')
     setGrantBusy(true)
     try {
@@ -539,7 +540,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   async function moveSelected() {
     if (!moveTarget || !movePreview || (moveTarget.type === 'article' && !destinationId)) return
-    if (!window.confirm(`Переместить? Доступ появится у ${movePreview.gained.length} и пропадёт у ${movePreview.lost.length} сотрудников.`)) return
+    if (!await appConfirm(`Переместить? Доступ появится у ${movePreview.gained.length} и пропадёт у ${movePreview.lost.length} сотрудников.`)) return
     setError('')
     try {
       if (moveTarget.type === 'article') {
@@ -705,8 +706,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     : left.title.localeCompare(right.title, 'ru-RU') : left.type === 'folder' ? -1 : 1)
   const visibleKeys = visibleObjects.map(item => `${item.type}:${item.id}`)
 
-  function enterFolder(id: string) {
-    if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return
+  async function enterFolder(id: string) {
+    if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return
     setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); lastSelected.current = null; setSearch(''); setSearchAll(false); setBackgroundMenu(null)
   }
 
@@ -948,7 +949,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   return <>
-    {selected && !showRevisions && <div className="knowledge-article-topbar"><BackButton label="К папке" onClick={() => { if (articleDirty && !window.confirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} /><div className="knowledge-article-top-actions">{canManage && <button type="button" onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button>}{mode === 'admin' && <button type="button" onClick={() => { if (articleDirty) { window.alert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}</div></div>}
+    {selected && !showRevisions && <div className="knowledge-article-topbar"><BackButton label="К папке" onClick={async () => { if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} /><div className="knowledge-article-top-actions">{canManage && <button type="button" onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button>}{mode === 'admin' && <button type="button" onClick={() => { if (articleDirty) { void appAlert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}</div></div>}
     {error && <div role="alert" className="error">{error}</div>}
     {createForm && <div className="knowledge-move-overlay knowledge-create-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateForm(null) }}><form className="panel create-knowledge-form knowledge-create-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-create-title" onSubmit={submitCreate}><h2 id="knowledge-create-title">{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}{error && <p className="error" role="alert">{error}</p>}<div className="review-actions"><button type="button" disabled={creating} onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form></div>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}

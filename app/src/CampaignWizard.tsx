@@ -1,6 +1,7 @@
 import GlassSelect from './GlassSelect'
 import BackButton from './BackButton'
 import DateTimeField from './DateTimeField'
+import { appConfirm, appPrompt } from './AppDialog'
 import { useEffect, useState } from 'react'
 import { Bell, Check, Search, X } from 'lucide-react'
 
@@ -114,7 +115,7 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   }
 
   async function launch() {
-    if (!draft || !window.confirm(`Запустить обучение для ${draft.recipient_count} сотрудников?`)) return
+    if (!draft || !await appConfirm(`Запустить обучение для ${draft.recipient_count} сотрудников?`)) return
     setBusy(true); setError('')
     try {
       const launched = await request<Campaign>(`/admin/campaigns/${draft.id}/launch`, { method: 'POST', body: JSON.stringify({ confirmed: true }) })
@@ -140,10 +141,10 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
 
   async function addRecipients() {
     if (!draft || !selected.length) return
-    const reason = window.prompt('Почему добавляем сотрудников в запущенную кампанию?')?.trim()
+    const reason = (await appPrompt('Почему добавляем сотрудников в запущенную кампанию?'))?.trim()
     if (!reason) return
     if (reason.length < 10) { setError('Причина должна быть не короче 10 символов.'); return }
-    if (!window.confirm(`Добавить ${selected.length} сотрудников? Уже назначенные повторно добавлены не будут.`)) return
+    if (!await appConfirm(`Добавить ${selected.length} сотрудников? Уже назначенные повторно добавлены не будут.`)) return
     setBusy(true); setError('')
     try {
       const result = await request<{ added_ids: number[]; already_assigned_ids: number[]; recipient_count: number }>(
@@ -160,12 +161,12 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   async function changeNewEmployees() {
     if (!draft) return
     const enabled = !draft.include_new_employees
-    const reason = window.prompt(enabled
+    const reason = (await appPrompt(enabled
       ? 'Причина включения автоматических назначений новым сотрудникам'
-      : 'Причина отключения автоматических назначений')?.trim()
+      : 'Причина отключения автоматических назначений'))?.trim()
     if (!reason) return
     if (reason.length < 10) { setError('Причина должна быть не короче 10 символов.'); return }
-    if (!window.confirm(`${enabled ? 'Включить' : 'Отключить'} назначения новым сотрудникам выбранных подразделений?`)) return
+    if (!await appConfirm(`${enabled ? 'Включить' : 'Отключить'} назначения новым сотрудникам выбранных подразделений?`)) return
     setBusy(true); setError('')
     try {
       const updated = await request<Campaign>(`/admin/campaigns/${draft.id}/new-employees`, {
@@ -176,10 +177,10 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   }
 
   async function retryJob(id: string) {
-    const reason = window.prompt('Причина повторной доставки')?.trim()
+    const reason = (await appPrompt('Причина повторной доставки'))?.trim()
     if (!reason) return
     if (reason.length < 10) { setError('Причина должна быть не короче 10 символов.'); return }
-    if (!window.confirm('Повторить доставку после устранения причины ошибки?')) return
+    if (!await appConfirm('Повторить доставку после устранения причины ошибки?')) return
     setBusy(true); setError('')
     try {
       await request(`/admin/outbox/${id}/retry`, { method: 'POST', body: JSON.stringify({ reason, confirmed: true }) })
@@ -188,18 +189,18 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   }
 
   async function decide(assignment: Assignment, action: 'exempt' | 'confirm-complete' | 'due') {
-    const reason = window.prompt(`Причина для сотрудника ${assignment.employee_name}`)?.trim()
+    const reason = (await appPrompt(`Причина для сотрудника ${assignment.employee_name}`))?.trim()
     if (!reason) return
     if (reason.length < 10) { setError('Причина должна быть не короче 10 символов.'); return }
     let dueAt: string | undefined
     if (action === 'due') {
-      const value = window.prompt('Новый срок: ГГГГ-ММ-ДД ЧЧ:ММ', assignment.due_at?.slice(0, 16).replace('T', ' ') || '')
+      const value = await appPrompt('Новый срок: ГГГГ-ММ-ДД ЧЧ:ММ', assignment.due_at?.slice(0, 16).replace('T', ' ') || '')
       if (!value) return
       const parsed = new Date(value.replace(' ', 'T'))
       if (Number.isNaN(parsed.getTime())) { setError('Не удалось прочитать дату и время.'); return }
       dueAt = parsed.toISOString()
     }
-    if (!window.confirm(`Подтвердить действие для ${assignment.employee_name}?`)) return
+    if (!await appConfirm(`Подтвердить действие для ${assignment.employee_name}?`)) return
     setBusy(true); setError('')
     try {
       await request(`/admin/assignments/${assignment.id}/${action}`, { method: action === 'due' ? 'PUT' : 'POST',

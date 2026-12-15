@@ -43,6 +43,29 @@ def test_sources(db: Session = Depends(get_db), _actor: Employee = Depends(requi
     return result
 
 
+@router.get("/admin/knowledge/articles/{article_id}/draft-tests")
+def list_article_test_drafts(article_id: uuid.UUID, db: Session = Depends(get_db),
+                             actor: Employee = Depends(require_role("editor"))):
+    article = db.get(Article, article_id)
+    if not article or article.deleted_at is not None:
+        raise HTTPException(404)
+    rows = db.scalars(select(TestDefinition).where(TestDefinition.draft_article_id == article_id,
+        TestDefinition.created_by == actor.id).order_by(TestDefinition.updated_at.desc())).all()
+    return [{"id": str(row.id), "title": row.title, "updated_at": row.updated_at.isoformat()} for row in rows]
+
+
+@router.post("/admin/knowledge/articles/{article_id}/draft-tests", status_code=201)
+def create_article_test_draft(article_id: uuid.UUID, db: Session = Depends(get_db),
+                              actor: Employee = Depends(require_role("editor"))):
+    article = db.get(Article, article_id)
+    if not article or article.deleted_at is not None or article.owner_course_id is not None:
+        raise HTTPException(404)
+    draft = TestDefinition(draft_article_id=article_id, title=f"Тест редакции: {article.title}", created_by=actor.id)
+    db.add(draft)
+    db.commit()
+    return {"id": str(draft.id), "title": draft.title}
+
+
 class CatalogImportConfirmation(BaseModel):
     confirmed: bool
 
@@ -103,6 +126,7 @@ class PublishRevision(BaseModel):
     row_version: int = Field(ge=1)
     completion_mode: str = Field(default="acknowledge", pattern="^(acknowledge|full_test)$")
     copy_test_id: uuid.UUID | None = None
+    draft_test_id: uuid.UUID | None = None
 
 
 class WithdrawRevision(BaseModel):
@@ -986,7 +1010,14 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
         snapshot = snapshot_google_nodes(article.body)
     except GoogleReadError as exc:
         raise HTTPException(409, "Google document snapshot is unavailable") from exc
+    if payload.copy_test_id and payload.draft_test_id:
+        raise HTTPException(422, "Choose one test source")
     source_test = db.get(TestDefinition, payload.copy_test_id) if payload.copy_test_id else None
+    draft_test = db.scalar(select(TestDefinition).where(TestDefinition.id == payload.draft_test_id).with_for_update()) if payload.draft_test_id else None
+    if payload.draft_test_id and (payload.completion_mode != "full_test" or draft_test is None
+            or draft_test.draft_article_id != article_id or draft_test.created_by != actor.id
+            or draft_test.article_revision_id is not None or draft_test.owner_course_id is not None):
+        raise HTTPException(422, "Draft test is unavailable")
     if payload.copy_test_id and (payload.completion_mode != "full_test" or source_test is None):
         raise HTTPException(422, "Choose an existing test to copy")
     if source_test:
@@ -1006,9 +1037,12 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
     db.flush()
     test = None
     if payload.completion_mode == "full_test":
-        test = clone_test_content(db, source_test, actor, article_revision_id=revision.id) if source_test else TestDefinition(
+        test = draft_test or (clone_test_content(db, source_test, actor, article_revision_id=revision.id) if source_test else TestDefinition(
             article_revision_id=revision.id, title=f"Тест редакции № {revision.revision_no}: {article.title}",
-            created_by=actor.id)
+            created_by=actor.id))
+        if draft_test:
+            test.draft_article_id = None
+            test.article_revision_id = revision.id
         db.add(test)
     db.commit()
     return {"id": str(revision.id), "number": revision.revision_no, "title": revision.title or f"Редакция №{revision.revision_no}",

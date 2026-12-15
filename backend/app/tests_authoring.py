@@ -95,18 +95,18 @@ def create_course_test(course_id: uuid.UUID, section_id: uuid.UUID, payload: New
 
 
 @router.get("/admin/tests/{test_id}")
-def get_test(test_id: uuid.UUID, db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
+def get_test(test_id: uuid.UUID, db: Session = Depends(get_db), actor: Employee = Depends(require_role("editor"))):
     test = db.get(TestDefinition, test_id)
-    if test is None:
+    if test is None or (test.draft_article_id is not None and test.created_by != actor.id):
         raise HTTPException(404)
     return test_data(db, test)
 
 
 @router.put("/admin/tests/{test_id}")
 def edit_test(test_id: uuid.UUID, payload: EditTest, db: Session = Depends(get_db),
-              _actor: Employee = Depends(require_role("editor"))):
+              actor: Employee = Depends(require_role("editor"))):
     test = db.scalar(select(TestDefinition).where(TestDefinition.id == test_id).with_for_update())
-    if test is None:
+    if test is None or (test.draft_article_id is not None and test.created_by != actor.id):
         raise HTTPException(404)
     if test.row_version != payload.row_version:
         raise HTTPException(409, "Test changed; reload before saving")

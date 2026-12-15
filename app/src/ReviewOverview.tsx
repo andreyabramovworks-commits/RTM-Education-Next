@@ -87,6 +87,9 @@ export default function ReviewOverview({ context, onOpenReview }: {
   const [saved] = useState(() => savedFilters(context))
   const [group, setGroup] = useState<Group>(saved.group === 'employees' ? 'employees' : 'targets')
   const [expandedTargetId, setExpandedTargetId] = useState<string | null>(null)
+  const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null)
+  const [campaignAssignments, setCampaignAssignments] = useState<AssignmentPage | null>(null)
+  const [campaignOffset, setCampaignOffset] = useState(0)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [search, setSearch] = useState(saved.search || '')
   const [departmentId, setDepartmentId] = useState(saved.departmentId || '')
@@ -171,7 +174,18 @@ export default function ReviewOverview({ context, onOpenReview }: {
     return () => controller.abort()
   }, [context, selection, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, assignmentOffset, refresh])
 
-  function switchGroup(value: Group) { setOverview(null); setGroup(value); setSelection(null); setSelectedAssignment(null); setExpandedTargetId(null); setOffset(0); setAssignmentOffset(0) }
+  useEffect(() => {
+    if (!expandedCampaignId) return
+    const controller = new AbortController()
+    if (campaignOffset === 0) setCampaignAssignments(null)
+    const params = new URLSearchParams({ context, campaign_id: expandedCampaignId, limit: '100', offset: String(campaignOffset) })
+    get<AssignmentPage>(`/review-center/assignments?${params}`, controller.signal)
+      .then(value => setCampaignAssignments(current => campaignOffset && current ? { ...value, rows: [...current.rows, ...value.rows] } : value))
+      .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
+    return () => controller.abort()
+  }, [context, expandedCampaignId, campaignOffset, refresh])
+
+  function switchGroup(value: Group) { setOverview(null); setGroup(value); setSelection(null); setSelectedAssignment(null); setExpandedTargetId(null); setExpandedCampaignId(null); setOffset(0); setAssignmentOffset(0) }
   function reset() { setSearch(''); setDepartmentId(''); setStatus(''); setTargetType(''); setDueFrom(''); setDueTo(''); setProgressBand(''); setReviewerId(''); setRevisionNumber(''); setConfirmationMethod(''); setOffset(0); setAssignmentOffset(0); setSelection(null); setSelectedAssignment(null) }
   function resetPages() { setOffset(0); setAssignmentOffset(0); setAssignments(null) }
 
@@ -217,7 +231,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
     </div>
     {error && <div className="error" role="alert">{error}</div>}
     {overview && <MetricsStrip summary={overview.summary} context={context} />}
-    {selectedAssignment ? <ReviewAssignment id={selectedAssignment} onBack={() => { setSelectedAssignment(null); setRefresh(value => value + 1) }} onOpenReview={onOpenReview} /> : selection ? <div className="review-selection">
+    {selection ? <div className="review-selection">
       <BackButton label="Назад к списку" onClick={() => setSelection(null)} />
       <div className="heading"><div>{selection.person ? <div className="review-person"><span className="review-avatar" aria-hidden="true">{selection.person.photo_url ? <img src={selection.person.photo_url} alt="" /> : <>{selection.person.first_name.slice(0, 1)}{selection.person.last_name.slice(0, 1)}</>}</span><div><h2>{selection.name}</h2><p>{[selection.person.position, selection.person.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ')].filter(Boolean).join(' · ') || `Битрикс24 #${selection.person.bitrix_id}`}</p></div></div> : <h2>{selection.name}</h2>}<p>Назначения только из активных кампаний этого раздела.</p>{selection.person?.employee_updated_at && <p>Данные сотрудника обновлены {new Date(selection.person.employee_updated_at).toLocaleString('ru-RU')}</p>}</div></div>
       {selection.person && <div className="review-metrics"><div><small>Назначено</small><strong>{selection.person.assignments}</strong></div><div><small>Завершено</small><strong>{selection.person.completed}</strong></div><div><small>В работе и проверке</small><strong>{selection.person.in_progress + selection.person.pending_review + selection.person.returned}</strong></div><div><small>Просрочено</small><strong>{selection.person.overdue}</strong></div>{context === 'courses' && <div><small>Прогресс</small><strong>{selection.person.progress_percent}%</strong></div>}</div>}
@@ -248,14 +262,15 @@ export default function ReviewOverview({ context, onOpenReview }: {
             <td>{dateLabel(target.campaigns[0]?.campaign_due_at ?? null)}</td><td>{target.campaign_count}</td><td>{target.assignments}</td><td>{target.completed}</td>
             <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? target.progress_percent : target.completion_percent))}%` }} /></div>{context === 'courses' ? target.progress_percent : target.completion_percent}%</td>
             <td>{[...new Set(target.campaigns.flatMap(campaign => campaign.reviewer_names || []))].join(', ') || '—'}</td>
-            <td><button aria-label={`${expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'} кампании: ${target.target_title}`} aria-expanded={expandedTargetId === target.target_id} onClick={() => setExpandedTargetId(current => current === target.target_id ? null : target.target_id)}>{expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'}</button></td></tr>
+            <td><button aria-label={`${expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'} кампании: ${target.target_title}`} aria-expanded={expandedTargetId === target.target_id} onClick={() => { setExpandedCampaignId(null); setExpandedTargetId(current => current === target.target_id ? null : target.target_id) }}>{expandedTargetId === target.target_id ? 'Свернуть' : 'Открыть'}</button></td></tr>
           {expandedTargetId === target.target_id && <tr className="review-campaign-row"><td colSpan={8}><div className="review-campaign-detail"><h3>Активные кампании</h3>
             <div className="table"><table><thead><tr><th>Кампания</th><th>Участники</th><th>Завершено</th><th>В процессе</th><th>Прогресс</th><th>Просрочено</th><th>Срок</th><th></th></tr></thead><tbody>
               {target.campaigns.map(campaign => <tr key={campaign.campaign_id}><td>{campaign.campaign_title !== target.target_title && <b>{campaign.campaign_title}</b>}<span className="review-campaign-launch">Запуск: {dateLabel(campaign.launched_at)}</span>{campaign.reviewer_names?.length ? <small>Ответственные: {campaign.reviewer_names.join(', ')}</small> : null}</td>
                 <td>{campaign.assignments}</td><td>{campaign.completed} <small>{campaign.completion_percent}% от назначений</small></td><td>{campaign.in_progress + campaign.pending_review + campaign.returned}</td>
                 <td><div className="review-progress"><span style={{ width: `${Math.max(0, Math.min(100, context === 'courses' ? campaign.progress_percent : campaign.completion_percent))}%` }} /></div>{context === 'courses' ? campaign.progress_percent : campaign.completion_percent}%</td><td>{campaign.overdue}</td><td>{dateLabel(campaign.campaign_due_at)}</td>
-                <td><button onClick={() => { setAssignments(null); setAssignmentOffset(0); setSelection({ id: campaign.campaign_id, name: campaign.campaign_title, group }) }}>Открыть</button></td></tr>)}
+                <td><button aria-expanded={expandedCampaignId === campaign.campaign_id} onClick={() => { setCampaignOffset(0); setExpandedCampaignId(current => current === campaign.campaign_id ? null : campaign.campaign_id) }}>{expandedCampaignId === campaign.campaign_id ? 'Свернуть' : 'Открыть'}</button></td></tr>)}
             </tbody></table></div></div></td></tr>}
+          {expandedTargetId === target.target_id && target.campaigns.some(campaign => campaign.campaign_id === expandedCampaignId) && <tr className="review-campaign-people-row"><td colSpan={8}><section className="review-campaign-people"><h3>Сотрудники кампании</h3>{!campaignAssignments ? <p role="status">Загружаем сотрудников…</p> : <><div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначено</th><th>Статус</th><th>Подтверждение</th><th>Срок</th><th>Попытки</th><th></th></tr></thead><tbody>{campaignAssignments.rows.map(row => <tr key={row.id}><td><span className="review-person"><span className="review-avatar" aria-hidden="true">{row.photo_url ? <img src={row.photo_url} alt="" /> : row.employee_name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span><span><b>{row.employee_name}</b><small>{[row.position, row.department_ids.map(id => departments.find(item => item.id === id)?.title).filter(Boolean).join(', ')].filter(Boolean).join(' · ') || `Битрикс24 #${row.bitrix_id}`}</small></span></span></td><td>{dateLabel(row.assigned_at)}</td><td>{statusNames[row.status] ?? row.status}{row.is_overdue && ' · просрочено'}</td><td>{row.confirmation_method ? methodNames[row.confirmation_method] || row.confirmation_method : '—'}</td><td>{dateLabel(row.due_at)}</td><td>{row.attempts.length}</td><td><button onClick={() => setSelectedAssignment(row.id)}>Карточка</button></td></tr>)}</tbody></table>{campaignAssignments.rows.length === 0 && <div className="empty">В кампании пока нет сотрудников.</div>}</div><p className="review-count">Показано {campaignAssignments.rows.length} из {campaignAssignments.total}</p>{campaignAssignments.rows.length < campaignAssignments.total && <button type="button" onClick={() => setCampaignOffset(campaignAssignments.rows.length)}>Показать ещё сотрудников</button>}</>}</section></td></tr>}
         </Fragment>)}
       </tbody></table></div> : <div className="table review-employee-table"><table><thead><tr><th>Сотрудник</th><th>Назначено</th><th>Завершено</th><th>В процессе</th>{context === 'courses' && <th>Прогресс</th>}<th>Просрочено</th><th></th></tr></thead><tbody>
           {(overview.rows as EmployeeRow[]).map(person => <tr key={person.employee_id}><td><span className="review-person"><span className="review-avatar" aria-hidden="true">{person.photo_url ? <img src={person.photo_url} alt="" /> : <>{person.first_name.slice(0, 1)}{person.last_name.slice(0, 1)}</>}</span><span><b>{personName(person)}</b>
@@ -270,5 +285,6 @@ export default function ReviewOverview({ context, onOpenReview }: {
         <span>{offset + 1}–{Math.min(offset + PAGE, overview.total)} из {overview.total}</span>
         <button disabled={offset + PAGE >= overview.total} onClick={() => setOffset(offset + PAGE)}>Далее</button></div>}
     </>}
+    {selectedAssignment && <div className="review-card-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedAssignment(null) }}><section className="review-card-dialog" role="dialog" aria-modal="true" aria-label="Карточка сотрудника"><ReviewAssignment id={selectedAssignment} onBack={() => { setSelectedAssignment(null); setRefresh(value => value + 1) }} onOpenReview={onOpenReview} /></section></div>}
   </div>
 }

@@ -15,6 +15,8 @@
 | `audio_assets` | material FK, server asset FK, MIME, формат, длительность | MP3/WAV на сервере |
 | `google_documents` | material FK, Google file ID, ссылка, права, sync metadata | Один внешний источник; актуальное содержимое при обычном открытии |
 | `test_definitions`, `test_questions`, `test_options` | material FK, настройки X/Y, reward_points, correction_days, вопросы и варианты | Общая тестовая модель для курса и редакции статьи |
+
+Для теста, подготавливаемого до выпуска редакции, `test_definitions.draft_article_id` указывает на статью; `article_revision_id` остаётся пустым. Такой тест доступен только в редакторе автора и не включается в списки готовых тестов и пользовательские назначения. Публикация редакции в одной транзакции очищает `draft_article_id` и задаёт `article_revision_id` (REQ-226).
 | `media_assets` | UUID, storage key, MIME, byte size, checksum, статус | Байты вне PostgreSQL; доступ через backend |
 
 Google Docs в курсе выбирается из зарегистрированных материалов Базы знаний и вставляется блоком внутренней статьи. Отдельного `course_item → google_document` нет. Копирование внутренней статьи/теста в другой курс создаёт независимый UUID и не копирует результаты.
