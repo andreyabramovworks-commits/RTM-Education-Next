@@ -74,6 +74,7 @@ class AccessGrant(BaseModel):
 
 class PublishRevision(BaseModel):
     revision_date: date
+    title: str | None = Field(default=None, max_length=240)
     description: str = Field(min_length=1, max_length=20000)
     row_version: int = Field(ge=1)
     completion_mode: str = Field(default="acknowledge", pattern="^(acknowledge|full_test)$")
@@ -922,6 +923,7 @@ def list_revisions(article_id: uuid.UUID, db: Session = Depends(get_db), _actor:
     tests = {row.article_revision_id: row.id for row in db.scalars(select(TestDefinition).where(
         TestDefinition.article_revision_id.in_([revision.id for revision in rows]))).all()} if rows else {}
     return [{"id": str(row.id), "number": row.revision_no, "date": row.revision_date.isoformat(),
+             "title": row.title or f"Редакция №{row.revision_no}",
              "description": row.description, "published_at": row.published_at.isoformat(),
              "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
              "delete_reason": row.delete_reason,
@@ -971,7 +973,8 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
     last = db.scalar(select(ArticleRevision.revision_no).where(ArticleRevision.article_id == article_id)
         .order_by(ArticleRevision.revision_no.desc()).limit(1)) or 0
     revision = ArticleRevision(article_id=article_id, revision_no=last + 1,
-        revision_date=payload.revision_date, description=description,
+        revision_date=payload.revision_date, title=payload.title.strip() if payload.title and payload.title.strip() else None,
+        description=description,
         body_snapshot=snapshot, published_at=datetime.now(timezone.utc))
     db.add(revision)
     db.flush()
@@ -982,7 +985,7 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
             created_by=actor.id)
         db.add(test)
     db.commit()
-    return {"id": str(revision.id), "number": revision.revision_no,
+    return {"id": str(revision.id), "number": revision.revision_no, "title": revision.title or f"Редакция №{revision.revision_no}",
             "date": revision.revision_date.isoformat(), "description": revision.description,
             "completion_mode": payload.completion_mode, "test_id": str(test.id) if test else None}
 

@@ -330,7 +330,8 @@ test('knowledge article renders a live Google document inside the app', async ({
           { text: '[Изображение]', image_object_id: 'image-1', width_pt: 120, height_pt: 60, alt: 'Схема' }] },
         { type: 'table', rows: [['Выделено']], cells: [[{ row_span: 1, column_span: 2,
           background: '#00ff00', blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Выделено',
-            runs: [{ text: 'Выделено', bold: true, italic: false, underline: false, link: '' }] }] }]] }],
+            runs: [{ text: 'Выделено', bold: true, italic: false, underline: false, link: '' }] }] }]] },
+        ...Array.from({ length: 80 }, (_, index) => ({ type: 'paragraph', style: 'NORMAL_TEXT', text: `Длинный пункт ${index + 1}` }))],
     } })
     return route.fulfill({ json: [] })
   })
@@ -357,6 +358,13 @@ test('knowledge article renders a live Google document inside the app', async ({
   await expect(cell).toHaveAttribute('colspan', '2')
   await expect(cell).toHaveCSS('background-color', 'rgb(0, 255, 0)')
   await expect(cell.locator('strong')).toHaveText('Выделено')
+  const documentText = page.locator('.google-document-text')
+  await expect.poll(() => documentText.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+  await documentText.evaluate(element => { element.scrollTop = element.scrollHeight })
+  expect(await documentText.evaluate(element => element.scrollTop > 0)).toBe(true)
+  await expect(documentText.getByText('Длинный пункт 80')).toHaveCount(1)
+  const embedWidth = await page.locator('.google-embed').evaluate(element => element.getBoundingClientRect().width)
+  expect(embedWidth).toBeLessThanOrEqual(920)
 })
 
 test('a long knowledge article stays continuous and uses available width', async ({ page }) => {
@@ -414,6 +422,14 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
   await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
   await page.getByRole('button', { name: 'История редакций статьи «Регламент»: 1' }).click()
   await expect(page.getByRole('button', { name: 'К статье' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Создать редакцию' }).click()
+  const createRevision = page.getByRole('dialog', { name: 'Создание редакции' })
+  await expect(createRevision).toBeVisible()
+  await createRevision.getByRole('textbox', { name: 'Название редакции' }).fill('Обновление регламента')
+  await createRevision.getByRole('radio', { name: 'Полный тест после чтения' }).check()
+  await expect(createRevision.getByRole('radio', { name: 'Полный тест после чтения' })).toBeChecked()
+  await createRevision.getByRole('button', { name: 'Закрыть' }).click()
+  await expect(createRevision).toHaveCount(0)
   await page.getByRole('button', { name: 'Просмотреть редакцию' }).click()
   await expect(page.getByText('Исторический текст')).toBeVisible()
   await expect(page.getByText('Сохранённый Google текст')).toBeVisible()
@@ -844,9 +860,12 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await page.locator('.course-actions .course-menu summary').click()
   await page.getByRole('button', { name: 'Назначить обучение' }).click()
   await page.getByRole('checkbox', { name: /Ученик/ }).check()
+  await page.getByLabel('Дата и время окончания').fill('2026-12-18T16:30')
   await page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' }).check()
+  await expect(page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' })).toBeChecked()
   await page.getByRole('button', { name: 'Сохранить черновик кампании' }).click()
   await expect.poll(() => draftPayload?.recipient_bitrix_ids).toEqual([73])
+  expect(draftPayload?.due_mode).toBe('absolute')
   await expect(page.getByRole('heading', { name: 'Предпросмотр задачи для Ученик' })).toBeVisible()
   await expect(page.getByText('Пройти курс «Вводный курс» — Ученик').filter({ visible: true })).toBeVisible()
   await page.getByText('Все получатели и задачи (1)').click()

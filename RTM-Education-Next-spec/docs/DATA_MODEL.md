@@ -26,7 +26,7 @@ Google Docs в курсе выбирается из зарегистрирова
 | `knowledge_folders` | UUID, parent FK nullable, название, описание nullable, обложка asset FK nullable | Дерево произвольной глубины без циклов |
 | `knowledge_folder_articles` | folder FK, article FK UNIQUE | Ровно одна папка у опубликованной статьи БЗ |
 | `knowledge_access_grants` | target type folder/article, target ID, subject type department/subdepartment/employee, subject ID, аудит | Только разрешения; папка наследуется вниз, прямой доступ статьи открывает лишь путь |
-| `article_revisions` | UUID, article FK, номер, дата, описание, Tiptap snapshot, опубликовано | Редакция целой статьи БЗ, независима от кампании |
+| `article_revisions` | UUID, article FK, номер, дата, необязательное название до 240 символов, описание, Tiptap snapshot, опубликовано | Редакция целой статьи БЗ, независима от кампании; старые записи без названия показываются по номеру (REQ-223) |
 | `google_text_snapshots` | revision FK, material FK, извлечённый текст, Google revision ID nullable, captured_at, SHA256 | Компактный исторический снимок для чтения и поиска |
 | `revision_tests` | article_revision FK, test material FK UNIQUE | Полный тест только после статьи; копия в следующую редакцию — новый UUID |
 

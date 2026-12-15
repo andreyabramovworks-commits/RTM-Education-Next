@@ -1,12 +1,13 @@
 import GlassSelect from './GlassSelect'
 import BackButton from './BackButton'
 import { useEffect, useState } from 'react'
+import { FilePlus2, Layers3, Eye, FileText, Users, Trash2, X, Info } from 'lucide-react'
 import CampaignWizard, { type Campaign } from './CampaignWizard'
 import TestEditor from './TestEditor'
 import { ArticleView, type Article as KnowledgeArticle } from './KnowledgePanel'
 
 type Article = { id: string; title: string; summary: string; row_version: number }
-type Revision = { id: string; number: number; date: string; description: string; published_at: string; completion_mode: 'acknowledge' | 'full_test'; test_id: string | null; deleted_at?: string | null; delete_reason?: string | null }
+type Revision = { id: string; number: number; title?: string; date: string; description: string; published_at: string; completion_mode: 'acknowledge' | 'full_test'; test_id: string | null; deleted_at?: string | null; delete_reason?: string | null }
 type RevisionSnapshot = { id: string; article_id: string; number: number; date: string; description: string; body: Record<string, unknown> }
 const api = '/education-next/api'
 
@@ -40,6 +41,8 @@ export default function RevisionPanel({ article, canPublish, canWithdraw = false
   const articleId = article.id
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [date, setDate] = useState('')
+  const [revisionTitle, setRevisionTitle] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
   const [description, setDescription] = useState('')
   const [completionMode, setCompletionMode] = useState<'acknowledge' | 'full_test'>('acknowledge')
   const [copyTestId, setCopyTestId] = useState('')
@@ -83,16 +86,16 @@ export default function RevisionPanel({ article, canPublish, canWithdraw = false
   }
 
   async function publish() {
-    if (!article || !date || !description.trim()) return
+    if (!article || !date || !revisionTitle.trim() || !description.trim()) return
     if (!window.confirm(`Выпустить редакцию статьи «${article.title}» от ${date}? Назначения при этом не создаются.`)) return
     setSaving(true); setError('')
     try {
       const revision = await read<Revision>(`/admin/knowledge/articles/${article.id}/revisions`, {
-        method: 'POST', body: JSON.stringify({ revision_date: date, description: description.trim(),
+        method: 'POST', body: JSON.stringify({ revision_date: date, title: revisionTitle.trim(), description: description.trim(),
           row_version: article.row_version, completion_mode: completionMode,
           copy_test_id: completionMode === 'full_test' && copyTestId ? copyTestId : null }),
       })
-      setRevisions(rows => [revision, ...rows]); setDescription('')
+      setRevisions(rows => [revision, ...rows]); setDescription(''); setRevisionTitle(''); setDate(''); setCreateOpen(false)
       if (revision.test_id) setEditingTestId(revision.test_id)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
@@ -116,8 +119,10 @@ export default function RevisionPanel({ article, canPublish, canWithdraw = false
     <BackButton label="К статье" onClick={onBack} />
     <div className="heading"><div><h1>Редакции статьи</h1></div></div>
     {error && <div className="error" role="alert">{error}</div>}
-    {canPublish && <div className="panel revision-publish-panel"><h2>Выпустить редакцию</h2><div className="revision-form"><label className="revision-date-field">Дата редакции<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label><label className="revision-description-field">Что изменилось<textarea value={description} onChange={e => setDescription(e.target.value)} /></label><div className="revision-mode-options" role="radiogroup" aria-label="Способ завершения"><label className="revision-mode-option"><span>Подтверждение ознакомления</span><input type="radio" name="revision-mode" checked={completionMode === 'acknowledge'} onChange={() => setCompletionMode('acknowledge')} /><span className="revision-mode-switch" aria-hidden="true" /></label><label className="revision-mode-option"><span>Полный тест после чтения</span><input type="radio" name="revision-mode" checked={completionMode === 'full_test'} onChange={() => setCompletionMode('full_test')} /><span className="revision-mode-switch" aria-hidden="true" /></label></div>{completionMode === 'full_test' && <label>Основа для теста<GlassSelect value={copyTestId} onChange={e => setCopyTestId(e.target.value)}><option value="">Новый пустой тест</option>{revisions.filter(row => row.test_id).map(row => <option key={row.id} value={row.test_id ?? ''}>Копия теста редакции № {row.number}</option>)}</GlassSelect></label>}<button className="primary" disabled={saving || !date || !description.trim()} onClick={publish}>{saving ? 'Публикуем…' : 'Выпустить редакцию'}</button></div></div>}
-    <div className="panel"><h2>История редакций</h2>{revisions.map(row => <div className="revision-row" key={row.id}><b>№ {row.number} · {new Date(`${row.date}T00:00:00`).toLocaleDateString('ru-RU')}</b><span>{row.description}</span><span>{row.test_id ? 'Полный тест' : 'Подтверждение ознакомления'}</span>{row.deleted_at && <span>Удалена · {row.delete_reason}</span>}<button onClick={() => void openRevision(row.id)}>Просмотреть редакцию</button>{row.test_id && canPublish && <button onClick={() => setEditingTestId(row.test_id)}>Открыть тест</button>}{!row.deleted_at && <button onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(null) }}>Назначить обновление</button>}{canWithdraw && !row.deleted_at && <button disabled={saving} onClick={() => void withdraw(row)}>Удалить редакцию</button>}{campaigns.filter(campaign => campaign.target_id === row.id).map(campaign => <button key={campaign.id} onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(campaign) }}>Кампания: {campaign.status === 'active' ? 'активна' : 'черновик'} · {campaign.recipient_count}</button>)}</div>)}{revisions.length === 0 && <p>Редакций пока нет.</p>}</div>
+    <section className="panel revision-history-panel"><div className="revision-history-head"><div className="revision-history-heading"><span className="revision-heading-icon"><Layers3 size={20} /></span><h2>История редакций</h2><span className="revision-count-pill">{revisions.length} {revisions.length === 1 ? 'редакция' : 'редакций'}</span></div>{canPublish && <button className="primary revision-create-button" type="button" onClick={() => { setError(''); setCreateOpen(true) }}><FilePlus2 size={17} />Создать редакцию</button>}</div>
+      <div className="revision-history-list">{revisions.map(row => <div className="revision-card" key={row.id}><div className="revision-card-info"><div><strong>{row.title || `Редакция №${row.number}`} · {new Date(`${row.date}T00:00:00`).toLocaleDateString('ru-RU')}</strong><p>{row.description}</p>{row.deleted_at && <p>Удалена · {row.delete_reason}</p>}</div><div className="revision-card-method"><span>Тип подтверждения</span><b>{row.test_id ? 'Полный тест' : 'Ознакомление'}</b></div></div><div className="revision-card-actions"><button type="button" onClick={() => void openRevision(row.id)}><Eye size={16} />Просмотреть редакцию</button>{row.test_id && canPublish && <button type="button" onClick={() => setEditingTestId(row.test_id)}><FileText size={16} />Открыть тест</button>}{!row.deleted_at && <button type="button" onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(null) }}><Users size={16} />Назначить обновление</button>}{canWithdraw && !row.deleted_at && <button type="button" className="revision-delete" disabled={saving} onClick={() => void withdraw(row)}><Trash2 size={16} />Удалить редакцию</button>}{campaigns.filter(campaign => campaign.target_id === row.id).map(campaign => <button type="button" className="revision-campaign-chip" key={campaign.id} onClick={() => { setCampaignRevisionId(row.id); setSelectedCampaign(campaign) }}>Кампания: {campaign.status === 'active' ? 'активна' : 'черновик'} · {campaign.recipient_count}</button>)}</div></div>)}{revisions.length === 0 && <p className="revision-empty">Редакций пока нет.</p>}</div>
+    </section>
+    {createOpen && canPublish && <div className="revision-create-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setCreateOpen(false) }}><section className="revision-create-dialog" role="dialog" aria-modal="true" aria-label="Создание редакции"><button className="revision-create-close" type="button" aria-label="Закрыть" onClick={() => setCreateOpen(false)}><X size={19} /></button><div className="revision-create-main"><div className="revision-history-heading"><span className="revision-heading-icon"><FilePlus2 size={20} /></span><h2>Создание редакции</h2></div>{error && <p className="error" role="alert">{error}</p>}<div className="revision-form"><div className="revision-form-first-row"><label>Название редакции *<input aria-label="Название редакции" maxLength={240} placeholder="Введите название редакции" value={revisionTitle} onChange={event => setRevisionTitle(event.target.value)} /></label><label>Дата редакции *<input aria-label="Дата редакции" type="date" value={date} onChange={event => setDate(event.target.value)} /></label></div><label className="revision-description-field">Что изменилось<textarea placeholder="Опишите изменения в этой редакции" value={description} onChange={event => setDescription(event.target.value)} /></label><div className="revision-mode-options" role="radiogroup" aria-label="Способ завершения"><label className="revision-mode-option"><span>Подтверждение ознакомления</span><input type="radio" name="revision-mode" checked={completionMode === 'acknowledge'} onChange={() => setCompletionMode('acknowledge')} /><span className="revision-mode-switch" aria-hidden="true" /></label><label className="revision-mode-option"><span>Полный тест после чтения</span><input type="radio" name="revision-mode" checked={completionMode === 'full_test'} onChange={() => setCompletionMode('full_test')} /><span className="revision-mode-switch" aria-hidden="true" /></label></div>{completionMode === 'full_test' && <label>Основа для теста<GlassSelect value={copyTestId} onChange={event => setCopyTestId(event.target.value)}><option value="">Новый пустой тест</option>{revisions.filter(row => row.test_id).map(row => <option key={row.id} value={row.test_id ?? ''}>Копия теста редакции № {row.number}</option>)}</GlassSelect></label>}<button className="primary" type="button" disabled={saving || !date || !revisionTitle.trim() || !description.trim()} onClick={() => void publish()}>{saving ? 'Публикуем…' : 'Выпустить редакцию'}</button></div></div><aside className="revision-create-aside"><Info size={19} /><div><h3>Редакция — это версия статьи</h3><p>Создавайте новые редакции, фиксируйте изменения и назначайте обновления пользователям.</p></div><FileText className="revision-aside-art" size={108} strokeWidth={1.1} /></aside></section></div>}
     </>}
   </>
 }

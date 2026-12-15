@@ -184,6 +184,7 @@ class ArticleRevision(Base):
     article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("content.articles.id"), nullable=False)
     revision_no: Mapped[int] = mapped_column(Integer, nullable=False)
     revision_date: Mapped[date] = mapped_column(Date, nullable=False)
+    title: Mapped[str | None] = mapped_column(String(240))
     description: Mapped[str] = mapped_column(Text, nullable=False)
     body_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

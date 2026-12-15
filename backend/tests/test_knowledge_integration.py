@@ -83,11 +83,13 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
             json={"title": "Allowed", "summary": "", "body": first_body, "row_version": 1})
         assert updated.status_code == 200, updated.text
         published = client.post(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=admin_headers,
-            json={"revision_date": "2026-11-25", "description": "Initial article", "row_version": 2})
+            json={"revision_date": "2026-11-25", "title": "First edition", "description": "Initial article", "row_version": 2})
         assert published.status_code == 201, published.text
+        assert published.json()["title"] == "First edition"
         revision_id = published.json()["id"]
         assert client.get("/admin/knowledge", headers=teacher_headers).status_code == 200
-        assert client.get(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=teacher_headers).status_code == 200
+        history = client.get(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=teacher_headers)
+        assert history.status_code == 200 and history.json()[0]["title"] == "First edition"
         assert client.get(f"/admin/knowledge/revisions/{revision_id}", headers=teacher_headers).status_code == 200
         assert client.post(f"/admin/knowledge/articles/{articles[0]}/revisions", headers=teacher_headers,
             json={"revision_date": "2026-11-26", "description": "No edit", "row_version": 2}).status_code == 403
