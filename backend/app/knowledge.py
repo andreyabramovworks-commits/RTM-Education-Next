@@ -13,10 +13,34 @@ from app.catalog_import import apply as apply_catalog_import, preview as preview
 from app.db import get_db
 from app.copying import clone_test_content
 from app.google_documents import GoogleReadError, snapshot_google_nodes
-from app.models import Article, ArticleRevision, Department, Employee, FolderArticle, KnowledgeFolder, KnowledgeGrant, MediaAsset, TestDefinition
+from app.models import Article, ArticleRevision, Course, Department, Employee, FolderArticle, KnowledgeFolder, KnowledgeGrant, MediaAsset, TestDefinition
 from app.permissions import require_role
 
 router = APIRouter(tags=["knowledge"])
+
+
+@router.get("/admin/knowledge/test-sources")
+def test_sources(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
+    """Tests available to copy into a new article revision."""
+    tests = db.scalars(select(TestDefinition).order_by(TestDefinition.title)).all()
+    course_ids = {row.owner_course_id for row in tests if row.owner_course_id}
+    revision_ids = {row.article_revision_id for row in tests if row.article_revision_id}
+    courses = {row.id: row for row in db.scalars(select(Course).where(Course.id.in_(course_ids))).all()} if course_ids else {}
+    revisions = {row.id: row for row in db.scalars(select(ArticleRevision).where(ArticleRevision.id.in_(revision_ids))).all()} if revision_ids else {}
+    article_ids = {row.article_id for row in revisions.values()}
+    articles = {row.id: row for row in db.scalars(select(Article).where(Article.id.in_(article_ids))).all()} if article_ids else {}
+    result = []
+    for test in tests:
+        if test.owner_course_id in courses:
+            result.append({"id": str(test.id), "title": test.title, "source": "course",
+                           "source_title": courses[test.owner_course_id].title})
+        elif test.article_revision_id in revisions:
+            revision = revisions[test.article_revision_id]
+            article = articles.get(revision.article_id)
+            if article and article.deleted_at is None and revision.deleted_at is None:
+                result.append({"id": str(test.id), "title": test.title, "source": "knowledge",
+                               "source_title": f"{article.title} · {revision.title or 'редакция № ' + str(revision.revision_no)}"})
+    return result
 
 
 class CatalogImportConfirmation(BaseModel):
@@ -963,13 +987,15 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
     except GoogleReadError as exc:
         raise HTTPException(409, "Google document snapshot is unavailable") from exc
     source_test = db.get(TestDefinition, payload.copy_test_id) if payload.copy_test_id else None
-    if payload.copy_test_id and (payload.completion_mode != "full_test" or source_test is None
-            or source_test.article_revision_id is None):
-        raise HTTPException(422, "Choose a revision test to copy")
+    if payload.copy_test_id and (payload.completion_mode != "full_test" or source_test is None):
+        raise HTTPException(422, "Choose an existing test to copy")
     if source_test:
-        source_revision = db.get(ArticleRevision, source_test.article_revision_id)
-        if source_revision is None or source_revision.article_id != article_id:
-            raise HTTPException(422, "Test belongs to another article")
+        source_revision = db.get(ArticleRevision, source_test.article_revision_id) if source_test.article_revision_id else None
+        source_course = db.get(Course, source_test.owner_course_id) if source_test.owner_course_id else None
+        source_article = db.get(Article, source_revision.article_id) if source_revision else None
+        if not source_course and (not source_revision or source_revision.deleted_at is not None
+                or not source_article or source_article.deleted_at is not None):
+            raise HTTPException(422, "Source test is unavailable")
     last = db.scalar(select(ArticleRevision.revision_no).where(ArticleRevision.article_id == article_id)
         .order_by(ArticleRevision.revision_no.desc()).limit(1)) or 0
     revision = ArticleRevision(article_id=article_id, revision_no=last + 1,

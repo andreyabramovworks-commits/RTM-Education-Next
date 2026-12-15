@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,8 @@ MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 MAX_SHEET_CELLS = 100_000
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 INLINE_OBJECT_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
+_credentials = None
+_credential_lock = threading.Lock()
 
 
 class GoogleReadError(Exception):
@@ -40,10 +43,15 @@ def request_google_json(file_id: str, url: str) -> dict:
     if not credentials_ready():
         raise GoogleReadError("GOOGLE_CREDENTIALS_UNAVAILABLE")
     try:
-        credentials, _ = load_credentials_from_file(str(GOOGLE_CREDENTIALS_FILE), scopes=[DOC_SCOPE, SHEET_SCOPE])
-        credentials.refresh(GoogleRequest())
+        global _credentials
+        with _credential_lock:
+            if _credentials is None:
+                _credentials, _ = load_credentials_from_file(str(GOOGLE_CREDENTIALS_FILE), scopes=[DOC_SCOPE, SHEET_SCOPE])
+            if not _credentials.valid:
+                _credentials.refresh(GoogleRequest())
+            token = _credentials.token
         request = Request(url,
-                          headers={"Authorization": f"Bearer {credentials.token}", "Accept": "application/json"})
+                          headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         with urlopen(request, timeout=15) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
@@ -98,13 +106,21 @@ def read_document_image(file_id: str, object_id: str) -> tuple[bytes, str]:
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     try:
-        with build_opener(SafeRedirect).open(Request(uri), timeout=15) as response:
+        with build_opener(SafeRedirect).open(Request(uri, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as response:
             media_type = response.headers.get_content_type()
-            if media_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
-                raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
             data = response.read(MAX_IMAGE_BYTES + 1)
         if len(data) > MAX_IMAGE_BYTES:
             raise GoogleReadError("GOOGLE_IMAGE_TOO_LARGE")
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            media_type = "image/png"
+        elif data.startswith(b"\xff\xd8\xff"):
+            media_type = "image/jpeg"
+        elif data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):
+            media_type = "image/gif"
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            media_type = "image/webp"
+        else:
+            raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE")
         return data, media_type
     except (OSError, HTTPError, URLError, TimeoutError) as exc:
         raise GoogleReadError("GOOGLE_IMAGE_UNAVAILABLE") from exc

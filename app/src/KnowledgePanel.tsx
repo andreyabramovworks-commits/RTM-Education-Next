@@ -2,6 +2,7 @@ import GlassSelect from './GlassSelect'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
 import { TextStyleKit } from '@tiptap/extension-text-style'
@@ -75,13 +76,15 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [busy, setBusy] = useState(false)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaError, setMediaError] = useState('')
-  const [linkForm, setLinkForm] = useState<'rutube' | 'google' | 'link' | null>(null)
+  const [linkForm, setLinkForm] = useState<'rutube' | 'google' | 'google-source' | 'link' | null>(null)
   const [insertOpen, setInsertOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [linkValue, setLinkValue] = useState('')
   const [linkLabel, setLinkLabel] = useState('')
   const [googleSources, setGoogleSources] = useState<GoogleSource[]>([])
   const [selectedGoogle, setSelectedGoogle] = useState('')
+  const [googleSearch, setGoogleSearch] = useState('')
+  const linkSelection = useRef<{ from: number; to: number } | null>(null)
   const [saveError, setSaveError] = useState('')
   const [draftSeq, setDraftSeq] = useState(0)
   const [savedSeq, setSavedSeq] = useState(0)
@@ -108,9 +111,15 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const meaningfulContent = Array.isArray(bodyContent) ? bodyContent.filter((node: { type?: string; content?: { type?: string; text?: string }[] }) =>
     node?.type !== 'paragraph' || (Array.isArray(node.content) && node.content.some(child => child.type !== 'text' || child.text?.trim()))) : []
   const googleOnly = !editable && meaningfulContent.length === 1 && meaningfulContent[0]?.type === 'google_document'
+  function insertBlock(node: Record<string, unknown>) {
+    if (!editor) return
+    const selection = editor.state.selection
+    if (selection instanceof NodeSelection) editor.chain().focus().insertContentAt(selection.to, node).run()
+    else editor.chain().focus().insertContent(node).run()
+  }
 
   useEffect(() => {
-    if (sourceMode !== 'course' || !editable) return
+    if (!editable) return
     let active = true
     fetch(`${base}/google/admin/sources`, { credentials: 'include' })
       .then(async response => {
@@ -170,9 +179,9 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       const response = await fetch(`${base}/admin/media/upload`, { method: 'POST', credentials: 'include', body })
       if (!response.ok) throw new Error(response.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл. Проверьте формат.')
       const asset = await response.json() as { id: string }
-      editor.chain().focus().insertContent(kind === 'image'
+      insertBlock(kind === 'image'
         ? { type: 'articleImage', attrs: { assetId: asset.id, alt: file.name } }
-        : { type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } }).run()
+        : { type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } })
     } catch (e) { setMediaError((e as Error).message) } finally { setMediaBusy(false) }
   }
 
@@ -184,29 +193,29 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, title: 'Видео RUTUBE' }) })
       if (!response.ok) throw new Error('Не удалось добавить видео. Проверьте ссылку RUTUBE.')
       const asset = await response.json() as { id: string }
-      editor.chain().focus().insertContent({ type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } }).run()
+      insertBlock({ type: 'mediaEmbed', attrs: { assetId: asset.id, caption: '' } })
       setLinkForm(null); setLinkValue('')
     } catch (e) { setMediaError((e as Error).message) } finally { setMediaBusy(false) }
   }
   async function addGoogleDocument(url: string) {
-    if (!editor || sourceMode !== 'knowledge') return
+    if (!editor) return
     const match = /^https:\/\/docs\.google\.com\/document\/d\/([A-Za-z0-9_-]{8,200})(?:\/|$)/.exec(url)
     if (!match) { setMediaError('Укажите ссылку на Google Документ.'); return }
     setMediaError('')
     try {
       const response = await fetch(`${base}/google/admin/documents/${match[1]}/verify`, { credentials: 'include' })
       if (!response.ok) throw new Error('Серверу не удалось прочитать Google Документ. Проверьте доступ к нему.')
-      editor.chain().focus().insertContent({ type: 'google_document', attrs: {
+      insertBlock({ type: 'google_document', attrs: {
         fileId: match[1], sourceUrl: `https://docs.google.com/document/d/${match[1]}/edit`,
-      } }).run()
+      } })
       setLinkForm(null); setLinkValue('')
     } catch (cause) { setMediaError((cause as Error).message) }
   }
   function insertSelectedGoogle() {
     const source = googleSources.find(value => `${value.article_id}:${value.file_id}` === selectedGoogle)
-    if (source && editor) editor.chain().focus().insertContent({ type: source.source_kind, attrs: {
+    if (source && editor) insertBlock({ type: source.source_kind, attrs: {
       fileId: source.file_id, sourceUrl: source.source_url,
-    } }).run()
+    } })
   }
   function addLink(url: string) {
     if (!editor) return
@@ -215,7 +224,10 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       if (parsed.protocol !== 'https:') throw new Error('Используйте ссылку HTTPS.')
       const label = linkLabel.trim()
       if (!label) throw new Error('Введите название ссылки.')
-      editor.chain().focus().insertContent({ type: 'text', text: label, marks: [{ type: 'link', attrs: { href: parsed.toString() } }] }).run()
+      const selection = linkSelection.current
+      editor.chain().focus().setTextSelection(selection && selection.to <= editor.state.doc.content.size ? selection : editor.state.selection)
+        .insertContent({ type: 'text', text: label, marks: [{ type: 'link', attrs: { href: parsed.toString(), target: '_blank' } }] }).run()
+      linkSelection.current = null
       setLinkForm(null); setLinkValue(''); setLinkLabel('')
     } catch { setMediaError('Укажите корректную ссылку HTTPS.') }
   }
@@ -241,8 +253,8 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       <button type="button" disabled={!editor?.can().addRowAfter()} onClick={() => { editor?.chain().focus().addRowAfter().run(); close() }}>Добавить строку таблицы</button>
       <button type="button" disabled={!editor?.can().addColumnAfter()} onClick={() => { editor?.chain().focus().addColumnAfter().run(); close() }}>Добавить столбец таблицы</button>
       <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('rutube'); setLinkValue(''); close() }}>Видео RUTUBE</button>
-      {sourceMode === 'knowledge' && <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('google'); setLinkValue(''); close() }}>Google Документ</button>}
-      {sourceMode === 'course' && <><GlassSelect aria-label="Документ из Базы знаний" value={selectedGoogle} onChange={event => setSelectedGoogle(event.target.value)}><option value="">Документ из Базы знаний</option>{googleSources.map(source => <option key={`${source.article_id}:${source.file_id}`} value={`${source.article_id}:${source.file_id}`}>{source.article_title}{source.source_kind === 'google_spreadsheet' ? ' · таблица' : ''}</option>)}</GlassSelect><button type="button" disabled={!selectedGoogle} onClick={() => { insertSelectedGoogle(); close() }}>Вставить документ</button></>}
+      <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('google'); setLinkValue(''); close() }}>Google Документ по ссылке</button>
+      <button type="button" disabled={mediaBusy} onClick={() => { setLinkForm('google-source'); setGoogleSearch(''); close() }}>Google Документ из Базы знаний</button>
       <button type="button" disabled={mediaBusy} onClick={() => { videoInput.current?.click(); close() }}>Загрузить видео</button>
       <button type="button" disabled={mediaBusy} onClick={() => { audioInput.current?.click(); close() }}>Загрузить аудио</button>
       <button type="button" disabled={mediaBusy} onClick={() => { imageInput.current?.click(); close() }}>Изображение</button>
@@ -264,7 +276,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       <button type="button" aria-label="Подчёркивание" title="Подчёркивание" aria-pressed={editor?.isActive('underline') || false} className={editor?.isActive('underline') ? 'active' : ''} onClick={() => editor?.chain().focus().toggleUnderline().run()}><Underline /></button>
       <label className="editor-color-tool" title="Цвет текста"><Type aria-hidden="true"/><input aria-label="Цвет текста" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').color || '') ? editor?.getAttributes('textStyle').color : '#30271c'} onChange={event => editor?.chain().focus().setColor(event.target.value).run()} /></label>
       <label className="editor-color-tool" title="Выделение цветом"><Highlighter aria-hidden="true"/><input aria-label="Цвет выделения" type="color" value={/^#[0-9a-f]{6}$/i.test(editor?.getAttributes('textStyle').backgroundColor || '') ? editor?.getAttributes('textStyle').backgroundColor : '#ffe680'} onChange={event => editor?.chain().focus().setBackgroundColor(event.target.value).run()} /></label>
-      <button type="button" aria-label="Ссылка" title="Ссылка" onClick={() => { setLinkForm('link'); setLinkValue(editor?.getAttributes('link').href || ''); setLinkLabel(editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ') : '') }}><Link2 /></button></div>
+      <button type="button" aria-label="Ссылка" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => { linkSelection.current = editor ? { from: editor.state.selection.from, to: editor.state.selection.to } : null; setLinkForm('link'); setLinkValue(editor?.getAttributes('link').href || ''); setLinkLabel(editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ') : '') }}><Link2 /></button></div>
       <div className="editor-tool-group"><button type="button" aria-label="По левому краю" aria-pressed={editor?.isActive({ textAlign: 'left' }) || false} onClick={() => editor?.chain().focus().setTextAlign('left').run()}><AlignLeft /></button><button type="button" aria-label="По центру" aria-pressed={editor?.isActive({ textAlign: 'center' }) || false} onClick={() => editor?.chain().focus().setTextAlign('center').run()}><AlignCenter /></button><button type="button" aria-label="По правому краю" aria-pressed={editor?.isActive({ textAlign: 'right' }) || false} onClick={() => editor?.chain().focus().setTextAlign('right').run()}><AlignRight /></button>
       <GlassSelect aria-label="Межстрочный интервал" value={editor?.getAttributes('textStyle').lineHeight || ''} onChange={event => editor?.chain().focus().setLineHeight(event.target.value).run()}><option value="">Интервал</option><option value="1">1</option><option value="1.15">1,15</option><option value="1.5">1,5</option><option value="2">2</option></GlassSelect></div>
       <div className="editor-tool-group"><button type="button" aria-label="Маркированный список" aria-pressed={editor?.isActive('bulletList') || false} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List /></button><button type="button" aria-label="Нумерованный список" aria-pressed={editor?.isActive('orderedList') || false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered /></button><button type="button" aria-label="Контрольный список" aria-pressed={editor?.isActive('taskList') || false} onClick={() => editor?.chain().focus().toggleTaskList().run()}><ListTodo /></button>
@@ -274,7 +286,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
         {insertOpen && <div className="editor-insert-menu" id="article-insert-menu" aria-label="Вставить в статью">{insertActions(() => setInsertOpen(false))}</div>}
       </div>
     </div>}
-    {editable && linkForm && <div className="knowledge-move-overlay knowledge-link-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !mediaBusy) setLinkForm(null) }}><form className="panel create-knowledge-form knowledge-link-dialog" role="dialog" aria-modal="true" aria-label={linkForm === 'link' ? 'Добавить ссылку' : linkForm === 'rutube' ? 'Добавить видео RUTUBE' : 'Добавить Google Документ'} onSubmit={event => { event.preventDefault(); const url = linkValue.trim(); if (!url) return; if (linkForm === 'rutube') void addRutube(url); else if (linkForm === 'google') void addGoogleDocument(url); else addLink(url) }}><h2>{linkForm === 'link' ? 'Добавить ссылку' : linkForm === 'rutube' ? 'Видео RUTUBE' : 'Google Документ'}</h2><label>{linkForm === 'rutube' ? 'Ссылка на видео RUTUBE' : linkForm === 'google' ? 'Ссылка на Google Документ' : 'Ссылка HTTPS'}<input autoFocus type="url" required value={linkValue} onChange={event => setLinkValue(event.target.value)} placeholder="https://" /></label>{linkForm === 'link' && <label>Название ссылки<input aria-label="Название ссылки" required maxLength={240} value={linkLabel} onChange={event => setLinkLabel(event.target.value)} placeholder="Текст, который увидит читатель" /></label>}<div className="review-actions"><button type="button" onClick={() => { setLinkForm(null); setLinkValue(''); setLinkLabel('') }}>Отмена</button><button className="primary" type="submit" disabled={mediaBusy || !linkValue.trim() || linkForm === 'link' && !linkLabel.trim()}>Добавить</button></div></form></div>}
+    {editable && linkForm && <div className="knowledge-move-overlay knowledge-link-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !mediaBusy) setLinkForm(null) }}><form className="panel create-knowledge-form knowledge-link-dialog" role="dialog" aria-modal="true" aria-label={linkForm === 'link' ? 'Добавить ссылку' : linkForm === 'rutube' ? 'Добавить видео RUTUBE' : 'Добавить Google Документ'} onSubmit={event => { event.preventDefault(); const url = linkValue.trim(); if (!url && linkForm !== 'google-source') return; if (linkForm === 'rutube') void addRutube(url); else if (linkForm === 'google') void addGoogleDocument(url); else if (linkForm === 'google-source') { insertSelectedGoogle(); setLinkForm(null) } else addLink(url) }}><h2>{linkForm === 'link' ? 'Добавить ссылку' : linkForm === 'rutube' ? 'Видео RUTUBE' : linkForm === 'google-source' ? 'Документ из Базы знаний' : 'Google Документ'}</h2>{linkForm !== 'google-source' && <label>{linkForm === 'rutube' ? 'Ссылка на видео RUTUBE' : linkForm === 'google' ? 'Ссылка на Google Документ' : 'Ссылка HTTPS'}<input autoFocus type="url" required value={linkValue} onChange={event => setLinkValue(event.target.value)} placeholder="https://" /></label>}{linkForm === 'google-source' && <div className="google-source-picker"><input autoFocus aria-label="Поиск документа в Базе знаний" placeholder="Найти статью с Google Документом" value={googleSearch} onChange={event => setGoogleSearch(event.target.value)} /><div className="google-source-results" role="listbox" aria-label="Документы Базы знаний">{googleSources.filter(source => source.article_title.toLocaleLowerCase('ru').includes(googleSearch.toLocaleLowerCase('ru'))).map(source => <button type="button" role="option" aria-selected={selectedGoogle === `${source.article_id}:${source.file_id}`} key={`${source.article_id}:${source.file_id}`} onClick={() => setSelectedGoogle(`${source.article_id}:${source.file_id}`)}><FileText size={17} /><span>{source.article_title}</span>{selectedGoogle === `${source.article_id}:${source.file_id}` && '✓'}</button>)}{googleSources.length === 0 && <p>В Базе знаний пока нет Google Документов.</p>}</div></div>}{linkForm === 'link' && <label>Название ссылки<input aria-label="Название ссылки" required maxLength={240} value={linkLabel} onChange={event => setLinkLabel(event.target.value)} placeholder="Текст, который увидит читатель" /></label>}<div className="review-actions"><button type="button" onClick={() => { setLinkForm(null); setLinkValue(''); setLinkLabel('') }}>Отмена</button><button className="primary" type="submit" disabled={mediaBusy || (linkForm === 'google-source' ? !selectedGoogle : !linkValue.trim() || (linkForm === 'link' && !linkLabel.trim()))}>Добавить</button></div></form></div>}
     {editable && <><input ref={videoInput} hidden type="file" accept=".mp4,.webm,.mov" onChange={event => { void addFile(event.target.files?.[0], 'video'); event.target.value = '' }} /><input ref={audioInput} hidden type="file" accept=".mp3,.wav" onChange={event => { void addFile(event.target.files?.[0], 'audio'); event.target.value = '' }} /><input ref={imageInput} hidden type="file" accept=".png,.jpg,.jpeg,.webp" onChange={event => { void addFile(event.target.files?.[0], 'image'); event.target.value = '' }} /></>}
     {mediaError && <div role="alert" className="error">{mediaError}</div>}
     {saveError && <div role="alert" className="error">Автосохранение не удалось: {saveError}</div>}

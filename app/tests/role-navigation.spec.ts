@@ -354,6 +354,7 @@ test('knowledge article renders a live Google document inside the app', async ({
   await expect(paragraph.locator('span')).toHaveCSS('color', 'rgb(255, 0, 0)')
   await expect(page.locator('.google-document-text img[alt="Схема"]')).toHaveAttribute('src',
     '/education-next/api/google/articles/article-google/documents/doc123456/images/image-1')
+  await expect.poll(() => page.locator('.google-document-text img[alt="Схема"]').evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   const cell = page.locator('.google-document-text table td')
   await expect(cell).toHaveAttribute('colspan', '2')
   await expect(cell).toHaveCSS('background-color', 'rgb(0, 255, 0)')
@@ -532,6 +533,44 @@ test('teacher opens a knowledge article revision and can assign without editing'
   await expect(page.getByRole('heading', { name: 'Редакции статьи' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Выпустить редакцию' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Назначить обновление' })).toBeVisible()
+})
+
+test('editor selects a course test as the source for a new knowledge revision', async ({ page }) => {
+  let selectedTest = ''
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [
+      { id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 1 },
+    ] } })
+    if (path.endsWith('/admin/knowledge/test-sources')) return route.fulfill({ json: [
+      { id: 'test-from-course', title: 'Проверка знаний', source: 'course', source_title: 'Вводный курс' },
+    ] })
+    if (path.endsWith('/admin/knowledge/articles/article-1/revisions') && route.request().method() === 'POST') {
+      selectedTest = route.request().postDataJSON().copy_test_id
+      return route.fulfill({ json: { id: 'revision-created', number: 1, title: 'Редакция 1', date: '2026-12-15', description: 'Обновление', completion_mode: 'full_test', test_id: null } })
+    }
+    if (path.endsWith('/admin/knowledge/articles/article-1/revisions')) return route.fulfill({ json: [] })
+    return route.fulfill({ json: [] })
+  })
+  page.on('dialog', dialog => dialog.accept())
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Регламент' }).dblclick()
+  await page.getByRole('button', { name: /История редакций и кампании/ }).click()
+  await page.getByRole('button', { name: 'Создать редакцию' }).click()
+  const modal = page.getByRole('dialog', { name: 'Создание редакции' })
+  await modal.getByRole('textbox', { name: 'Название редакции' }).fill('Редакция 1')
+  await modal.getByRole('textbox', { name: 'Дата редакции' }).fill('15.12.2026')
+  await modal.getByRole('textbox', { name: 'Дата редакции' }).press('Enter')
+  await modal.getByRole('textbox', { name: 'Что изменилось' }).fill('Обновление')
+  await modal.getByRole('radio', { name: 'Полный тест после чтения' }).check()
+  await modal.getByRole('textbox', { name: 'Поиск готового теста' }).fill('Вводный')
+  await modal.getByRole('button', { name: /Проверка знаний/ }).click()
+  await modal.getByRole('button', { name: 'Выпустить редакцию' }).click()
+  await expect.poll(() => selectedTest).toBe('test-from-course')
 })
 
 test('editor embeds a RUTUBE video inside a knowledge article', async ({ page }) => {
@@ -860,7 +899,10 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await page.locator('.course-actions .course-menu summary').click()
   await page.getByRole('button', { name: 'Назначить обучение' }).click()
   await page.getByRole('checkbox', { name: /Ученик/ }).check()
-  await page.getByLabel('Дата и время окончания').fill('2026-12-18T16:30')
+  await page.getByRole('textbox', { name: 'Дата и время окончания' }).fill('18.12.2026')
+  await page.getByRole('textbox', { name: 'Дата и время окончания' }).press('Enter')
+  await page.getByRole('textbox', { name: 'Время окончания', exact: true }).fill('16:30')
+  await page.getByRole('textbox', { name: 'Время окончания', exact: true }).press('Tab')
   await page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' }).check()
   await expect(page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' })).toBeChecked()
   await page.getByRole('button', { name: 'Сохранить черновик кампании' }).click()

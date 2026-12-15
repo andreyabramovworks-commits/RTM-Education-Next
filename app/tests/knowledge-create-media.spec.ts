@@ -144,3 +144,45 @@ test('a new knowledge article inserts and renders a table, image, audio, video a
   await page.locator('.article-editor video').evaluate(async element => { const videoElement = element as HTMLVideoElement; videoElement.muted = true; await videoElement.play() })
   await expect.poll(() => page.locator('.article-editor video').evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
 })
+
+test('editor inserts a Google document from a knowledge article and reader sees it', async ({ page }) => {
+  const article = { id: 'article-target', folder_id: 'folder-1', title: 'Новая статья', summary: '', row_version: 1,
+    body: { type: 'doc', content: [{ type: 'paragraph' }] } as object }
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/google/admin/sources')) return route.fulfill({ json: [{ article_id: 'article-source', article_title: 'Регламент компании', file_id: 'doc12345678', source_kind: 'google_document', source_url: 'https://docs.google.com/document/d/doc12345678/edit' }] })
+    if (path.endsWith('/google/admin/documents/doc12345678/verify')) return route.fulfill({ json: { file_id: 'doc12345678', title: 'Регламент' } })
+    if (path.endsWith('/google/articles/article-target/documents/doc12345678')) return route.fulfill({ json: { title: 'Регламент', revision_id: '1', fetched_at: '2026-12-15T00:00:00Z', blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Содержимое документа' }] } })
+    if (path.endsWith('/admin/knowledge/articles/article-target') && route.request().method() === 'PUT') {
+      article.body = route.request().postDataJSON().body; article.row_version += 1
+      return route.fulfill({ json: article })
+    }
+    if (path.endsWith('/admin/knowledge') || path.endsWith('/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Документы', description: '' }], articles: [article] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Документы' }).dblclick()
+  await page.getByRole('button', { name: 'Статья Новая статья' }).dblclick()
+  await page.getByRole('button', { name: 'Вставка' }).click()
+  await page.getByRole('button', { name: 'Google Документ из Базы знаний' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Добавить Google Документ' })
+  await dialog.getByRole('textbox', { name: 'Поиск документа в Базе знаний' }).fill('регламент')
+  await dialog.getByRole('option', { name: /Регламент компании/ }).click()
+  await dialog.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.locator('.google-embed')).toContainText('Содержимое документа')
+  await page.getByRole('button', { name: 'Вставка' }).click()
+  await page.getByRole('button', { name: 'Google Документ по ссылке' }).click()
+  await page.getByRole('textbox', { name: 'Ссылка на Google Документ' }).fill('https://docs.google.com/document/d/doc12345678/edit')
+  await page.getByRole('dialog', { name: 'Добавить Google Документ' }).getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.locator('.google-embed')).toHaveCount(2)
+  await expect.poll(() => JSON.stringify(article.body)).toContain('google_document')
+  await page.getByRole('button', { name: 'К обучению' }).click()
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Документы' }).click()
+  await page.getByRole('button', { name: 'Статья Новая статья' }).click()
+  await expect(page.locator('.google-embed')).toHaveCount(2)
+  await expect(page.locator('.google-embed').first()).toContainText('Содержимое документа')
+})
