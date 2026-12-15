@@ -108,6 +108,9 @@ def read_catalog() -> tuple[list[dict], list[dict]]:
 def preview(db: Session, records: list[dict], warnings: list[dict]) -> dict:
     completed = db.get(CatalogImportRun, SHEET_ID)
     existing_folders = {row.id for row in db.query(KnowledgeFolder.id).all()}
+    next_orders: dict[uuid.UUID | None, int] = {}
+    for folder in db.query(KnowledgeFolder).all():
+        next_orders[folder.parent_id] = max(next_orders.get(folder.parent_id, 0), folder.sort_order)
     existing_articles = {row.id for row in db.query(Article.id).all()}
     return {"folders": sum(row["kind"] == "folder" for row in records),
             "articles": sum(row["kind"] == "article" for row in records),
@@ -135,8 +138,9 @@ def apply(db: Session, records: list[dict], actor_id: uuid.UUID) -> dict:
     created = {"folders": 0, "articles": 0}
     for row in records:
         if row["kind"] == "folder" and row["id"] not in existing_folders:
+            next_orders[row["parent_id"]] = next_orders.get(row["parent_id"], 0) + 1
             db.add(KnowledgeFolder(id=row["id"], parent_id=row["parent_id"], title=row["title"],
-                                   description=row["description"]))
+                                   description=row["description"], sort_order=next_orders[row["parent_id"]]))
             created["folders"] += 1
     db.flush()
     for row in records:

@@ -97,6 +97,11 @@ class MoveFolder(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=240)
 
 
+class FolderOrder(BaseModel):
+    parent_id: uuid.UUID | None = None
+    folder_ids: list[uuid.UUID] = Field(min_length=1)
+
+
 class PreviewMove(BaseModel):
     target_type: str = Field(pattern="^(article|folder)$")
     target_id: uuid.UUID
@@ -142,7 +147,7 @@ class BulkKnowledge(BaseModel):
 
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
-            "title": folder.title, "description": folder.description,
+            "title": folder.title, "description": folder.description, "sort_order": folder.sort_order,
             "cover_asset_id": str(folder.cover_asset_id) if folder.cover_asset_id else None}
 
 
@@ -269,9 +274,11 @@ def insert_copy(db: Session, payload: CopyKnowledge, actor: Employee, title: str
     folder_ids: dict[uuid.UUID, uuid.UUID] = {}
     if payload.target_type == "folder":
         for index, source in enumerate(folders):
-            duplicate = KnowledgeFolder(parent_id=payload.destination_id if index == 0 else folder_ids[source.parent_id],
+            copy_parent_id = payload.destination_id if index == 0 else folder_ids[source.parent_id]
+            next_order = (db.scalar(select(func.max(KnowledgeFolder.sort_order)).where(KnowledgeFolder.parent_id == copy_parent_id)) or 0) + 1
+            duplicate = KnowledgeFolder(parent_id=copy_parent_id,
                 title=title if index == 0 else source.title, description=source.description,
-                cover_asset_id=source.cover_asset_id)
+                cover_asset_id=source.cover_asset_id, sort_order=next_order)
             db.add(duplicate)
             db.flush()
             folder_ids[source.id] = duplicate.id
@@ -693,7 +700,7 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
 
 @router.get("/knowledge")
 def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
-    folders = sorted(active_folders(db), key=lambda folder: folder.title)
+    folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
     placements = active_placements(db, folders)
     allowed = visible_article_ids(db, employee, folders, placements)
     placement_map = {placement.article_id: placement.folder_id for placement in placements}
@@ -719,7 +726,7 @@ def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(c
 
 @router.get("/admin/knowledge")
 def list_knowledge_admin(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
-    folders = sorted(active_folders(db), key=lambda folder: folder.title)
+    folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
     placements = active_placements(db, folders)
     placement_map = {row.article_id: row.folder_id for row in placements}
     articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None),
@@ -782,7 +789,8 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
     if payload.parent_id:
         require_active_folder(db, payload.parent_id)
     ensure_name_available(db, payload.parent_id, title)
-    folder = KnowledgeFolder(parent_id=payload.parent_id, title=title, description=payload.description)
+    next_order = (db.scalar(select(func.max(KnowledgeFolder.sort_order)).where(KnowledgeFolder.parent_id == payload.parent_id)) or 0) + 1
+    folder = KnowledgeFolder(parent_id=payload.parent_id, title=title, description=payload.description, sort_order=next_order)
     db.add(folder)
     db.commit()
     return folder_data(folder)
@@ -841,6 +849,21 @@ def move_article(article_id: uuid.UUID, payload: MoveArticle, db: Session = Depe
     return article_data(article, payload.folder_id)
 
 
+@router.put("/admin/knowledge/folders/order")
+def reorder_folders(payload: FolderOrder, db: Session = Depends(get_db),
+                    _actor: Employee = Depends(require_role("admin"))):
+    if payload.parent_id:
+        require_active_folder(db, payload.parent_id)
+    siblings = [folder for folder in active_folders(db) if folder.parent_id == payload.parent_id]
+    if len(payload.folder_ids) != len(siblings) or set(payload.folder_ids) != {folder.id for folder in siblings}:
+        raise HTTPException(422, "Укажите все папки текущего расположения без повторов")
+    by_id = {folder.id: folder for folder in siblings}
+    for position, folder_id in enumerate(payload.folder_ids, start=1):
+        by_id[folder_id].sort_order = position
+    db.commit()
+    return {"folders": [folder_data(by_id[folder_id]) for folder_id in payload.folder_ids]}
+
+
 @router.put("/admin/knowledge/folders/{folder_id}/parent")
 def move_folder(folder_id: uuid.UUID, payload: MoveFolder, db: Session = Depends(get_db),
                 _actor: Employee = Depends(require_role("admin"))):
@@ -854,6 +877,8 @@ def move_folder(folder_id: uuid.UUID, payload: MoveFolder, db: Session = Depends
     if not title:
         raise HTTPException(422, "Введите название объекта")
     ensure_name_available(db, payload.parent_id, title, "folder", folder_id)
+    if folder.parent_id != payload.parent_id:
+        folder.sort_order = (db.scalar(select(func.max(KnowledgeFolder.sort_order)).where(KnowledgeFolder.parent_id == payload.parent_id)) or 0) + 1
     folder.parent_id = payload.parent_id
     folder.title = title
     db.commit()
