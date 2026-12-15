@@ -394,7 +394,7 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
     if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [
-      { id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 2 },
+      { id: 'article-1', folder_id: 'folder-1', title: 'Регламент', summary: '', body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 2, revision_count: 1 },
     ] } })
     if (path.endsWith('/admin/knowledge/articles/article-1/revisions')) return route.fulfill({ json: [
       { id: 'rev-1', number: 1, date: '2026-11-26', description: 'Первая редакция', published_at: '2026-11-26T00:00:00Z', completion_mode: 'acknowledge', test_id: null },
@@ -412,8 +412,8 @@ test('editor reads and searches a saved knowledge revision', async ({ page }) =>
   await page.getByRole('button', { name: 'Админка' }).click()
   await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
   await page.getByRole('button', { name: 'Папка Регламенты' }).dblclick()
-  await page.getByRole('button', { name: 'Статья Регламент' }).dblclick()
-  await page.getByRole('button', { name: /История редакций и кампании/ }).click()
+  await page.getByRole('button', { name: 'История редакций статьи «Регламент»: 1' }).click()
+  await expect(page.getByRole('button', { name: 'К статье' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Просмотреть редакцию' }).click()
   await expect(page.getByText('Исторический текст')).toBeVisible()
   await expect(page.getByText('Сохранённый Google текст')).toBeVisible()

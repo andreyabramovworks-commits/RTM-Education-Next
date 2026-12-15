@@ -213,6 +213,11 @@ test('explorer actions open in a row menu and access opens in a dialog', async (
   const title = 'Папка с очень длинным названием, которое должно оставаться внутри карточки сетки'
   await page.getByRole('button', { name: `Действия: ${title}` }).click()
   await expect(page.getByRole('menu')).toBeVisible()
+  const actionMenu = page.locator('.knowledge-object-menu-portal')
+  await expect(actionMenu).toBeVisible()
+  expect(await actionMenu.evaluate(element => element.parentElement === document.body)).toBe(true)
+  const menuBox = await actionMenu.boundingBox()
+  expect(menuBox && menuBox.y >= 0 && menuBox.y + menuBox.height <= page.viewportSize()!.height).toBeTruthy()
   await page.getByRole('menuitem', { name: 'Настроить доступ' }).click()
   const access = page.getByRole('dialog', { name: `Доступ — ${title}` })
   await expect(access).toBeVisible()
