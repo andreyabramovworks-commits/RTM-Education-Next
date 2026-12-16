@@ -286,6 +286,7 @@ export default function CourseApp() {
     try {
       const activated = await request<{ status: string; row_version: number }>(`/admin/courses/${course.id}/activate`, { method: 'POST', body: JSON.stringify({ row_version: course.row_version, confirmed: true }) })
       setCourse({ ...course, status: activated.status, row_version: activated.row_version })
+      setCourses(rows => rows.map(item => item.id === course.id ? { ...item, status: activated.status, row_version: activated.row_version } : item))
       setActivationOpen(false)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
@@ -334,11 +335,11 @@ export default function CourseApp() {
       <Suspense fallback={<p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
       {error && <div className="error" role="alert">{error}</div>}
-      {titleForm && <form className="panel title-form" onSubmit={event => { event.preventDefault(); void submitTitleForm() }}>
+      {titleForm && <div className="course-title-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setTitleForm(null) }}><form className="panel title-form course-title-dialog" role="dialog" aria-modal="true" aria-label={titleForm.kind === 'course' ? 'Новый курс' : titleForm.kind === 'section' ? 'Новый раздел' : titleForm.kind === 'article' ? 'Новая статья курса' : 'Новый тест'} onKeyDown={event => { if (event.key === 'Escape' && !saving) setTitleForm(null) }} onSubmit={event => { event.preventDefault(); void submitTitleForm() }}>
         <h2>{titleForm.kind === 'course' ? 'Новый курс' : titleForm.kind === 'section' ? 'Новый раздел' : titleForm.kind === 'article' ? 'Новая статья курса' : 'Новый тест'}</h2>
         <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
-      </form>}
+      </form></div>}
       {activationOpen && course?.status === 'draft' && <section className="panel title-form" role="dialog" aria-label="Подтверждение активации курса">
         <h2>Сделать курс доступным?</h2>
         <p>Курс «{course.title}» станет доступен для назначения. Сотрудники пока не будут назначены.</p>

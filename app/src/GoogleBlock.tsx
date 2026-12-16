@@ -90,13 +90,21 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
     const resource = kind === 'google_spreadsheet' ? 'spreadsheets' : 'documents'
     fetch(`/education-next/api/google/articles/${articleId}/${resource}/${encodeURIComponent(fileId)}`, { credentials: 'include' })
       .then(async response => {
+        // A newly inserted embed can be rendered before article autosave has
+        // persisted its source ID. The reader endpoint correctly returns 404
+        // during that short interval; retry only in the editor.
+        if (response.status === 404 && editor.isEditable && retry < 3) {
+          await new Promise(resolve => setTimeout(resolve, 1200))
+          if (active) setRetry(value => value + 1)
+          return null
+        }
         if (!response.ok) throw new Error('Не удалось получить актуальное содержимое из Google. Попробуйте позже.')
         return response.json() as Promise<LiveDocument>
       })
-      .then(value => { if (active) { setDocument(value); setError('') } })
+      .then(value => { if (active && value) { setDocument(value); setError('') } })
       .catch(cause => { if (active) setError((cause as Error).message) })
     return () => { active = false }
-  }, [articleId, fileId, kind, retry, snapshot])
+  }, [articleId, fileId, kind, retry, snapshot, editor.isEditable])
 
   const sourceUrl = String(node.attrs.sourceUrl || '')
   const safeSource = /^https:\/\/docs\.google\.com\/(?:document|spreadsheets)\/d\/[A-Za-z0-9_-]+\/edit$/.test(sourceUrl)

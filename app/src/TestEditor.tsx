@@ -27,7 +27,7 @@ function TestImageInput({ value, onChange, label }: { value?: string | null; onC
   }
   return <div className="test-image-input">
     {value && <><img src={`${api}/media/${value}`} alt={label} /><button type="button" onClick={() => onChange(null)}>Убрать изображение</button></>}
-    <label>{value ? 'Заменить изображение' : 'Добавить изображение'}<input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={uploading} onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} /></label>
+    <label className="test-image-picker"><span>{label}</span><span className="test-image-picker-button">{uploading ? 'Загружаем…' : value ? 'Заменить файл' : 'Выбрать файл'}</span><input type="file" accept=".png,.jpg,.jpeg,.webp" disabled={uploading} onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} /></label>
     {uploading && <span>Загружаем…</span>}{error && <span role="alert">{error}</span>}
   </div>
 }
@@ -117,7 +117,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
           <button type="button" aria-label="Изменить название теста" onClick={() => titleInput.current?.focus()}><Pencil size={18} /></button>
         </div>
         <div className="test-editor-head-actions">
-          <button type="button" onClick={() => setPreview(value => !value)}>{preview ? 'Редактировать' : 'Предпросмотр'}</button>
+          <button type="button" className="test-preview-button" onClick={() => setPreview(value => !value)}>{preview ? 'Редактировать' : 'Предпросмотр'}</button>
           <button type="button" className="primary" disabled={busy || !dirty} onClick={() => { void save() }}>{busy ? 'Сохраняем…' : 'Сохранить тест'}</button>
         </div>
       </div>
@@ -160,14 +160,13 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
               </div>
             </div>
             <div className="test-question-body">
-              <label>Тип<GlassSelect value={question.kind} onChange={event => { const kind = event.target.value as Question['kind']; updateQuestion(index, { kind, options: kind === 'free_text' ? [] : question.options.length ? question.options : [{ text: '', correct: true }, { text: '', correct: false }] }) }}><option value="single">Один вариант</option><option value="multiple">Несколько вариантов</option><option value="free_text">Свободный текст</option></GlassSelect></label>
-              <label>Формулировка<textarea aria-label={'Формулировка вопроса ' + (index + 1)} placeholder="Введите текст вопроса" value={question.prompt} onChange={event => updateQuestion(index, { prompt: event.target.value })} /></label>
+              <label className="test-question-prompt">Формулировка<textarea aria-label={'Формулировка вопроса ' + (index + 1)} placeholder="Введите текст вопроса" value={question.prompt} onChange={event => updateQuestion(index, { prompt: event.target.value })} /></label>
+              <label className="test-question-kind">Тип вопроса<GlassSelect value={question.kind} onChange={event => { const kind = event.target.value as Question['kind']; updateQuestion(index, { kind, options: kind === 'free_text' ? [] : question.options.length ? question.options : [{ text: '', correct: true }, { text: '', correct: false }] }) }}><option value="single">Один вариант</option><option value="multiple">Несколько вариантов</option><option value="free_text">Свободный текст</option></GlassSelect></label>
               <TestImageInput value={question.image_asset_id} onChange={id => updateQuestion(index, { image_asset_id: id })} label={'Изображение вопроса ' + (index + 1)} />
-              <label className="inline-check"><input type="checkbox" checked={question.required} onChange={event => updateQuestion(index, { required: event.target.checked })} /> Обязательный вопрос</label>
             </div>
             {question.kind !== 'free_text' && <div className="test-options"><h4>Варианты ответа</h4>
               {question.options.map((option, optionIndex) => <div className="test-option" key={option.id ?? optionIndex}>
-                <input aria-label={'Правильный ответ ' + (optionIndex + 1)} type={question.kind === 'single' ? 'radio' : 'checkbox'} name={'correct-' + index} checked={option.correct} onChange={event => updateQuestion(index, { options: question.options.map((row, position) => ({ ...row, correct: question.kind === 'single' ? position === optionIndex : position === optionIndex ? event.target.checked : row.correct })) })} />
+                <input className="test-correct-choice" aria-label={'Правильный ответ ' + (optionIndex + 1)} type={question.kind === 'single' ? 'radio' : 'checkbox'} name={'correct-' + index} checked={option.correct} onChange={event => updateQuestion(index, { options: question.options.map((row, position) => ({ ...row, correct: question.kind === 'single' ? position === optionIndex : position === optionIndex ? event.target.checked : row.correct })) })} />
                 <input aria-label={'Вариант ' + (optionIndex + 1)} placeholder="Введите вариант ответа" value={option.text} onChange={event => updateOption(index, optionIndex, { text: event.target.value })} />
                 <TestImageInput value={option.image_asset_id} onChange={id => updateOption(index, optionIndex, { image_asset_id: id })} label={'Изображение варианта ' + (optionIndex + 1)} />
                 <button type="button" aria-label={'Удалить вариант ' + (optionIndex + 1)} onClick={() => updateQuestion(index, { options: question.options.filter((_, position) => position !== optionIndex) })}><Trash2 size={16} /></button>

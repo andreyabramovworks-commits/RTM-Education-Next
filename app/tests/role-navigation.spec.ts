@@ -784,6 +784,8 @@ test('editor confirms course activation inside the app', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Сделать доступным' }).click()
   await expect(page.getByText('Доступен для назначения')).toBeVisible()
   expect(activated).toBe(true)
+  await page.getByRole('button', { name: 'К курсам' }).click()
+  await expect(page.getByRole('row', { name: /Проверочный курс/ })).not.toContainText('Черновик')
 })
 
 test('learner opens assigned course and confirms its article', async ({ page }) => {
@@ -1046,9 +1048,15 @@ test('editor creates a test and saves a question', async ({ page }) => {
   await page.getByRole('row').filter({ has: page.getByRole('cell', { name: /^Курс(?: Черновик)?$/ }) }).click()
   await page.locator('.course-section .course-menu summary').click()
   await page.getByRole('button', { name: 'Добавить тест' }).click()
+  await expect(page.getByRole('dialog', { name: 'Новый тест' })).toBeVisible()
+  await expect(page.locator('.course-title-overlay')).toBeVisible()
   await page.locator('.title-form').getByRole('textbox', { name: 'Название' }).fill('Проверка')
   await page.locator('.title-form').getByRole('button', { name: 'Сохранить' }).click()
+  await expect(page.locator('.test-preview-button')).toHaveText('Предпросмотр')
   await page.getByRole('button', { name: 'Добавить вопрос' }).click()
+  await expect(page.getByText('Обязательный вопрос')).toHaveCount(0)
+  await expect(page.locator('.test-question-card').first().locator('.test-question-prompt')).toBeVisible()
+  await expect(page.locator('.test-question-card').first().locator('.test-question-body .test-image-picker-button')).toContainText('Выбрать файл')
   await page.getByRole('textbox', { name: 'Формулировка' }).fill('Какой ответ верный?')
   await page.getByRole('textbox', { name: 'Вариант 1' }).fill('Да')
   await page.getByRole('textbox', { name: 'Вариант 2' }).fill('Нет')
@@ -1186,6 +1194,11 @@ test('review center separates active material campaigns and employee view withou
   await page.screenshot({ path: 'test-results/review-overview.png', fullPage: true })
   await page.locator('.review-campaign-detail tbody tr', { hasText: 'Запуск: 25.11.2026' }).getByRole('button', { name: 'Открыть' }).click()
   await expect(page.locator('.review-campaign-people table')).toBeVisible()
+  const employeeInset = await page.locator('.review-campaign-people-row>td').evaluate(cell => {
+    const table = cell.querySelector('.review-campaign-people .table')
+    return table ? table.getBoundingClientRect().top - cell.getBoundingClientRect().top : 0
+  })
+  expect(employeeInset).toBeGreaterThanOrEqual(12)
   await expect(page.getByRole('heading', { name: 'Активные кампании' })).toBeVisible()
   await expect(page.locator('.review-campaign-people tbody tr', { hasText: 'Иван Иванов' })).toContainText('просрочено')
   await page.locator('.review-campaign-people tbody tr', { hasText: 'Иван Иванов' }).getByRole('button', { name: 'Карточка' }).click()

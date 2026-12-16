@@ -146,6 +146,7 @@ test('a new knowledge article inserts and renders a table, image, audio, video a
 })
 
 test('editor inserts a Google document from a knowledge article and reader sees it', async ({ page }) => {
+  let readerRequests = 0
   const article = { id: 'article-target', folder_id: 'folder-1', title: 'Новая статья', summary: '', row_version: 1,
     body: { type: 'doc', content: [{ type: 'paragraph' }] } as object }
   await page.route('**/education-next/api/**', route => {
@@ -153,7 +154,11 @@ test('editor inserts a Google document from a knowledge article and reader sees 
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
     if (path.endsWith('/google/admin/sources')) return route.fulfill({ json: [{ article_id: 'article-source', article_title: 'Регламент компании', file_id: 'doc12345678', source_kind: 'google_document', source_url: 'https://docs.google.com/document/d/doc12345678/edit' }] })
     if (path.endsWith('/google/admin/documents/doc12345678/verify')) return route.fulfill({ json: { file_id: 'doc12345678', title: 'Регламент' } })
-    if (path.endsWith('/google/articles/article-target/documents/doc12345678')) return route.fulfill({ json: { title: 'Регламент', revision_id: '1', fetched_at: '2026-12-15T00:00:00Z', blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Содержимое документа' }] } })
+    if (path.endsWith('/google/articles/article-target/documents/doc12345678')) {
+      readerRequests += 1
+      if (readerRequests === 1) return route.fulfill({ status: 404, json: { detail: 'Source is not saved yet' } })
+      return route.fulfill({ json: { title: 'Регламент', revision_id: '1', fetched_at: '2026-12-15T00:00:00Z', blocks: [{ type: 'paragraph', style: 'NORMAL_TEXT', text: 'Содержимое документа' }] } })
+    }
     if (path.endsWith('/admin/knowledge/articles/article-target') && route.request().method() === 'PUT') {
       article.body = route.request().postDataJSON().body; article.row_version += 1
       return route.fulfill({ json: article })
@@ -173,6 +178,7 @@ test('editor inserts a Google document from a knowledge article and reader sees 
   await dialog.getByRole('option', { name: /Регламент компании/ }).click()
   await dialog.getByRole('button', { name: 'Добавить' }).click()
   await expect(page.locator('.google-embed')).toContainText('Содержимое документа')
+  expect(readerRequests).toBeGreaterThanOrEqual(2)
   await page.getByRole('button', { name: 'Вставка' }).click()
   await page.getByRole('button', { name: 'Google Документ по ссылке' }).click()
   await page.getByRole('textbox', { name: 'Ссылка на Google Документ' }).fill('https://docs.google.com/document/d/doc12345678/edit')
