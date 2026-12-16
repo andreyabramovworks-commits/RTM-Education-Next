@@ -20,8 +20,8 @@ import { googleEmbedNodes } from './GoogleEmbedNode'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
-type Folder = { id: string; parent_id: string | null; title: string; description: string; sort_order?: number; cover_asset_id?: string | null }
-export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number }
+type Folder = { id: string; parent_id: string | null; title: string; description: string; sort_order?: number; cover_asset_id?: string | null; workflow_status?: string }
+export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number; workflow_status?: string }
 type Catalog = { folders: Folder[]; articles: Article[] }
 type Department = { id: number; parent_id: number | null; title: string }
 type GrantEmployee = { bitrix_id: number; name: string; photo_url: string | null; department_ids: number[] }
@@ -33,6 +33,14 @@ type BulkAction = 'move' | 'copy' | 'trash' | 'grant'
 type BulkPreview = { item_count: number; folder_count: number; article_count: number; gained: unknown[]; lost: unknown[]; affected_article_count: number }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
 const base = '/education-next/api'
+const workflowStatuses = [
+  { value: 'planned', label: 'В планах' }, { value: 'draft', label: 'Черновик' },
+  { value: 'development', label: 'В разработке' }, { value: 'approval', label: 'На согласовании' },
+  { value: 'test_development', label: 'Тестирование в разработке' },
+  { value: 'test_approval', label: 'Тестирование на согласовании' },
+  { value: 'ready', label: 'Готов. Внедрить' }, { value: 'active', label: 'Действует' },
+  { value: 'inactive', label: 'Не действует' }, { value: 'rework', label: 'Переработать' },
+]
 
 function GrantSelect({ label, value, options, onChange, searchable = false, values, onToggle }: { label: string; value: string; options: { value: string; label: string; extra?: ReactNode }[]; onChange: (value: string) => void; searchable?: boolean; values?: string[]; onToggle?: (value: string) => void }) {
   const [open, setOpen] = useState(false)
@@ -396,6 +404,17 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     const data = await api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge')
     setCatalog(data)
     setFolderId(current => current && data.folders.some(folder => folder.id === current) ? current : '')
+  }
+
+  async function changeWorkflowStatus(type: 'folder' | 'article', id: string, status: string) {
+    setError('')
+    try {
+      const result = await api<{ workflow_status: string }>(`/admin/knowledge/${type}/${id}/workflow-status`, {
+        method: 'PUT', body: JSON.stringify({ status }),
+      })
+      setCatalog(current => ({ folders: current.folders.map(row => type === 'folder' && row.id === id ? { ...row, workflow_status: result.workflow_status } : row),
+        articles: current.articles.map(row => type === 'article' && row.id === id ? { ...row, workflow_status: result.workflow_status } : row) }))
+    } catch (cause) { setError((cause as Error).message) }
   }
 
   useEffect(() => {
@@ -901,7 +920,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         {mode === 'admin' && canManage && selectedObjects.length > 1 && <div className="knowledge-selection" role="status">Выбрано: {selectedObjects.length}.<div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div></div>}
         <div className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
-          {viewMode === 'list' && <div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Доступ</span><span>Действия</span></>}</div>}
+          {viewMode === 'list' && <div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}
             role="button" tabIndex={0} aria-pressed={mode === 'admin' ? selectedObjects.includes(`${item.type}:${item.id}`) : undefined} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
             draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
@@ -929,7 +948,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); setContextMenuPosition({ left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202)), top: rect.bottom + 245 > window.innerHeight ? Math.max(12, rect.top - 245) : rect.bottom + 6 }); setContextObject({ type: item.type, id: item.id }) }
             }}>
             <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span className={item.type === 'article' ? 'knowledge-article-icon' : 'knowledge-folder-icon'} aria-hidden="true">{item.type === 'folder' ? '📁' : <FileText size={20} strokeWidth={1.8} />}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <button type="button" className="knowledge-revision-count" onClick={event => { event.stopPropagation(); setArticleId(item.id); setShowRevisions(true); setContextObject(null) }} aria-label={`История редакций статьи «${item.title}»: ${item.article.revision_count ?? 0}`}>{item.article.revision_count ?? 0} ред.</button>}</span>
-            <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className="knowledge-access-badge">Доступно</span>}
+            <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className={`knowledge-workflow status-${item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'}`} onClick={event => event.stopPropagation()}><GrantSelect label="Статус" value={item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'} options={workflowStatuses} onChange={status => { void changeWorkflowStatus(item.type, item.id, status) }} /></span>}
             {canManage && <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); const rect = event.currentTarget.getBoundingClientRect(); setContextMenuPosition({ left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202)), top: rect.bottom + 245 > window.innerHeight ? Math.max(12, rect.top - 245) : rect.bottom + 6 }); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && contextMenuPosition && createPortal(<div className="knowledge-object-menu knowledge-object-menu-portal" role="menu" style={contextMenuPosition} onClick={event => event.stopPropagation()}>
                 <button role="menuitem" onClick={() => { openObject(item.type, item.id); setContextObject(null) }}>Открыть</button>

@@ -46,6 +46,10 @@ def test_trash_hides_tree_and_restore_keeps_history_and_acl():
         assert article.status_code == 201, article.text
         article_id = article.json()["id"]
         article_ids.append(uuid.UUID(article_id))
+        for target_type, target_id in (("folder", root_id), ("folder", child_id),
+                                       ("folder", destination_id), ("article", article_id)):
+            assert client.put(f"/admin/knowledge/{target_type}/{target_id}/workflow-status",
+                              headers=admin_headers, json={"status": "active"}).status_code == 200
         published = client.post(f"/admin/knowledge/articles/{article_id}/revisions", headers=admin_headers,
                                 json={"revision_date": "2026-12-11", "description": "Keep history", "row_version": 1})
         assert published.status_code == 201, published.text

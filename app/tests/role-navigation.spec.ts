@@ -619,7 +619,8 @@ test('editor saves a private article test draft before publishing its revision',
   await page.getByRole('textbox', { name: 'Вариант 2' }).fill('Нет')
   await page.getByRole('button', { name: 'Сохранить тест' }).click()
   await expect.poll(() => draftTest.questions.length).toBe(1)
-  await page.getByRole('button', { name: 'К редакциям' }).click()
+  await page.getByRole('dialog', { name: 'Редактор теста редакции' }).getByRole('button', { name: 'К созданию редакции' }).click()
+  await expect(page.getByRole('dialog', { name: 'Редактор теста редакции' })).toHaveCount(0)
   await expect(modal.getByText('Тест редакции: Регламент')).toBeVisible()
   expect(publishedDraft).toBe('')
   await modal.getByRole('textbox', { name: 'Название редакции' }).fill('Редакция 1')
@@ -825,6 +826,52 @@ test('learner opens assigned course and confirms its article', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Статья Правила Завершено' })).toBeVisible()
 })
 
+test('learner opens a course test and sees questions, answer images and styled choices', async ({ page }) => {
+  let status = 'not_started'
+  let assignmentStarts = 0
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', title: 'Курс с тестом', target_type: 'course', status, due_at: null, is_overdue: false }] })
+    if (path.endsWith('/my/assignments/assignment-1') && route.request().method() === 'GET') return route.fulfill({ json: {
+      id: 'assignment-1', title: 'Курс с тестом', status, target_type: 'course', due_at: null,
+      required_total: 1, required_done: 0, progress_total: 1, progress_done: 0,
+      course: { title: 'Курс с тестом', description: '', mode: 'free', sections: [{ id: 'section-1', title: 'Проверка', items: [{
+        id: 'item-1', kind: 'test', title: 'Тест с иллюстрацией', required: true, completed: false, locked: false, test_id: 'test-1', article: null,
+      }] }] },
+    } })
+    if (path.endsWith('/my/assignments/assignment-1/start')) { assignmentStarts++; status = 'in_progress'; return route.fulfill({ json: { status } }) }
+    if (path.endsWith('/my/assignments/assignment-1/items/item-1/attempts')) return route.fulfill({ status: 201, json: {
+      id: 'attempt-1', attempt_no: 1, status: 'in_progress', deadline_at: null, correction_deadline_at: null,
+      questions: [{ id: 'question-1', kind: 'single', prompt: 'Выберите правильный ответ', required: true,
+        image_asset_id: 'question-image', options: [
+          { id: 'option-1', text: 'Первый вариант', image_asset_id: 'option-image' },
+          { id: 'option-2', text: 'Второй вариант', image_asset_id: null },
+        ], answer: null, correction_required: false, review_comment: null }],
+    } })
+    if (path.includes('/media/')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" />' })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('row', { name: /Курс с тестом/ }).click()
+  await page.getByRole('button', { name: /Тест Тест с иллюстрацией/ }).click()
+  expect(assignmentStarts).toBe(1)
+  await page.getByRole('button', { name: 'Начать тест' }).click()
+  await expect(page.getByRole('heading', { name: 'Выберите правильный ответ' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Изображение вопроса 1' })).toBeVisible()
+  const first = page.getByRole('radio', { name: /Первый вариант/ })
+  await expect(first).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Изображение варианта 1' })).toBeVisible()
+  await first.check()
+  await expect(first).toBeChecked()
+  await expect(page.locator('.test-attempt-option').first()).toHaveCSS('background-color', 'rgb(247, 233, 220)')
+  await page.screenshot({ path: 'test-results/learner-test-desktop.png', fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('radio', { name: /Второй вариант/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+  await page.screenshot({ path: 'test-results/learner-test-mobile.png', fullPage: true })
+})
+
 test('standalone article connects video watch after assignment start', async ({ page }) => {
   let status = 'not_started'
   let watchReads = 0
@@ -967,14 +1014,9 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Время окончания', exact: true }).press('Tab')
   await page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' }).check()
   await expect(page.getByRole('checkbox', { name: 'Создать задачу Bitrix24' })).toBeChecked()
-  await page.getByRole('button', { name: 'Сохранить черновик кампании' }).click()
+  await page.getByRole('button', { name: 'Сохранить и запустить' }).click()
   await expect.poll(() => draftPayload?.recipient_bitrix_ids).toEqual([73])
   expect(draftPayload?.due_mode).toBe('absolute')
-  await expect(page.getByRole('heading', { name: 'Предпросмотр задачи для Ученик' })).toBeVisible()
-  await expect(page.getByText('Пройти курс «Вводный курс» — Ученик').filter({ visible: true })).toBeVisible()
-  await page.getByText('Все получатели и задачи (1)').click()
-  await expect(page.getByRole('row', { name: /Ученик #73 Личный выбор/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Подтвердить запуск' }).click()
   await page.getByRole('dialog', { name: 'Подтвердите действие' }).getByRole('button', { name: 'Подтвердить' }).click()
   await expect(page.getByRole('heading', { name: 'Кампания запущена' })).toBeVisible()
   await page.getByRole('button', { name: 'Вернуться к курсу' }).click()

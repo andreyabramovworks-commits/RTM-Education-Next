@@ -54,6 +54,19 @@ export default function LearningPanel({ tab, onTabChange }: { tab: 'courses' | '
   }
 
   async function openCourseItem(item: LearningItem) {
+    if (detail?.target_type === 'course' && detail.status === 'not_started') {
+      setBusy(true); setError('')
+      try {
+        await request(`/my/assignments/${detail.id}/start`, { method: 'POST' })
+        const fresh = await request<Detail>(`/my/assignments/${detail.id}`)
+        if (fresh.target_type === 'course' && fresh.required_total === 0 && item.kind === 'article' && !item.completed && !item.article?.requires_watch) {
+          await request(`/my/assignments/${detail.id}/items/${item.id}/view`, { method: 'POST' })
+          setDetail(await request<Detail>(`/my/assignments/${detail.id}`))
+        } else setDetail(fresh)
+        setItemId(item.id)
+      } catch (cause) { setError((cause as Error).message) } finally { setBusy(false) }
+      return
+    }
     setItemId(item.id)
     if (!detail || detail.target_type !== 'course' || detail.status !== 'in_progress' ||
         detail.required_total !== 0 || item.kind !== 'article' || item.completed) return
@@ -81,7 +94,7 @@ export default function LearningPanel({ tab, onTabChange }: { tab: 'courses' | '
       </>}
       {detail.target_type === 'article_revision' && <div className="learning-revision">{detail.revision.description && <p className="learning-revision-description">{detail.revision.description}</p>}<ArticleView key={detail.revision.id} article={{ id: detail.revision.id, title: detail.revision.article_title, summary: '', body: detail.revision.body, row_version: 1 } as Article} editable={false} hideTitle assignmentId={detail.status === 'in_progress' ? detail.id : undefined} onSave={async () => {}} />{!detail.revision.acknowledged && detail.status === 'in_progress' && <button className="primary" disabled={busy} onClick={() => action(`/my/assignments/${detail.id}/revision/acknowledge`)}>Ознакомился</button>}{detail.revision.acknowledged && (detail.revision.test_id ? detail.status === 'completed' ? <p>Обновление и тест завершены.</p> : <TestAttemptPanel key={detail.revision.test_id} assignmentId={detail.id} title={`Тест редакции № ${detail.revision.number}`} onDone={() => open(detail.id)} /> : <p>Обновление подтверждено.</p>)}</div>}
       {detail.target_type === 'course_article' && <div className="learning-revision"><ArticleView key={detail.article.id} article={{ id: detail.article.id, title: detail.article.title, summary: detail.article.summary, body: detail.article.body, row_version: 1 } as Article} editable={false} assignmentId={detail.status === 'in_progress' ? detail.id : undefined} onSave={async () => {}} />{detail.status === 'in_progress' && <button className="primary" disabled={busy} onClick={() => action(`/my/assignments/${detail.id}/article/acknowledge`)}>Ознакомился</button>}{detail.status === 'completed' && <p>Статья завершена.</p>}</div>}
-      {detail.target_type === 'course_test' && <div className="learning-revision">{detail.status === 'completed' ? <p>Тест завершён.</p> : <TestAttemptPanel key={detail.test.id} assignmentId={detail.id} standaloneTest title={detail.test.title} onDone={() => open(detail.id)} />}</div>}
+      {detail.target_type === 'course_test' && <div className="learning-revision">{detail.status === 'completed' ? <p>Тест завершён.</p> : detail.status === 'not_started' ? <p>Начните обучение, чтобы открыть тест.</p> : <TestAttemptPanel key={detail.test.id} assignmentId={detail.id} standaloneTest title={detail.test.title} onDone={() => open(detail.id)} />}</div>}
     </> : <><div className="tabs"><button className={tab === 'courses' ? 'active' : ''} onClick={() => onTabChange('courses')}>Курсы</button><button className={tab === 'updates' ? 'active' : ''} onClick={() => onTabChange('updates')}>Обновления</button></div>{loading ? <p role="status">Загружаем назначения…</p> : <div className="table"><table><thead><tr><th>Название</th><th>Статус</th><th>Срок</th></tr></thead><tbody>{filtered.map(row => <tr key={row.id} tabIndex={0} onClick={() => open(row.id)} onKeyDown={e => e.key === 'Enter' && open(row.id)}><td><b>{row.title}</b></td><td>{statusNames[row.status] ?? row.status}</td><td>{row.due_at ? new Date(row.due_at).toLocaleDateString('ru-RU') : 'Без срока'}{row.is_overdue && <strong> · Просрочено</strong>}</td></tr>)}</tbody></table>{filtered.length === 0 && <div className="empty">{tab === 'courses' ? 'Назначенных курсов пока нет.' : 'Назначенных обновлений пока нет.'}</div>}</div>}</>}
   </>
 }

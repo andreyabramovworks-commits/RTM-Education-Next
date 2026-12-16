@@ -62,6 +62,28 @@ test('explorer menus close after use and grid cards keep only names and actions'
   expect(iconBox && nameBox && actionBox && cardBox && Math.abs(iconBox.y - nameBox.y) < 8 && actionBox.y > nameBox.y && actionBox.x + actionBox.width < cardBox.x + cardBox.width + 1).toBeTruthy()
 })
 
+test('administrator changes a knowledge folder workflow status from its pill', async ({ page }) => {
+  let status = 'active'
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/admin/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '', workflow_status: status }], articles: [] } })
+    if (path.endsWith('/admin/knowledge/folder/folder-1/workflow-status') && route.request().method() === 'PUT') {
+      status = route.request().postDataJSON().status
+      return route.fulfill({ json: { id: 'folder-1', workflow_status: status } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await expect(page.locator('.knowledge-object-head').getByText('Статус', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Статус' }).click()
+  await page.getByRole('option', { name: 'На согласовании', exact: true }).click()
+  await expect(page.locator('.knowledge-workflow.status-approval')).toContainText('На согласовании')
+  expect(status).toBe('approval')
+})
+
 test('folders move into each other by left-button drag and through the location panel', async ({ page }) => {
   let parentA: string | null = null
   const previews: { target_type: string; target_id: string; destination_id: string | null }[] = []

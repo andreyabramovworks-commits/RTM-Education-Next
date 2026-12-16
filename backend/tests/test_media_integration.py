@@ -39,6 +39,9 @@ def test_private_uploaded_audio_requires_article_access():
         article = client.post("/admin/knowledge/articles", headers=headers["admin"], json={
             "title": "Audio article", "folder_id": str(folder_id)})
         article_id = uuid.UUID(article.json()["id"])
+        for target_type, target_id in (("folder", folder_id), ("article", article_id)):
+            assert client.put(f"/admin/knowledge/{target_type}/{target_id}/workflow-status",
+                              headers=headers["admin"], json={"status": "active"}).status_code == 200
         fake_mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"audio test data"
         upload = client.post("/admin/media/upload", headers=headers["admin"], data={"kind": "audio"},
             files={"file": ("lesson.mp3", fake_mp3, "audio/mpeg")})

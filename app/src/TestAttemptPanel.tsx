@@ -21,7 +21,17 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
       const path = itemId ? `/my/assignments/${assignmentId}/items/${itemId}/attempts`
         : `/my/assignments/${assignmentId}/${standaloneTest ? 'test' : 'revision'}/attempts`
       const response = await fetch(`${api}${path}`, { method: 'POST', credentials: 'include' })
-      if (!response.ok) throw new Error(response.status === 409 ? 'Попытки закончились или тест пока недоступен.' : `Не удалось начать тест (${response.status}).`)
+      if (!response.ok) {
+        const detail = (await response.json().catch(() => null) as { detail?: string } | null)?.detail
+        const message: Record<string, string> = {
+          'Start assignment first': 'Сначала начните назначенное обучение.',
+          'Read and acknowledge the revision first': 'Сначала прочитайте редакцию и подтвердите ознакомление.',
+          'Previous attempt awaits review': 'Предыдущая попытка ожидает проверки преподавателя.',
+          'No attempts left': 'Доступные попытки закончились. Обратитесь к преподавателю за дополнительной попыткой.',
+          'Test has no questions': 'В тесте пока нет вопросов. Сообщите редактору материала.',
+        }
+        throw new Error(detail && message[detail] ? message[detail] : `Не удалось начать тест (${response.status}).`)
+      }
       const data = await response.json() as Attempt
       setAttempt(data)
       setAnswers(Object.fromEntries(data.questions.map(question => [question.id, (question.answer ?? {}) as { option_ids?: string[]; text?: string }])))
@@ -53,8 +63,22 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   return <div className="test-attempt">
     <h2>{title}</h2>
     {error && <div className="error" role="alert">{error}</div>}
-    {outcome && <div className="panel"><p>{outcome}</p><BackButton label={itemId ? 'К программе курса' : 'К обновлению'} onClick={onDone} />{outcome === 'Тест не сдан.' && <button onClick={begin}>Новая попытка</button>}</div>}
-    {!attempt && !outcome && <div className="panel"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" disabled={busy} onClick={begin}>Начать тест</button></div>}
-    {attempt && <><p>Попытка № {attempt.attempt_no}{attempt.status === 'returned' && attempt.correction_deadline_at ? ` · Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? ` · До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>{attempt.questions.map((question, index) => <section className="panel" key={question.id}><h3>{index + 1}. {question.prompt}</h3>{question.image_asset_id && <img className="test-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}{question.review_comment && <p className="review-comment">Комментарий преподавателя: {question.review_comment}</p>}{question.kind === 'free_text' ? <textarea aria-label={`Ответ на вопрос ${index + 1}`} disabled={attempt.status === 'returned' && !question.correction_required} value={answers[question.id]?.text ?? ''} onChange={e => setAnswers(current => ({ ...current, [question.id]: { text: e.target.value } }))} /> : question.options.map(option => <label key={option.id}><input disabled={attempt.status === 'returned'} type={question.kind === 'single' ? 'radio' : 'checkbox'} name={question.id} checked={(answers[question.id]?.option_ids ?? []).includes(option.id)} onChange={e => select(question, option.id, e.target.checked)} /> {option.text}{option.image_asset_id && <img className="test-image" src={`${api}/media/${option.image_asset_id}`} alt="Изображение варианта ответа" />}</label>)}</section>)}<button className="primary" disabled={busy} onClick={submit}>{busy ? 'Отправляем…' : attempt.status === 'returned' ? 'Отправить исправления' : 'Отправить ответы'}</button></>}
+    {outcome && <div className="panel test-attempt-intro"><p>{outcome}</p><div className="test-attempt-actions"><BackButton label={itemId ? 'К программе курса' : 'К обновлению'} onClick={onDone} />{outcome === 'Тест не сдан.' && <button className="primary" onClick={begin}>Новая попытка</button>}</div></div>}
+    {!attempt && !outcome && <div className="panel test-attempt-intro"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" disabled={busy} onClick={begin}>Начать тест</button></div>}
+    {attempt && <>
+      <p className="test-attempt-progress">Попытка № {attempt.attempt_no}{attempt.status === 'returned' && attempt.correction_deadline_at ? ` · Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? ` · До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>
+      {attempt.questions.map((question, index) => <section className="panel test-attempt-question" key={question.id}>
+        <h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без формулировки'}</h3>
+        {question.image_asset_id && <img className="test-image test-attempt-question-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}
+        {question.review_comment && <p className="review-comment">Комментарий преподавателя: {question.review_comment}</p>}
+        {question.kind === 'free_text' ? <textarea aria-label={`Ответ на вопрос ${index + 1}`} placeholder="Введите ответ" disabled={attempt.status === 'returned' && !question.correction_required} value={answers[question.id]?.text ?? ''} onChange={e => setAnswers(current => ({ ...current, [question.id]: { text: e.target.value } }))} />
+          : <div className="test-attempt-options">{question.options.length ? question.options.map((option, optionIndex) => <label className="test-attempt-option" key={option.id}>
+            <input disabled={attempt.status === 'returned'} type={question.kind === 'single' ? 'radio' : 'checkbox'} name={question.id} checked={(answers[question.id]?.option_ids ?? []).includes(option.id)} onChange={e => select(question, option.id, e.target.checked)} />
+            <span className="test-attempt-choice" aria-hidden="true" />
+            <span className="test-attempt-option-content"><span>{option.text || `Вариант ${optionIndex + 1}`}</span>{option.image_asset_id && <img className="test-image test-attempt-option-image" src={`${api}/media/${option.image_asset_id}`} alt={`Изображение варианта ${optionIndex + 1}`} />}</span>
+          </label>) : <p className="error" role="alert">У вопроса нет вариантов ответа. Сообщите редактору теста.</p>}</div>}
+      </section>)}
+      <div className="test-attempt-actions"><button className="primary" disabled={busy || !attempt.questions.length} onClick={submit}>{busy ? 'Отправляем…' : attempt.status === 'returned' ? 'Отправить исправления' : 'Отправить ответы'}</button></div>
+    </>}
   </div>
 }

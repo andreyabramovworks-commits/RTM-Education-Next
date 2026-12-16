@@ -27,9 +27,9 @@ def test_google_reader_checks_article_acl_before_fetch(monkeypatch):
         reader = Employee(bitrix_id=1_600_000_000 + int(marker[:6], 16), first_name="Test", last_name="Reader")
         teacher = Employee(bitrix_id=1_700_000_000 + int(marker[:6], 16), first_name="Test", last_name="Teacher", local_role="teacher")
         db.add_all([admin, reader, teacher]); db.flush()
-        folder = KnowledgeFolder(title="Private")
+        folder = KnowledgeFolder(title="Private", workflow_status="active")
         db.add(folder); db.flush()
-        article = Article(title="A", body={"type": "doc", "content": [{"type": "google_document", "attrs": {
+        article = Article(title="A", workflow_status="active", body={"type": "doc", "content": [{"type": "google_document", "attrs": {
             "fileId": "source12345", "sourceUrl": "https://docs.google.com/document/d/source12345/edit"}}]},
             created_by=admin.id)
         db.add(article); db.flush()

@@ -18,6 +18,9 @@ from app.permissions import require_role
 
 router = APIRouter(tags=["knowledge"])
 
+WORKFLOW_STATUSES = {"planned", "draft", "development", "approval", "test_development",
+                     "test_approval", "ready", "active", "inactive", "rework"}
+
 
 @router.get("/admin/knowledge/test-sources")
 def test_sources(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("editor"))):
@@ -97,6 +100,10 @@ class NewFolder(BaseModel):
 
 class FolderCover(BaseModel):
     asset_id: uuid.UUID | None
+
+
+class WorkflowStatusChange(BaseModel):
+    status: str
 
 
 class NewArticle(BaseModel):
@@ -197,6 +204,7 @@ class BulkKnowledge(BaseModel):
 def folder_data(folder: KnowledgeFolder) -> dict:
     return {"id": str(folder.id), "parent_id": str(folder.parent_id) if folder.parent_id else None,
             "title": folder.title, "description": folder.description, "sort_order": folder.sort_order,
+            "workflow_status": folder.workflow_status,
             "cover_asset_id": str(folder.cover_asset_id) if folder.cover_asset_id else None}
 
 
@@ -608,6 +616,7 @@ def article_data(article: Article, folder_id: uuid.UUID | None = None,
                  revision_count: int | None = None) -> dict:
     return {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary, "body": article.body,
+            "workflow_status": article.workflow_status,
             "row_version": article.row_version, "updated_at": article.updated_at.isoformat(),
             "revision_count": revision_count}
 
@@ -623,9 +632,14 @@ def article_revision_counts(db: Session, article_ids: list[uuid.UUID]) -> dict[u
 
 def visible_article_ids(db: Session, employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle]) -> set[uuid.UUID]:
     active = {folder.id for folder in active_folders(db)}
+    if employee.effective_role not in ("admin", "developer"):
+        active &= employee_visible_folder_ids(folders)
     folders = [folder for folder in folders if folder.id in active]
-    deleted = set(db.scalars(select(Article.id).where(Article.deleted_at.is_not(None))).all())
-    placements = [placement for placement in placements if placement.folder_id in active and placement.article_id not in deleted]
+    article_query = select(Article.id).where(Article.deleted_at.is_(None))
+    if employee.effective_role not in ("admin", "developer"):
+        article_query = article_query.where(Article.workflow_status == "active")
+    allowed_articles = set(db.scalars(article_query).all())
+    placements = [placement for placement in placements if placement.folder_id in active and placement.article_id in allowed_articles]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
     grants = db.scalars(select(KnowledgeGrant)).all()
     return visible_article_ids_with_data(employee, folders, placements, departments, grants)
@@ -635,11 +649,27 @@ def granted_folder_ids(db: Session, employee: Employee, folders: list[KnowledgeF
     # Reuse the same department inheritance rules without treating article-only
     # grants as permission to read an entire folder.
     active = {folder.id for folder in active_folders(db)}
+    if employee.effective_role not in ("admin", "developer"):
+        active &= employee_visible_folder_ids(folders)
     folders = [folder for folder in folders if folder.id in active]
     departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
     grants = db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.target_type == "folder")).all()
     probes = [SimpleNamespace(article_id=folder.id, folder_id=folder.id) for folder in folders]
     return visible_article_ids_with_data(employee, folders, probes, departments, grants)
+
+
+def employee_visible_folder_ids(folders: list[KnowledgeFolder]) -> set[uuid.UUID]:
+    by_id = {folder.id: folder for folder in folders}
+    visible: set[uuid.UUID] = set()
+    for folder in folders:
+        cursor = folder
+        seen: set[uuid.UUID] = set()
+        while cursor and cursor.id not in seen and cursor.workflow_status == "active":
+            seen.add(cursor.id)
+            cursor = by_id.get(cursor.parent_id) if cursor.parent_id else None
+        if cursor is None:
+            visible.add(folder.id)
+    return visible
 
 
 def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle],
@@ -750,6 +780,9 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
 @router.get("/knowledge")
 def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
     folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
+    if employee.effective_role not in ("admin", "developer"):
+        visible_ids = employee_visible_folder_ids(folders)
+        folders = [folder for folder in folders if folder.id in visible_ids]
     placements = active_placements(db, folders)
     allowed = visible_article_ids(db, employee, folders, placements)
     placement_map = {placement.article_id: placement.folder_id for placement in placements}
@@ -843,6 +876,22 @@ def create_folder(payload: NewFolder, db: Session = Depends(get_db), _actor: Emp
     db.add(folder)
     db.commit()
     return folder_data(folder)
+
+
+@router.put("/admin/knowledge/{target_type}/{target_id}/workflow-status")
+def set_workflow_status(target_type: str, target_id: uuid.UUID, payload: WorkflowStatusChange,
+                        db: Session = Depends(get_db), _actor: Employee = Depends(require_role("admin"))):
+    if payload.status not in WORKFLOW_STATUSES:
+        raise HTTPException(422, "Неизвестный статус")
+    if target_type == "folder":
+        row = require_active_folder(db, target_id)
+    elif target_type == "article":
+        row, _placement = require_active_article(db, target_id)
+    else:
+        raise HTTPException(404)
+    row.workflow_status = payload.status
+    db.commit()
+    return {"id": str(row.id), "workflow_status": row.workflow_status}
 
 
 @router.put("/admin/knowledge/folders/{folder_id}/cover")

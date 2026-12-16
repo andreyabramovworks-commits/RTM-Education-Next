@@ -101,8 +101,25 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
         grant = client.post("/admin/knowledge/grants", headers=admin_headers,
             json={"target_type": "article", "target_id": str(articles[0]), "subject_type": "employee", "subject_id": str(learner_bitrix_id)})
         assert grant.status_code == 201, grant.text
+        assert client.get("/knowledge", headers=learner_headers).json()["articles"] == []
+        for target_type, target_id in (("folder", root_id), ("folder", child_id),
+                                       ("article", str(articles[0])), ("article", str(articles[1]))):
+            response = client.put(f"/admin/knowledge/{target_type}/{target_id}/workflow-status",
+                                  headers=admin_headers, json={"status": "active"})
+            assert response.status_code == 200, response.text
         listing = client.get("/knowledge", headers=learner_headers)
         assert [article["title"] for article in listing.json()["articles"]] == ["Allowed"]
+        status_url = f"/admin/knowledge/article/{articles[0]}/workflow-status"
+        assert client.put(status_url, headers=learner_headers, json={"status": "inactive"}).status_code == 403
+        changed = client.put(status_url, headers=admin_headers, json={"status": "inactive"})
+        assert changed.status_code == 200 and changed.json()["workflow_status"] == "inactive"
+        assert client.get("/knowledge", headers=learner_headers).json()["articles"] == []
+        assert client.get(f"/knowledge/articles/{articles[0]}", headers=learner_headers).status_code == 404
+        assert client.put(status_url, headers=admin_headers, json={"status": "active"}).status_code == 200
+        folder_status_url = f"/admin/knowledge/folder/{child_id}/workflow-status"
+        assert client.put(folder_status_url, headers=admin_headers, json={"status": "approval"}).status_code == 200
+        assert client.get("/knowledge", headers=learner_headers).json()["articles"] == []
+        assert client.put(folder_status_url, headers=admin_headers, json={"status": "active"}).status_code == 200
         assert client.get(f"/knowledge/articles/{articles[0]}", headers=learner_headers).json()["body"] == second_body
         assert client.get(f"/knowledge/revisions/{revision_id}", headers=learner_headers).json()["body"] == first_body
         assert {folder["title"] for folder in listing.json()["folders"]} == {"Root", "Child"}
