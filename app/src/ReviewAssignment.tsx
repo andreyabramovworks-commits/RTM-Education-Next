@@ -23,8 +23,8 @@ type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_t
 type Action = 'due' | 'exempt' | 'confirm' | 'attempt' | 'remind'
 const root = '/education-next/api/admin'
 const labels: Record<Action, string> = {
-  due: 'Изменить срок', exempt: 'Освободить', confirm: 'Подтвердить вручную',
-  attempt: 'Выдать попытку', remind: 'Напомнить сотруднику',
+  due: 'Изменить срок назначения', exempt: 'Освободить от прохождения', confirm: 'Подтвердить прохождение вручную',
+  attempt: 'Выдать попытку теста', remind: 'Напомнить о прохождении',
 }
 const statusNames: Record<string, string> = {
   not_started: 'Не приступил', in_progress: 'В процессе', pending_review: 'Ожидает проверки',
@@ -109,9 +109,9 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
         <div><small><CalendarDays size={15} />Назначено</small><b>{when(detail.assigned_at)}</b></div>
         <div><small><Clock3 size={15} />Срок</small><b>{when(detail.due_at)}</b></div>
         <div><small><CheckCircle2 size={15} />Завершено</small><b>{when(detail.completed_at)}</b></div>
-        <div><small><Layers3 size={15} />Кампания</small><b>{detail.campaign_title} · {detail.campaign_id.slice(0, 8)}</b></div>
+        <div><small><Layers3 size={15} />Кампания</small><b>{detail.campaign_title}</b></div>
         <div><small><Users size={15} />Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
-        <div><small><ShieldCheck size={15} />Способ подтверждения</small><b>{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || detail.confirmation_method : 'Пока не подтверждено'}</b></div>
+        <div><small><ShieldCheck size={15} />Способ подтверждения</small><b>{detail.target_type === 'course' ? (detail.sections.some(section => section.items.some(item => item.kind === 'test')) ? (detail.sections.some(section => section.items.some(item => item.kind === 'article')) ? 'Тест и кнопка «Ознакомился»' : 'Тест') : 'Кнопка «Ознакомился»') : detail.has_standalone_test ? 'Тест' : 'Кнопка «Ознакомился»'}</b><span className="review-confirmation-state">{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || 'Подтверждено' : 'Не подтверждено'}</span></div>
         {detail.target_type === 'course' && <><div><small>{detail.required_total ? 'Обязательные элементы' : 'Просмотрено материалов'}</small><b>{detail.progress_done} из {detail.progress_total} · {detail.progress_total ? Math.round(100 * detail.progress_done / detail.progress_total) : 0}%</b></div>
           <div><small>Курс обновлён</small><b>{when(detail.course_updated_at || null)}</b></div></>}
       </div>
@@ -123,15 +123,15 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
       <div className="review-detail-actions">{pendingReview
         ? <button className="primary" onClick={() => onOpenReview(pendingReview)}>Проверить ответ</button>
         : <button className="primary" disabled={isClosed} title={isClosed ? 'Назначение уже закрыто' : undefined}
-          onClick={() => choose('remind')}>Напомнить сотруднику</button>}
+          onClick={() => choose('remind')}>Напомнить о прохождении</button>}
         <details><summary>Все действия</summary><div>
           {isClosed && <p>Назначение закрыто: изменение срока, напоминание и решения недоступны.</p>}
-          <button disabled={isClosed} onClick={() => choose('due')}>Изменить срок</button>
-          <button disabled={isClosed} onClick={() => choose('remind')}>Напомнить сотруднику</button>
+          <button disabled={isClosed} onClick={() => choose('due')}>Изменить срок назначения</button>
+          <button disabled={isClosed} onClick={() => choose('remind')}>Напомнить о прохождении</button>
           {detail.attempts.filter(row => row.review_id).map(row => <button key={row.id}
             onClick={() => onOpenReview(row.review_id!)}>Ответы попытки № {row.attempt_no}</button>)}
-          <button disabled={isClosed} onClick={() => choose('confirm')}>Подтвердить вручную</button>
-          <button disabled={isClosed} onClick={() => choose('exempt')}>Освободить</button>
+          <button disabled={isClosed} onClick={() => choose('confirm')}>Подтвердить прохождение вручную</button>
+          <button disabled={isClosed} onClick={() => choose('exempt')}>Освободить от прохождения</button>
           {detail.has_standalone_test && <button disabled={isClosed} onClick={() => choose('attempt')}>Выдать дополнительную попытку теста</button>}
           <button onClick={() => document.getElementById('review-attempt-history')?.scrollIntoView()}>Открыть историю попыток</button>
           <button onClick={() => document.getElementById('review-assignment-history')?.scrollIntoView()}>Открыть историю действий</button>

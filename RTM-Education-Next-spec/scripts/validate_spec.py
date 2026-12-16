@@ -26,31 +26,32 @@ for file in REQUIRED:
     if not p.is_file():errors.append('Missing required: '+file)
     elif p.stat().st_size<80:errors.append('Suspiciously empty: '+file)
 trace=(DOC/'REQUIREMENTS_TRACEABILITY.md').read_text(encoding='utf-8')
-rows=re.findall(r'^\| (REQ-\d{3}) \| ([^|]+) \| ([^|]+) \| (APPROVED(?:-CONCEPT)?|OPEN|SUPERSEDED) \| \[([^\]]+)\]\(([^)]+)\) \| ([^|]+) \|$',trace,re.M)
+rows=re.findall(r'^\| (REQ-\d{3}) \| ([^|]+) \| ([^|]+) \| (APPROVED(?:-CONCEPT)?|OPEN|SUPERSEDED) \| ((?:\[[^\]]+\]\([^)]+\)(?:, )?)+) \| ([^|]+) \|$',trace,re.M)
 ids=[r[0] for r in rows]
 if len(ids)<205:errors.append(f'Expected at least 205 requirement rows, got {len(ids)}')
 if len(ids)!=len(set(ids)):errors.append('Duplicate REQ IDs')
 expected=[f'REQ-{i:03d}' for i in range(1,len(ids)+1)]
 if ids!=expected:errors.append('REQ IDs missing or out of sequence')
-for rid,src,desc,status,shown,rel,check in rows:
-    p=(DOC/rel).resolve()
-    if not p.is_file():errors.append(f'{rid}: target not found: {rel}')
-    elif rid not in p.read_text(encoding='utf-8'):
-        errors.append(f'{rid}: not cross-linked from target {rel}')
+for rid,src,desc,status,links,check in rows:
+    for rel in re.findall(r'\[[^\]]+\]\(([^)]+)\)', links):
+        p=(DOC/rel).resolve()
+        if not p.is_file():errors.append(f'{rid}: target not found: {rel}')
+        elif rid not in p.read_text(encoding='utf-8'):
+            errors.append(f'{rid}: not cross-linked from target {rel}')
     if not src or not check:errors.append(f'{rid}: no provenance/check')
 
 # Every referenced QA must exist. Every OPEN requirement must point to one exact
 # OPEN ID, and every current OPEN question must have a trace row.
 quality=(DOC/'QUALITY_AND_TEST_MATRIX.md').read_text(encoding='utf-8')
 qa_ids=set(re.findall(r'^\| (QA-\d{3}) \|',quality,re.M))
-for rid,src,desc,status,shown,rel,check in rows:
+for rid,src,desc,status,links,check in rows:
     for qa in re.findall(r'QA-\d{3}',check):
         if qa not in qa_ids:errors.append(f'{rid}: missing acceptance scenario {qa}')
     if status=='OPEN' and not re.fullmatch(r'OPEN-\d{3}',check.strip()):
         errors.append(f'{rid}: OPEN row must reference one OPEN ID, got {check.strip()}')
 open_text=(DOC/'OPEN_QUESTIONS.md').read_text(encoding='utf-8')
 open_ids=set(re.findall(r'^\| (OPEN-\d{3}) \|',open_text,re.M))
-trace_open_ids={r[6].strip() for r in rows if r[3]=='OPEN'}
+trace_open_ids={r[5].strip() for r in rows if r[3]=='OPEN'}
 for oid in sorted(open_ids-trace_open_ids):errors.append(f'{oid}: no OPEN requirement row')
 for oid in sorted(trace_open_ids-open_ids):errors.append(f'{oid}: trace references missing OPEN question')
 expected_open={'OPEN-036','OPEN-039','OPEN-040','OPEN-018','OPEN-019','OPEN-020'}
