@@ -112,8 +112,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
         <div><small><Layers3 size={15} />Кампания</small><b>{detail.campaign_title}</b></div>
         <div><small><Users size={15} />Проверяющие</small><b>{detail.reviewer_names.length ? detail.reviewer_names.join(', ') : 'Не назначены'}</b></div>
         <div><small><ShieldCheck size={15} />Способ подтверждения</small><b>{detail.target_type === 'course' ? (detail.sections.some(section => section.items.some(item => item.kind === 'test')) ? (detail.sections.some(section => section.items.some(item => item.kind === 'article')) ? 'Тест и кнопка «Ознакомился»' : 'Тест') : 'Кнопка «Ознакомился»') : detail.has_standalone_test ? 'Тест' : 'Кнопка «Ознакомился»'}</b><span className="review-confirmation-state">{detail.confirmation_method ? confirmationNames[detail.confirmation_method] || 'Подтверждено' : 'Не подтверждено'}</span></div>
-        {detail.target_type === 'course' && <><div><small>{detail.required_total ? 'Обязательные элементы' : 'Просмотрено материалов'}</small><b>{detail.progress_done} из {detail.progress_total} · {detail.progress_total ? Math.round(100 * detail.progress_done / detail.progress_total) : 0}%</b></div>
-          <div><small>Курс обновлён</small><b>{when(detail.course_updated_at || null)}</b></div></>}
+        {detail.target_type === 'course' && <div><small>{detail.required_total ? 'Обязательные элементы' : 'Просмотрено материалов'}</small><b>{detail.progress_done} из {detail.progress_total} · {detail.progress_total ? Math.round(100 * detail.progress_done / detail.progress_total) : 0}%</b></div>}
       </div>
       {detail.sections.length > 0 && <div className="review-course-program"><h3>Программа курса</h3>{detail.sections.map(section =>
         <div key={section.id}><h4>{section.title}</h4>{section.items.map(item => <div key={item.id} className="review-program-item">

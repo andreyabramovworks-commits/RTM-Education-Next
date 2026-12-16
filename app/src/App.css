@@ -488,3 +488,19 @@ header .switch-view{border-radius:999px!important;padding:11px 18px;background:l
 .course-editor-main>.heading>div:first-child>p{margin-top:9px;margin-left:4px;line-height:1.55}
 @media(max-width:560px){.learning-detail-header .learning-detail-heading{width:100%}.learning-sections .panel{padding:16px 18px}}
 .app-dialog-overlay{z-index:1300}
+
+/* Campaign employees belong directly to the expanded campaign table. */
+.review-campaign-detail>.table{border:1px solid #e9d9cb;border-radius:22px;overflow:hidden;background:#fbf7f3}
+.review-campaign-detail>.table>table{border-collapse:separate;border-spacing:0}
+.review-campaign-row>td{padding:18px 22px 22px;background:#fbf7f3}
+.review-campaign-people-row>td{padding:0 16px 16px!important;border:0;background:#fbf7f3!important}
+.review-campaign-people{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.review-campaign-people .table{margin:0;border:1px solid #e7d8ca;border-radius:20px;overflow:auto;background:#fffdfa;box-shadow:0 5px 15px #50351e0c}
+.review-campaign-people .table th:first-child{border-top-left-radius:19px}.review-campaign-people .table th:last-child{border-top-right-radius:19px}
+.review-campaign-people .table tbody tr:last-child td{border-bottom:0}
+.review-campaign-people .review-count{margin:9px 2px 0;color:#76675b}
+.review-card-dialog .review-detail-grid{background:transparent;gap:0;border:1px solid #eadbcc;border-radius:24px;overflow:hidden}
+.review-card-dialog .review-detail-grid>div{border-right:1px solid #eadbcc;border-bottom:1px solid #eadbcc;background:#fffdfa}
+@media(min-width:1001px){.review-card-dialog .review-detail-grid>div:nth-child(4n){border-right:0}.review-card-dialog .review-detail-grid>div:nth-last-child(-n+4){border-bottom:0}}
+@media(min-width:561px) and (max-width:1000px){.review-card-dialog .review-detail-grid>div:nth-child(2n){border-right:0}.review-card-dialog .review-detail-grid>div:nth-last-child(-n+2){border-bottom:0}}
+@media(max-width:560px){.review-card-dialog .review-detail-grid>div{border-right:0}.review-card-dialog .review-detail-grid>div:last-child{border-bottom:0}.review-campaign-people-row>td{padding:0 10px 12px!important}}
