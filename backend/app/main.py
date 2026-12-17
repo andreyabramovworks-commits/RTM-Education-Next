@@ -17,6 +17,7 @@ from app.settings import router as settings_router
 from app.google_reader import router as google_reader_router
 from app.profile import router as profile_router
 from app.review_center import router as review_center_router
+from app.review_statistics import router as review_statistics_router
 
 app = FastAPI(title="RTM Education Next")
 app.include_router(auth_router)
@@ -35,6 +36,7 @@ app.include_router(settings_router)
 app.include_router(google_reader_router)
 app.include_router(profile_router)
 app.include_router(review_center_router)
+app.include_router(review_statistics_router)
 
 
 @app.get("/health")

@@ -164,6 +164,24 @@ def test_review_center_separates_campaigns_and_deduplicates_employees():
         course_detail = client.get(f"/admin/review-center/assignments/{course_assignment.id}", headers=headers).json()
         assert course_detail["required_done"] == 1 and course_detail["required_total"] == 2
         assert course_detail["course_updated_at"]
+        history = client.get("/admin/review-center/statistics", headers=headers,
+            params={"context": "materials", "search": str(marker)})
+        assert history.status_code == 200, history.text
+        assert history.json()["summary"]["assigned"] == 3
+        assert history.json()["summary"]["completed"] == 1
+        assert history.json()["total"] == 1
+        by_person = client.get("/admin/review-center/statistics", headers=headers,
+            params={"context": "materials", "group": "employees", "search": str(marker)}).json()
+        assert by_person["total"] == 2
+        history_rows = client.get("/admin/review-center/statistics/assignments", headers=headers,
+            params={"context": "materials", "target_id": str(target_id),
+                    "target_type": "article_revision"})
+        assert history_rows.status_code == 200, history_rows.text
+        assert history_rows.json()["total"] == 3
+        evidence = client.get(f'/admin/review-center/statistics/assignments/{completed_row["id"]}', headers=headers)
+        assert evidence.status_code == 200, evidence.text
+        assert evidence.json()["completed_at"] and evidence.json()["snapshot_available"] is False
+        assert evidence.json()["confirmation_method"] == "button"
     finally:
         with SessionLocal() as db:
             db.execute(delete(OutboxJob).where(OutboxJob.payload["assignment_id"].astext.in_(

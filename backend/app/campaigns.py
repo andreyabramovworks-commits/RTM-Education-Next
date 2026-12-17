@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_employee
 from app.db import get_db
 from app.knowledge import require_active_folder
-from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, Department, Employee, FolderArticle, OutboxJob, TestDefinition, TestQuestion
+from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, CourseItem, CourseSection, Department, Employee, FolderArticle, OutboxJob, TestDefinition, TestQuestion
 from app.permissions import ROLE_RANK, require_role
 from app.task_templates import render_task, validate_template
 
@@ -104,8 +104,36 @@ def campaign_target_title(db: Session, campaign: AssignmentCampaign) -> str:
 def create_assignment(db: Session, campaign: AssignmentCampaign, employee: Employee,
                       now: datetime, source: dict) -> Assignment:
     due_at = now + timedelta(days=campaign.due_days) if campaign.due_mode == "relative" else campaign.due_at
+    snapshot = {"target_title": campaign_target_title(db, campaign),
+        "campaign_title": campaign.title,
+        "employee_name": f"{employee.first_name} {employee.last_name}".strip(),
+        "bitrix_id": employee.bitrix_id,
+        "position": employee.position,
+        "department_ids": list(employee.department_ids or []),
+        "photo_url": employee.photo_url,
+        "assigned_at": now.isoformat()}
+    if campaign.target_type == "article_revision":
+        revision = db.get(ArticleRevision, campaign.target_id)
+        if revision:
+            snapshot["revision_number"] = revision.revision_no
+            snapshot["revision_date"] = revision.revision_date.isoformat()
+    elif campaign.target_type == "course":
+        sections = db.scalars(select(CourseSection).where(CourseSection.course_id == campaign.target_id)
+            .order_by(CourseSection.position)).all()
+        items = db.scalars(select(CourseItem).where(CourseItem.course_id == campaign.target_id)
+            .order_by(CourseItem.section_id, CourseItem.position)).all()
+        articles = {row.id: row.title for row in db.scalars(select(Article).where(
+            Article.id.in_([item.article_id for item in items if item.article_id]))).all()}
+        tests = {row.id: row.title for row in db.scalars(select(TestDefinition).where(
+            TestDefinition.id.in_([item.test_id for item in items if item.test_id]))).all()}
+        snapshot["sections"] = [{"id": str(section.id), "title": section.title,
+            "items": [{"id": str(item.id), "kind": item.kind,
+                "title": articles.get(item.article_id, "Статья") if item.article_id else tests.get(item.test_id, "Тест"),
+                "required": item.required} for item in items if item.section_id == section.id]}
+            for section in sections]
     assignment = Assignment(campaign_id=campaign.id, employee_id=employee.id,
-        status="not_started", assigned_at=now, due_at=due_at, recipient_source=source)
+        status="not_started", assigned_at=now, due_at=due_at, recipient_source=source,
+        history_snapshot=snapshot)
     db.add(assignment)
     db.flush()
     if campaign.notify_enabled:

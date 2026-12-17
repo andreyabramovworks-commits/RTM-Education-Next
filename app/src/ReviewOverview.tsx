@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import GlassSelect from './GlassSelect'
 import ReviewAssignment from './ReviewAssignment'
+import ReviewStatistics from './ReviewStatistics'
 
 type Domain = 'materials' | 'courses'
 type Group = 'targets' | 'employees'
@@ -86,6 +87,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
 }) {
   const [saved] = useState(() => savedFilters(context))
   const [group, setGroup] = useState<Group>(saved.group === 'employees' ? 'employees' : 'targets')
+  const [scope, setScope] = useState<'active' | 'statistics'>('active')
   const [expandedTargetId, setExpandedTargetId] = useState<string | null>(null)
   const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null)
   const [campaignAssignments, setCampaignAssignments] = useState<AssignmentPage | null>(null)
@@ -134,6 +136,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
   }, [context])
 
   useEffect(() => {
+    if (scope === 'statistics') return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ context, group, search, limit: String(PAGE), offset: String(offset) })
@@ -152,10 +155,10 @@ export default function ReviewOverview({ context, onOpenReview }: {
         .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     }, search ? 250 : 0)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [context, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, offset])
+  }, [context, scope, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, offset])
 
   useEffect(() => {
-    if (!selection) return
+    if (!selection || scope === 'statistics') return
     const controller = new AbortController()
     const params = new URLSearchParams({ context, limit: String(PAGE), offset: String(assignmentOffset), search })
     params.set(selection.group === 'targets' ? 'campaign_id' : 'employee_id', selection.id)
@@ -172,10 +175,10 @@ export default function ReviewOverview({ context, onOpenReview }: {
       .then(value => { setAssignments(value); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [context, selection, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, assignmentOffset, refresh])
+  }, [context, scope, selection, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, assignmentOffset, refresh])
 
   useEffect(() => {
-    if (!expandedCampaignId) return
+    if (!expandedCampaignId || scope === 'statistics') return
     const controller = new AbortController()
     if (campaignOffset === 0) setCampaignAssignments(null)
     const params = new URLSearchParams({ context, campaign_id: expandedCampaignId, limit: '100', offset: String(campaignOffset) })
@@ -183,16 +186,17 @@ export default function ReviewOverview({ context, onOpenReview }: {
       .then(value => setCampaignAssignments(current => campaignOffset && current ? { ...value, rows: [...current.rows, ...value.rows] } : value))
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [context, expandedCampaignId, campaignOffset, refresh])
+  }, [context, scope, expandedCampaignId, campaignOffset, refresh])
 
   function switchGroup(value: Group) { setOverview(null); setGroup(value); setSelection(null); setSelectedAssignment(null); setExpandedTargetId(null); setExpandedCampaignId(null); setOffset(0); setAssignmentOffset(0) }
   function reset() { setSearch(''); setDepartmentId(''); setStatus(''); setTargetType(''); setDueFrom(''); setDueTo(''); setProgressBand(''); setReviewerId(''); setRevisionNumber(''); setConfirmationMethod(''); setOffset(0); setAssignmentOffset(0); setSelection(null); setSelectedAssignment(null) }
   function resetPages() { setOffset(0); setAssignmentOffset(0); setAssignments(null) }
 
+  if (scope === 'statistics') return <ReviewStatistics context={context} onActive={() => setScope('active')} onOpenReview={onOpenReview} />
   return <div className="review-overview">
     <div className="review-view-switches"><div className="review-campaign-scope" aria-label="Состояние кампаний">
       <button className="active" aria-current="page">Активные</button>
-      <button disabled title="Просмотр завершённых кампаний появится в следующей версии">Завершённые · скоро</button>
+      <button onClick={() => setScope('statistics')}>Статистика</button>
     </div>
     <div className="review-group-tabs" aria-label="Группировка проверок">
       <button className={group === 'targets' ? 'active' : ''} onClick={() => switchGroup('targets')}>

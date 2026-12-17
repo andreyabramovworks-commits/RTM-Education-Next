@@ -244,6 +244,7 @@ class Assignment(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recipient_source: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    history_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
 class MediaWatchProgress(Base):

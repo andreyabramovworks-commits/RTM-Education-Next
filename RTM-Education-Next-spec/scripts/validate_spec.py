@@ -54,7 +54,7 @@ open_ids=set(re.findall(r'^\| (OPEN-\d{3}) \|',open_text,re.M))
 trace_open_ids={r[5].strip() for r in rows if r[3]=='OPEN'}
 for oid in sorted(open_ids-trace_open_ids):errors.append(f'{oid}: no OPEN requirement row')
 for oid in sorted(trace_open_ids-open_ids):errors.append(f'{oid}: trace references missing OPEN question')
-expected_open={'OPEN-036','OPEN-039','OPEN-040','OPEN-018','OPEN-019','OPEN-020'}
+expected_open={'OPEN-039','OPEN-040','OPEN-018','OPEN-019','OPEN-020'}
 if open_ids!=expected_open:errors.append(f'Current OPEN set differs: missing={sorted(expected_open-open_ids)}, extra={sorted(open_ids-expected_open)}')
 for rid in ('REQ-131','REQ-188','REQ-189'):
     row=next((r for r in rows if r[0]==rid),None)
