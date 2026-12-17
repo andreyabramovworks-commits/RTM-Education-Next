@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import BackButton from './BackButton'
+import { CircleCheckBig, Clock3, RotateCcw } from 'lucide-react'
 import { appConfirm } from './AppDialog'
 
 type Question = { id: string; kind: 'single' | 'multiple' | 'free_text'; prompt: string; required: boolean; image_asset_id: string | null; options: { id: string; text: string; image_asset_id: string | null }[]; answer: Record<string, unknown> | null; correction_required: boolean; review_comment: string | null }
 type Attempt = { id: string; attempt_no: number; status: string; deadline_at: string | null; correction_deadline_at: string | null; questions: Question[] }
 const api = '/education-next/api'
 
-export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest = false, title, onDone }: {
-  assignmentId: string; itemId?: string; standaloneTest?: boolean; title: string; onDone: () => void
+export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest = false, title }: {
+  assignmentId: string; itemId?: string; standaloneTest?: boolean; title: string
 }) {
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [answers, setAnswers] = useState<Record<string, { option_ids?: string[]; text?: string }>>({})
@@ -63,7 +63,10 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   return <div className="test-attempt">
     <h2>{title}</h2>
     {error && <div className="error" role="alert">{error}</div>}
-    {outcome && <div className="panel test-attempt-intro"><p>{outcome}</p><div className="test-attempt-actions"><BackButton label={itemId ? 'К программе курса' : 'К обновлению'} onClick={onDone} />{outcome === 'Тест не сдан.' && <button className="primary" onClick={begin}>Новая попытка</button>}</div></div>}
+    {outcome && <section className={`test-outcome ${outcome === 'Тест сдан.' ? 'test-outcome-passed' : ''}`} role="status">
+      <span className="test-outcome-icon" aria-hidden="true">{outcome === 'Тест сдан.' ? <CircleCheckBig size={30} /> : outcome.startsWith('Ответы отправлены') ? <Clock3 size={30} /> : <RotateCcw size={30} />}</span>
+      <div><h3>{outcome === 'Тест сдан.' ? 'Отлично, тест сдан!' : outcome === 'Тест не сдан.' ? 'Тест пока не сдан' : 'Ответы отправлены'}</h3><p>{outcome === 'Тест сдан.' ? 'Результат сохранён. Вы можете вернуться к обучению.' : outcome === 'Тест не сдан.' ? 'Проверьте доступные попытки и попробуйте ещё раз.' : 'Преподаватель проверит ответы. Результат появится в назначении.'}</p>{outcome === 'Тест не сдан.' && <button className="primary" onClick={begin}>Начать новую попытку</button>}</div>
+    </section>}
     {!attempt && !outcome && <div className="panel test-attempt-intro"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" disabled={busy} onClick={begin}>Начать тест</button></div>}
     {attempt && <>
       <p className="test-attempt-progress">Попытка № {attempt.attempt_no}{attempt.status === 'returned' && attempt.correction_deadline_at ? ` · Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? ` · До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>

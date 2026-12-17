@@ -50,7 +50,7 @@ async function call<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export default function ReviewPanel() {
+export default function ReviewPanel({ initialReviewId, onClose }: { initialReviewId?: string; onClose?: () => void } = {}) {
   const [context, setContext] = useState<'actions' | 'courses' | 'materials'>('courses')
   const [rows, setRows] = useState<QueueRow[]>([])
   const [selected, setSelected] = useState<Review | null>(null)
@@ -70,6 +70,8 @@ export default function ReviewPanel() {
     try { const value = await call<Review>(`/reviews/${id}`); setSelected(value); setDraft(value.draft || {}) }
     catch (e) { setError((e as Error).message) }
   }
+
+  useEffect(() => { if (initialReviewId) void open(initialReviewId) }, [initialReviewId])
 
   async function claim() {
     if (!selected) return
@@ -123,7 +125,7 @@ export default function ReviewPanel() {
         <div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначение</th><th>Тест</th><th>Статус</th><th>Поступило</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} tabIndex={0} onClick={() => open(row.id)} onKeyDown={e => { if (e.key === 'Enter') open(row.id) }}><td>{row.learner_name}</td><td>{row.campaign_title}</td><td>{row.test_title}</td><td>{row.status === 'claimed' ? 'В работе' : 'Ожидает'}</td><td>{new Date(row.created_at).toLocaleString('ru-RU')}</td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty">Новых ответов нет.</div>}</div>
       </section>
     </> : <>
-      <BackButton label="К списку" onClick={() => setSelected(null)} />
+      <BackButton label={onClose ? 'К карточке сотрудника' : 'К списку'} onClick={() => { if (onClose) onClose(); else setSelected(null) }} />
       <div className="heading"><div><h1>{selected.learner_name}</h1><p>{selected.campaign_title} · {selected.test_title}</p></div>{selected.status === 'pending' && <button className="primary" disabled={busy} onClick={claim}>Взять в работу</button>}</div>
       {selected.status === 'claimed' && <div className="review-questions">{selected.questions.map((question, index) => <QuestionReview key={question.id} question={question} number={index + 1} editable={question.kind === 'free_text'} decision={draft[question.id]} onDecision={value => setDraft(current => ({ ...current, [question.id]: value }))} />)}
         {rejected && <div className="panel"><h2>Что вернуть сотруднику</h2><label><input type="radio" checked={returnMode === 'answer_correction'} onChange={() => setReturnMode('answer_correction')} /> Исправить только отклонённые ответы в этой попытке</label><label><input type="radio" checked={returnMode === 'full_retake'} onChange={() => setReturnMode('full_retake')} /> Пройти тест заново</label>{returnMode === 'full_retake' && <div className="allowance"><p>Если лимит попыток исчерпан, укажите причину и выдайте одну дополнительную попытку перед возвратом.</p><input aria-label="Причина дополнительной попытки" value={allowanceReason} onChange={e => setAllowanceReason(e.target.value)} placeholder="Причина дополнительной попытки" /><button disabled={busy || allowanceReason.trim().length < 10} onClick={grantAttempt}>Выдать попытку</button></div>}</div>}

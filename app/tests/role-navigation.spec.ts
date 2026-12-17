@@ -849,6 +849,7 @@ test('learner opens a course test and sees questions, answer images and styled c
           { id: 'option-2', text: 'Второй вариант', image_asset_id: null },
         ], answer: null, correction_required: false, review_comment: null }],
     } })
+    if (path.endsWith('/my/attempts/attempt-1/submit')) return route.fulfill({ json: { status: 'passed', correct_count: 1, auto_count: 1 } })
     if (path.includes('/media/')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" />' })
     return route.fulfill({ json: [] })
   })
@@ -859,6 +860,7 @@ test('learner opens a course test and sees questions, answer images and styled c
   await page.getByRole('button', { name: 'Начать тест' }).click()
   await expect(page.getByRole('heading', { name: 'Выберите правильный ответ' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Изображение вопроса 1' })).toBeVisible()
+  expect(parseFloat(await page.locator('.test-attempt-question-image').evaluate(node => getComputedStyle(node).marginBottom))).toBeGreaterThanOrEqual(20)
   const first = page.getByRole('radio', { name: /Первый вариант/ })
   await expect(first).toBeVisible()
   await expect(page.getByRole('img', { name: 'Изображение варианта 1' })).toBeVisible()
@@ -870,6 +872,10 @@ test('learner opens a course test and sees questions, answer images and styled c
   await expect(page.getByRole('radio', { name: /Второй вариант/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
   await page.screenshot({ path: 'test-results/learner-test-mobile.png', fullPage: true })
+  await page.getByRole('button', { name: 'Отправить ответы' }).click()
+  await page.getByRole('dialog', { name: 'Подтвердите действие' }).getByRole('button', { name: 'Подтвердить' }).click()
+  await expect(page.getByRole('heading', { name: 'Отлично, тест сдан!' })).toBeVisible()
+  await expect(page.locator('.test-attempt').getByRole('button', { name: 'Назад' })).toHaveCount(0)
 })
 
 test('standalone article connects video watch after assignment start', async ({ page }) => {
@@ -998,7 +1004,15 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
         task_description: 'Откройте приложение и пройдите курс до 02.12.2026.' }],
     } })
     if (path.endsWith('/admin/campaigns/campaign-1/launch')) { launched = true; return route.fulfill({ json: { id: 'campaign-1', title: 'Вводный курс', status: 'active', recipient_count: 1 } }) }
-    if (path.endsWith('/admin/campaigns/campaign-1/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', employee_name: 'Ученик', employee_bitrix_id: 73, status: 'not_started', due_at: null, is_overdue: false }] })
+    if (path.endsWith('/admin/campaigns/campaign-1/assignments')) return route.fulfill({ json: [{ id: 'assignment-1', employee_name: 'Ученик', employee_bitrix_id: 73, photo_url: 'https://example.com/avatar.png', status: 'in_progress', due_at: null, is_overdue: false }] })
+    if (path.endsWith('/admin/review-center/assignments/assignment-1')) return route.fulfill({ json: {
+      id: 'assignment-1', employee_name: 'Ученик', bitrix_id: 73, photo_url: null, position: null,
+      campaign_id: 'campaign-1', campaign_title: 'Вводный курс', reviewer_names: [], confirmation_method: null,
+      target_title: 'Вводный курс', target_type: 'course', status: 'in_progress', is_overdue: false,
+      assigned_at: '2026-12-16T10:00:00Z', due_at: null, completed_at: null, revision_number: null,
+      revision_date: null, required_total: 0, required_done: 0, progress_total: 0, progress_done: 0,
+      sections: [], attempts: [], history: [],
+    } })
     if (path.endsWith('/admin/campaigns/campaign-1/delivery')) return route.fulfill({ json: { jobs: [], counts: { pending: 0, sent: 0, failed: 0 } } })
     return route.fulfill({ json: [] })
   })
@@ -1023,6 +1037,13 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await page.getByRole('row', { name: /Вводный курс Активна 1 Открыть/ }).getByRole('button', { name: 'Открыть' }).click()
   await page.getByRole('button', { name: 'Показать назначения' }).click()
   await expect(page.getByRole('cell', { name: 'Ученик' })).toBeVisible()
+  await expect(page.locator('.campaign-assignment-table')).toContainText('В процессе')
+  await expect(page.locator('.campaign-assignment-table .campaign-avatar img')).toHaveAttribute('src', 'https://example.com/avatar.png')
+  await expect(page.getByRole('button', { name: 'Статус доставки' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Карточка сотрудника' })).toBeVisible()
+  await page.getByRole('button', { name: 'Карточка сотрудника' }).click()
+  await expect(page.getByRole('dialog', { name: 'Карточка сотрудника' })).toContainText('Ученик')
+  await expect(page.getByRole('dialog', { name: 'Карточка сотрудника' })).toContainText('Вводный курс')
 })
 
 test('teacher enables new employee intake on an active department campaign', async ({ page }) => {

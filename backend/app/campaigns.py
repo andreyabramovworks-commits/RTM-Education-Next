@@ -356,7 +356,7 @@ def list_campaign_assignments(campaign_id: uuid.UUID, db: Session = Depends(get_
     rows = db.execute(select(Assignment, Employee).join(Employee, Employee.id == Assignment.employee_id)
         .where(Assignment.campaign_id == campaign_id).order_by(Employee.last_name, Employee.first_name)).all()
     return [{"id": str(assignment.id), "employee_name": f"{person.first_name} {person.last_name}".strip(),
-             "employee_bitrix_id": person.bitrix_id, "status": assignment.status,
+             "employee_bitrix_id": person.bitrix_id, "photo_url": person.photo_url, "status": assignment.status,
              "due_at": assignment.due_at.isoformat() if assignment.due_at else None,
              "is_overdue": bool(assignment.due_at and assignment.due_at < datetime.now(timezone.utc)
                  and assignment.status not in ("completed", "exempted", "cancelled"))}

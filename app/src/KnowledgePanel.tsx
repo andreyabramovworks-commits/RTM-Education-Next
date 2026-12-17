@@ -60,7 +60,21 @@ function GrantSelect({ label, value, options, onChange, searchable = false, valu
     return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); window.removeEventListener('resize', scroll); window.removeEventListener('scroll', scroll, true) }
   }, [open])
   const visible = searchable ? options.filter(option => option.label.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru'))) : options
-  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={() => { if (!open && root.current) { const box = root.current.getBoundingClientRect(); setPosition({ top: box.bottom + 5, left: box.left, width: box.width, maxHeight: Math.max(120, window.innerHeight - box.bottom - 14) }); setSearch('') } setOpen(!open) }}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
+  function toggleOpen() {
+    if (!open && root.current) {
+      const box = root.current.getBoundingClientRect()
+      const width = Math.min(Math.max(box.width, label === 'Статус' ? 270 : box.width), window.innerWidth - 24)
+      const below = window.innerHeight - box.bottom - 12
+      const above = box.top - 12
+      const placeAbove = below < 220 && above > below
+      const maxHeight = Math.min(320, Math.max(120, placeAbove ? above : below))
+      setPosition({ top: placeAbove ? Math.max(12, box.top - maxHeight - 5) : box.bottom + 5,
+        left: Math.max(12, Math.min(box.left, window.innerWidth - width - 12)), width, maxHeight })
+      setSearch('')
+    }
+    setOpen(!open)
+  }
+  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={toggleOpen}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
 }
 
 function EmployeeAvatar({ person }: { person: GrantEmployee }) {
