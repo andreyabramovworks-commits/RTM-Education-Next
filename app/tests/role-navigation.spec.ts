@@ -235,6 +235,47 @@ test('editor saves a knowledge article with structured text', async ({ page }) =
   await expect.poll(() => JSON.stringify(savedBody)).toContain('"indentLevel":1')
 })
 
+test('article editor keeps headings and ordinary paragraphs together', async ({ page }) => {
+  let savedBody: { content?: { type: string; content?: { text?: string }[] }[] } | undefined
+  const article = { id: 'article-headings', folder_id: 'folder-1', title: 'Инструкция', summary: '',
+    body: { type: 'doc', content: [{ type: 'paragraph' }] }, row_version: 1 }
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
+    if (path.endsWith('/admin/knowledge') && route.request().method() === 'GET') return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Регламенты', description: '' }], articles: [article],
+    } })
+    if (path.endsWith('/admin/knowledge/articles/article-headings') && route.request().method() === 'PUT') {
+      savedBody = route.request().postDataJSON().body
+      return route.fulfill({ json: { ...article, body: savedBody, row_version: 2 } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'База знаний' }).click()
+  await page.getByRole('button', { name: 'Папка Регламенты', exact: true }).dblclick()
+  await page.getByRole('button', { name: 'Статья Инструкция', exact: true }).dblclick()
+  const editor = page.locator('.article-editor [contenteditable="true"]')
+  await editor.click()
+  await page.keyboard.type('Первый заголовок')
+  await page.locator('.editor-tool-group .glass-select-trigger').first().click()
+  await page.getByRole('listbox', { name: 'Стиль абзаца' }).getByRole('option', { name: 'Заголовок 2' }).click()
+  await expect(editor.locator('h2')).toHaveText('Первый заголовок')
+  await editor.locator('h2').click()
+  await page.keyboard.press('End')
+  await page.getByRole('button', { name: 'Новый абзац' }).click()
+  await page.keyboard.type('Обычный абзац')
+  await expect(editor.locator('p').first()).toHaveText('Обычный абзац')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Второй заголовок')
+  await page.locator('.editor-tool-group .glass-select-trigger').first().click()
+  await page.getByRole('listbox', { name: 'Стиль абзаца' }).getByRole('option', { name: 'Заголовок 3' }).click()
+  await expect(editor.locator('h3')).toHaveText('Второй заголовок')
+  await page.getByRole('button', { name: 'Сохранить статью' }).click()
+  await expect.poll(() => savedBody?.content?.filter(node => node.content?.some(child => child.text?.trim())).map(node => node.type)).toEqual(['heading', 'paragraph', 'heading'])
+})
+
 test('editor uploads and saves an image inside an article', async ({ page }) => {
   let savedBody: unknown
   const article = { id: 'article-image', folder_id: 'folder-1', title: 'Схема', summary: '',
@@ -941,8 +982,11 @@ test('optional course counts an opened article and waits for explicit completion
   const titleBox = await page.getByRole('heading', { name: 'Свободный курс' }).boundingBox()
   expect(backBox && titleBox && Math.abs(titleBox.x - backBox.x) < 24 && titleBox.y >= backBox.y + backBox.height).toBeTruthy()
   await expect(page.getByText('Просмотрено материалов: 0 из 1')).toBeVisible()
-  await expect(page.locator('.learning-meta span')).toHaveText(['В процессе', 'Срок: 18.12.2026', 'Просмотрено материалов: 0 из 1'])
-  await expect(page.locator('.learning-meta')).not.toContainText('16:36:26')
+  await expect(page.locator('.learning-revision-state span')).toHaveText(['В процессе', 'Срок: 18.12.2026', 'Просмотрено материалов: 0 из 1'])
+  await expect(page.locator('.learning-revision-state')).not.toContainText('16:36:26')
+  const headingBox = await page.locator('.learning-detail-heading').boundingBox()
+  const factsBox = await page.locator('.learning-revision-state').boundingBox()
+  expect(headingBox && factsBox && factsBox.x > headingBox.x + headingBox.width - 1).toBeTruthy()
   await expect(page.locator('.crumb')).toHaveCount(0)
   await page.getByRole('button', { name: /Статья Материал/ }).click()
   await expect(page.getByRole('heading', { name: 'Свободный курс' })).toHaveCount(0)
@@ -951,7 +995,10 @@ test('optional course counts an opened article and waits for explicit completion
   await expect(page.getByRole('button', { name: 'Завершить курс' })).toBeVisible()
   await expect(page.getByText('В процессе', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Завершить курс' }).click()
-  await expect(page.locator('.learning-meta .learning-status')).toHaveText('Завершено')
+  await expect(page.locator('.learning-revision-state .learning-status')).toHaveText('Завершено')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.learning-revision-state span')).toHaveCount(3)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
 })
 
 test('revision test start button remains readable inside a panel', async ({ page }) => {
@@ -972,6 +1019,9 @@ test('revision test start button remains readable inside a panel', async ({ page
   await expect(page.getByRole('heading', { name: 'Обновление' })).toHaveCount(1)
   await expect(page.getByRole('heading', { name: 'Статья' })).toHaveCount(0)
   await expect(page.locator('.learning-revision-description')).toHaveText('Проверка')
+  const descriptionBox = await page.locator('.learning-revision-description').boundingBox()
+  const articleBox = await page.locator('.learning-revision .article-page').boundingBox()
+  expect(descriptionBox && articleBox && Math.abs(descriptionBox.width - articleBox.width) < 2).toBeTruthy()
   const start = page.getByRole('button', { name: 'Начать тест' })
   await expect(start).toBeVisible()
   await expect(start).toHaveCSS('color', 'rgb(255, 255, 255)')
