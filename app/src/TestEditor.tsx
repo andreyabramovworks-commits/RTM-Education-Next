@@ -123,11 +123,11 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
       </div>
       <p className="test-editor-status" role="status">Версия {test.row_version} · {busy ? 'Сохраняется…' : error ? 'Ошибка сохранения' : dirty ? 'Не сохранено' : notice || 'Сохранено'}</p>
       {preview ? <section className="panel test-editor-panel"><h2><HelpCircle size={20} /> Предпросмотр без попытки</h2>{test.questions.map((question, index) =>
-        <div className="test-question" key={question.id ?? index}><h3>{index + 1}. {question.prompt || 'Вопрос без текста'}</h3>
-          {question.image_asset_id && <img className="test-image" src={api + '/media/' + question.image_asset_id} alt={'Изображение вопроса ' + (index + 1)} />}
-          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : question.options.map((option, optionIndex) =>
-            <label key={option.id ?? optionIndex}><input disabled type={question.kind === 'single' ? 'radio' : 'checkbox'} name={'preview-' + index} /> {option.text || 'Вариант'}
-              {option.image_asset_id && <img className="test-image" src={api + '/media/' + option.image_asset_id} alt={'Изображение варианта ' + (optionIndex + 1)} />}</label>)}
+        <div className="test-preview-question" key={question.id ?? index}><h3>{index + 1}. {question.prompt || 'Вопрос без текста'}</h3>
+          {question.image_asset_id && <img className="test-preview-question-image" src={api + '/media/' + question.image_asset_id} alt={'Изображение вопроса ' + (index + 1)} />}
+          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : <div className="test-preview-options">{question.options.map((option, optionIndex) =>
+            <label className="test-preview-option" key={option.id ?? optionIndex}><input disabled type="checkbox" name={'preview-' + index} /><span>{option.text || `Вариант ${optionIndex + 1}`}</span>
+              {option.image_asset_id && <img src={api + '/media/' + option.image_asset_id} alt={'Изображение варианта ' + (optionIndex + 1)} />}</label>)}</div>}
         </div>)}</section> : <>
         <section className="panel test-editor-panel test-description-panel">
           <h2><FileText size={20} /> Описание</h2>
@@ -161,7 +161,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
             </div>
             <div className="test-question-body">
               <label className="test-question-prompt">Формулировка<textarea aria-label={'Формулировка вопроса ' + (index + 1)} placeholder="Введите текст вопроса" value={question.prompt} onChange={event => updateQuestion(index, { prompt: event.target.value })} /></label>
-              <label className="test-question-kind">Тип вопроса<GlassSelect value={question.kind} onChange={event => { const kind = event.target.value as Question['kind']; updateQuestion(index, { kind, options: kind === 'free_text' ? [] : question.options.length ? question.options : [{ text: '', correct: true }, { text: '', correct: false }] }) }}><option value="single">Один вариант</option><option value="multiple">Несколько вариантов</option><option value="free_text">Свободный текст</option></GlassSelect></label>
+              <label className="test-question-kind">Тип вопроса<GlassSelect value={question.kind} onChange={event => { const kind = event.target.value as Question['kind']; updateQuestion(index, { kind, options: kind === 'free_text' ? [] : question.options.length ? question.options : [{ text: '', correct: true }, { text: '', correct: false }] }) }}><option value="single">Один правильный ответ</option><option value="multiple">Несколько правильных ответов</option><option value="free_text">Свободный текст</option></GlassSelect></label>
               <TestImageInput value={question.image_asset_id} onChange={id => updateQuestion(index, { image_asset_id: id })} label={'Изображение вопроса ' + (index + 1)} />
             </div>
             {question.kind !== 'free_text' && <div className="test-options"><h4>Варианты ответа</h4>

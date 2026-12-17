@@ -625,6 +625,62 @@ header small{display:inline-flex;align-items:center;min-height:38px;max-width:25
   .learning-mobile-meta{margin-top:10px}
 }
 
+/* Review overview: one clear hierarchy from section to filters to summary. */
+.admin-main:has(.review-panel) {padding-top:32px}
+.review-panel>.tabs{margin-bottom:20px}
+.review-panel>.tabs button{font-size:14px;font-weight:700}
+.review-overview{margin-top:0}
+.review-view-switches{margin-bottom:20px}
+.review-filters{row-gap:12px;margin-bottom:20px}
+.review-filters>.review-search-field input,.review-filters>.glass-select .glass-select-trigger,.review-filters .review-date input{min-height:44px}
+.review-filters .review-date{gap:5px;line-height:1.35}
+.review-metrics{margin:20px 0 18px;padding:8px 10px;border-color:#e6d8ca;box-shadow:0 7px 20px #50351e0b}
+.review-metrics>div,.review-metrics .review-metric-progress{min-height:112px;padding:12px 15px}
+.review-metrics strong{font-size:25px}
+.review-metrics small{font-size:11px;line-height:1.35}
+.review-metrics .review-secondary-metrics{min-height:112px;padding:9px 12px}
+.review-secondary-metrics>span{min-height:38px}
+.review-count{margin:12px 0 12px}
+
+/* Short tactile feedback; navigation remains immediate. */
+button,a,summary,[role="button"],input[type="button"],input[type="submit"]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media(prefers-reduced-motion:no-preference){
+  .learner-main button,.learner-main a,header:has(nav[aria-label="Разделы"]) nav button{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .18s ease,transform .12s ease}
+  .learner-main :is(.learning-mobile-list,.learning-sections,.learning-revision){animation:learner-surface-in .18s ease-out both}
+  .learner-main :is(.knowledge-explorer,.profile-page){animation:learner-fade-in .18s ease-out both}
+  @keyframes learner-surface-in{from{opacity:.94;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes learner-fade-in{from{opacity:.92}to{opacity:1}}
+}
+@media(hover:none) and (prefers-reduced-motion:no-preference){
+  .learner-main button:active,header:has(nav[aria-label="Разделы"]) nav button:active{transform:scale(.985)}
+}
+@media(prefers-reduced-motion:reduce){
+  .learner-main *,header:has(nav[aria-label="Разделы"]) *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* A circular mark has the same meaning in every test: this answer is selected. */
+.test-option>.test-correct-choice[type=checkbox]{border-radius:50%}
+.test-option>.test-correct-choice[type=checkbox]:checked:after{width:8px;height:8px;border:0;border-radius:50%;background:#fff;transform:none}
+.test-attempt-option input[type=checkbox]+.test-attempt-choice{border-radius:50%}
+.test-attempt-option input[type=checkbox]:checked+.test-attempt-choice:after{width:9px;height:9px;border:0;border-radius:50%;background:#fff;transform:none}
+
+/* Preview and learner questions share the same reading rhythm. */
+.test-preview-question,.course-preview-question{margin:18px 0;padding:21px 23px;border:1px solid #e8d8ca;border-radius:22px;background:#fffdfa;box-shadow:0 6px 18px #50351e0b}
+.test-preview-question h3,.course-preview-question h3{margin:0 0 16px;font-size:17px;line-height:1.45}
+.test-preview-options,.course-preview-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:11px}
+.test-preview-option,.course-preview-option{display:grid;grid-template-columns:22px minmax(0,1fr);align-content:start;gap:8px 11px;min-height:54px;margin:0!important;padding:13px;border:1px solid #eadbd0;border-radius:17px;background:#fffaf6;font-size:13px;line-height:1.45}
+.test-preview-option input,.course-preview-option input{grid-column:1;grid-row:1;width:20px;height:20px;margin:0;appearance:none;border:2px solid #bca899;border-radius:50%;background:#fffdfa}
+.test-preview-option>span,.course-preview-option>span{grid-column:2;grid-row:1;align-self:center;overflow-wrap:anywhere}
+.test-preview-option img,.course-preview-option img{grid-column:2;grid-row:2;display:block;width:auto;max-width:100%;max-height:230px;margin:7px 0 0;border:1px solid #eee3d9;border-radius:12px;object-fit:contain;background:#f7f2ed}
+.test-preview-question-image,.course-preview-question-image,.test-attempt-question-image{display:block;width:auto;max-width:min(100%,600px);max-height:360px;margin:0 0 20px!important;border:1px solid #eadbd0;border-radius:16px;object-fit:contain;background:#f7f2ed}
+.test-attempt-question{box-shadow:0 7px 19px #50351e0d}
+.test-attempt-question h3{margin-bottom:20px}
+.test-attempt-options{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));align-items:stretch}
+.test-attempt .panel label.test-attempt-option{height:100%;padding:14px;gap:12px}
+.test-attempt-option-content{width:100%;gap:10px}
+.test-attempt-option .test-attempt-option-image{display:block;width:auto;max-width:100%;max-height:260px;margin:4px 0 0;border:1px solid #eadbd0;border-radius:12px;object-fit:contain;background:#f7f2ed}
+@media(max-width:620px){.test-preview-question,.course-preview-question{padding:17px 15px}.test-preview-options,.course-preview-options,.test-attempt-options{grid-template-columns:1fr}}
+
 .knowledge-location{align-items:center}
 .knowledge-location .knowledge-view-switch{margin-left:auto;flex:none}
 .knowledge-explorer.user .knowledge-objects.grid .knowledge-object{min-height:0;padding:16px 18px}

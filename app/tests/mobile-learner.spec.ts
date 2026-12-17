@@ -12,6 +12,11 @@ test('admin sees only learner navigation on a phone', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Админка' })).toBeHidden()
+  const tapColor = await page.getByRole('button', { name: 'Обучение' }).evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-tap-highlight-color'))
+  expect(tapColor).toBe('rgba(0, 0, 0, 0)')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const transition = await page.getByRole('button', { name: 'Обучение' }).evaluate(node => getComputedStyle(node).transitionDuration)
+  expect(Number.parseFloat(transition)).toBeLessThan(0.01)
 })
 
 test('mobile learner sees full assignment titles, status, due date and profile', async ({ page }) => {

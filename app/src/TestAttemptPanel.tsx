@@ -6,8 +6,8 @@ type Question = { id: string; kind: 'single' | 'multiple' | 'free_text'; prompt:
 type Attempt = { id: string; attempt_no: number; status: string; deadline_at: string | null; correction_deadline_at: string | null; questions: Question[] }
 const api = '/education-next/api'
 
-export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest = false, title }: {
-  assignmentId: string; itemId?: string; standaloneTest?: boolean; title: string
+export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest = false, title, hideTitle = false }: {
+  assignmentId: string; itemId?: string; standaloneTest?: boolean; title: string; hideTitle?: boolean
 }) {
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [answers, setAnswers] = useState<Record<string, { option_ids?: string[]; text?: string }>>({})
@@ -39,9 +39,10 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   }
 
   function select(question: Question, optionId: string, checked: boolean) {
-    const previous = answers[question.id]?.option_ids ?? []
-    setAnswers(current => ({ ...current, [question.id]: { option_ids: question.kind === 'single' ? [optionId]
-      : checked ? [...previous, optionId] : previous.filter(id => id !== optionId) } }))
+    setAnswers(current => {
+      const previous = current[question.id]?.option_ids ?? []
+      return { ...current, [question.id]: { option_ids: checked ? [...new Set([...previous, optionId])] : previous.filter(id => id !== optionId) } }
+    })
   }
 
   async function submit() {
@@ -61,7 +62,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   }
 
   return <div className="test-attempt">
-    <h2>{title}</h2>
+    {!hideTitle && <h2>{title}</h2>}
     {error && <div className="error" role="alert">{error}</div>}
     {outcome && <section className={`test-outcome ${outcome === 'Тест сдан.' ? 'test-outcome-passed' : ''}`} role="status">
       <span className="test-outcome-icon" aria-hidden="true">{outcome === 'Тест сдан.' ? <CircleCheckBig size={30} /> : outcome.startsWith('Ответы отправлены') ? <Clock3 size={30} /> : <RotateCcw size={30} />}</span>
@@ -76,7 +77,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
         {question.review_comment && <p className="review-comment">Комментарий преподавателя: {question.review_comment}</p>}
         {question.kind === 'free_text' ? <textarea aria-label={`Ответ на вопрос ${index + 1}`} placeholder="Введите ответ" disabled={attempt.status === 'returned' && !question.correction_required} value={answers[question.id]?.text ?? ''} onChange={e => setAnswers(current => ({ ...current, [question.id]: { text: e.target.value } }))} />
           : <div className="test-attempt-options">{question.options.length ? question.options.map((option, optionIndex) => <label className="test-attempt-option" key={option.id}>
-            <input disabled={attempt.status === 'returned'} type={question.kind === 'single' ? 'radio' : 'checkbox'} name={question.id} checked={(answers[question.id]?.option_ids ?? []).includes(option.id)} onChange={e => select(question, option.id, e.target.checked)} />
+            <input disabled={attempt.status === 'returned'} type="checkbox" name={question.id} checked={(answers[question.id]?.option_ids ?? []).includes(option.id)} onChange={e => select(question, option.id, e.target.checked)} />
             <span className="test-attempt-choice" aria-hidden="true" />
             <span className="test-attempt-option-content"><span>{option.text || `Вариант ${optionIndex + 1}`}</span>{option.image_asset_id && <img className="test-image test-attempt-option-image" src={`${api}/media/${option.image_asset_id}`} alt={`Изображение варианта ${optionIndex + 1}`} />}</span>
           </label>) : <p className="error" role="alert">У вопроса нет вариантов ответа. Сообщите редактору теста.</p>}</div>}

@@ -73,12 +73,12 @@ export default function CoursePreview({ course, onBack, onEditItem }: {
       {article && <ArticleView key={article.id} article={article} editable={false} onSave={async () => {}} />}
       {test && <section className="panel"><h2>{test.title}</h2>{test.summary && <p>{test.summary}</p>}
         <p>Время: {test.time_limit_minutes ? `${test.time_limit_minutes} мин.` : 'без ограничения'} · Попыток: {test.max_attempts} · Порог: {test.min_correct} правильных ответов.</p>
-        {test.questions.map((question, index) => <div className="test-question" key={question.id}><h3>{index + 1}. {question.prompt}</h3>
-          {question.image_asset_id && <img className="test-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}
-          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : question.options.map(option => <label key={option.id}>
-            <input disabled type={question.kind === 'single' ? 'radio' : 'checkbox'} name={`course-preview-${question.id}`} /> {option.text}
-            {option.image_asset_id && <img className="test-image" src={`${api}/media/${option.image_asset_id}`} alt="Изображение варианта" />}
-          </label>)}
+        {test.questions.map((question, index) => <div className="course-preview-question" key={question.id}><h3>{index + 1}. {question.prompt}</h3>
+          {question.image_asset_id && <img className="course-preview-question-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}
+          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : <div className="course-preview-options">{question.options.map((option, optionIndex) => <label className="course-preview-option" key={option.id}>
+            <input disabled type="checkbox" name={`course-preview-${question.id}`} /><span>{option.text || `Вариант ${optionIndex + 1}`}</span>
+            {option.image_asset_id && <img src={`${api}/media/${option.image_asset_id}`} alt={`Изображение варианта ${optionIndex + 1}`} />}
+          </label>)}</div>}
         </div>)}
       </section>}
       {(article || test) && <button className="primary" onClick={complete}>Смоделировать завершение</button>}

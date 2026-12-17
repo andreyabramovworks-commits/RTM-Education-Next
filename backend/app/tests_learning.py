@@ -220,8 +220,6 @@ def submit_attempt(attempt_id: uuid.UUID, payload: SubmitAttempt, db: Session = 
         selected = answer.get("option_ids", [])
         if not isinstance(selected, list) or not all(isinstance(value, str) for value in selected):
             raise HTTPException(422, "Invalid selected options")
-        if question.kind == "single" and len(selected) > 1:
-            raise HTTPException(422, "Single-choice accepts one option")
         if len(selected) != len(set(selected)):
             raise HTTPException(422, "Duplicate option")
         known = {option["id"] for option in question.options_snapshot}

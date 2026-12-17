@@ -93,8 +93,9 @@ def test_test_snapshot_grading_and_pending_review():
         assert all("correct" not in option for row in first.json()["questions"] for option in row["options"])
         assert all("correct_option_ids" not in row for row in first.json()["questions"])
         wrong_option = next(option["id"] for option in question["options"] if option["text"] == "Wrong")
+        correct_option = next(option["id"] for option in question["options"] if option["text"] == "Correct")
         failed = client.post(f"/my/attempts/{first.json()['id']}/submit", headers=headers["learner"], json={"answers": {
-            question["id"]: {"option_ids": [wrong_option]}, free["id"]: {"text": "My explanation"}}})
+            question["id"]: {"option_ids": [correct_option, wrong_option]}, free["id"]: {"text": "My explanation"}}})
         assert failed.status_code == 200, failed.text
         assert failed.json()["status"] == "failed"
         assert client.get(f"/my/attempts/{first.json()['id']}", headers=headers["editor"]).status_code == 404
