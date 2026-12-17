@@ -169,6 +169,10 @@ def test_test_snapshot_grading_and_pending_review():
         learner_profile = client.get("/my/profile", headers=headers["learner"])
         assert learner_profile.status_code == 200
         assert learner_profile.json()["points"] == 25
+        assert learner_profile.json()["completed_assignments"] >= 1
+        assert learner_profile.json()["active_assignments"] >= 0
+        assert "photo_url" in learner_profile.json()
+        assert "position" in learner_profile.json()
         assert len(learner_profile.json()["rewards"]) == 1
         assert client.get("/my/profile", headers=headers["editor"]).json()["points"] == 0
         assert client.post(f"/my/attempts/{second.json()['id']}/correct", headers=headers["learner"], json={

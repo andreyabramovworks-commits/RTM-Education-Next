@@ -1,5 +1,5 @@
 import GlassSelect from './GlassSelect'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -326,6 +326,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [catalog, setCatalog] = useState<Catalog>({ folders: [], articles: [] })
   const [folderId, setFolderId] = useState('')
   const [articleId, setArticleId] = useState('')
+  const folderScrollPositions = useRef(new Map<string, number>())
+  const nextScrollPosition = useRef(0)
+  useLayoutEffect(() => { window.scrollTo(0, nextScrollPosition.current) }, [folderId, articleId])
   const [showRevisions, setShowRevisions] = useState(false)
   const [search, setSearch] = useState('')
   const [searchAll, setSearchAll] = useState(false)
@@ -742,6 +745,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   async function enterFolder(id: string) {
     if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return
+    if (!articleId) folderScrollPositions.current.set(folderId, window.scrollY)
+    nextScrollPosition.current = folderScrollPositions.current.get(id) ?? 0
     setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); lastSelected.current = null; setSearch(''); setSearchAll(false); setBackgroundMenu(null)
   }
 
@@ -757,7 +762,12 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   function openObject(type: 'folder' | 'article', id: string) {
     if (type === 'folder') enterFolder(id)
-    else { setArticleDirty(false); setArticleId(id); setShowRevisions(false); setSelectedObjects([]) }
+    else { folderScrollPositions.current.set(folderId, window.scrollY); nextScrollPosition.current = 0; setArticleDirty(false); setArticleId(id); setShowRevisions(false); setSelectedObjects([]) }
+  }
+
+  function returnToFolder() {
+    nextScrollPosition.current = folderScrollPositions.current.get(folderId) ?? 0
+    setArticleDirty(false); setArticleId('')
   }
 
   function openMove(target: { type: 'folder' | 'article'; id: string }, destination = '') {
@@ -918,7 +928,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       {!selected && <><div className="knowledge-location"><BackButton label="Назад" disabled={!folderId} onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} /><nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
-      </nav></div>
+      </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden="true" /> Сетка</button></div></div>
       <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#ffc95e" stroke="#eeb54a" aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
       {selectedFolder && !selected && <div className="knowledge-folder-header">{selectedFolder.cover_asset_id &&
         <img src={`${base}/media/${selectedFolder.cover_asset_id}`} alt={`Обложка папки «${selectedFolder.title}»`} />}
@@ -930,7 +940,6 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           {canManage && <div className="knowledge-create-actions"><details className="knowledge-create-menu"><summary className="primary"><Plus size={17} aria-hidden="true" /> Создать <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Новая папка</button>{canEdit && folderId && <button onClick={() => { setCreateForm('article'); setNewTitle('') }}>Новая статья</button>}</div></details>{selectedFolder && <button onClick={() => setGrantTarget({ type: 'folder', id: selectedFolder.id })}><Share2 size={18} aria-hidden="true" /> Поделиться</button>}<details className="knowledge-create-menu knowledge-more-menu"><summary>Ещё <ChevronDown size={15} aria-hidden="true" /></summary><div>{selectedObjects.length === 1 && <button onClick={() => { const [type, id] = selectedObjects[0].split(':') as ['folder' | 'article', string]; openMove({ type, id }) }}>Переместить выбранное</button>}<button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button>{selectedFolder && <><button disabled={coverBusy} onClick={() => coverInput.current?.click()}>{selectedFolder.cover_asset_id ? 'Заменить обложку' : 'Добавить обложку'}</button>{selectedFolder.cover_asset_id && <button disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}</>}</div></details></div>}
           <div className="knowledge-search"><Search size={18} aria-hidden="true" /><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей Базе знаний' : 'Поиск в папке'} value={search} onChange={event => setSearch(event.target.value)} />
           <button type="button" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'}</button></div>
-          <div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden="true" /> Сетка</button></div>
         </div>
         {mode === 'admin' && canManage && selectedObjects.length > 1 && <div className="knowledge-selection" role="status">Выбрано: {selectedObjects.length}.<div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div></div>}
         <div className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
@@ -983,7 +992,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   return <>
-    {selected && !showRevisions && <div className="knowledge-article-topbar"><BackButton label="К папке" onClick={async () => { if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return; setArticleDirty(false); setArticleId('') }} /><div className="knowledge-article-top-actions">{canManage && <button type="button" onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button>}{mode === 'admin' && <button type="button" onClick={() => { if (articleDirty) { void appAlert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}</div></div>}
+    {selected && !showRevisions && <div className="knowledge-article-topbar"><BackButton label="К папке" onClick={async () => { if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return; returnToFolder() }} /><div className="knowledge-article-top-actions">{canManage && <button type="button" onClick={() => setGrantTarget({ type: 'article', id: selected.id })}>Открыть доступ к статье</button>}{mode === 'admin' && <button type="button" onClick={() => { if (articleDirty) { void appAlert('Сохраните изменения статьи перед переходом к истории редакций.'); return } setShowRevisions(true) }}>История редакций и кампании · {selected.revision_count ?? 0}</button>}</div></div>}
     {error && <div role="alert" className="error">{error}</div>}
     {createForm && <div className="knowledge-move-overlay knowledge-create-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateForm(null) }}><form className="panel create-knowledge-form knowledge-create-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-create-title" onSubmit={submitCreate}><h2 id="knowledge-create-title">{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}{error && <p className="error" role="alert">{error}</p>}<div className="review-actions"><button type="button" disabled={creating} onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form></div>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}

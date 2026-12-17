@@ -22,7 +22,14 @@ def my_profile(db: Session = Depends(get_db), employee: Employee = Depends(curre
         .where(Assignment.employee_id == employee.id)
         .order_by(TestCompletionReward.awarded_at.desc(), TestCompletionReward.id.desc())
         .limit(20)).all()
+    assignment_counts = dict(db.execute(select(Assignment.status, func.count(Assignment.id))
+        .where(Assignment.employee_id == employee.id).group_by(Assignment.status)).all())
     return {"name": f"{employee.first_name} {employee.last_name}".strip(),
+            "position": employee.position,
+            "photo_url": employee.photo_url,
             "points": total,
+            "completed_assignments": assignment_counts.get("completed", 0),
+            "active_assignments": sum(assignment_counts.get(status, 0) for status in
+                                      ("not_started", "in_progress", "pending_review", "returned")),
             "rewards": [{"id": str(reward.id), "test_title": title, "points": reward.points,
                          "awarded_at": reward.awarded_at.isoformat()} for reward, title in rewards]}

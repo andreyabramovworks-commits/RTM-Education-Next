@@ -2,6 +2,44 @@ import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
+test('admin sees only learner navigation on a phone', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'admin', name: 'Администратор', role: 'admin' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [] })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Админка' })).toBeHidden()
+})
+
+test('mobile learner sees full assignment titles, status, due date and profile', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'long-course', title: 'Длинное название курса с документами, тестами и практическими заданиями', target_type: 'course', status: 'in_progress', due_at: '2026-12-25T12:00:00Z', is_overdue: false }] })
+    if (path.endsWith('/my/profile')) return route.fulfill({ json: { name: 'Андрей Абрамов', position: 'Руководитель отдела', photo_url: null, points: 30, completed_assignments: 4, active_assignments: 2, rewards: [{ id: 'reward-1', test_title: 'Проверка знаний после изучения документа', points: 10, awarded_at: '2026-12-16T12:00:00Z' }] } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const card = page.getByRole('button', { name: /Длинное название курса/ })
+  await expect(card).toContainText('практическими заданиями')
+  await expect(card).toContainText('В процессе')
+  await expect(card).toContainText('25.12.2026')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: 'test-results/mobile-assignment-card.png' })
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Профиль' }).tap()
+  await expect(page.getByRole('heading', { name: 'Андрей Абрамов' })).toBeVisible()
+  await expect(page.getByText('Руководитель отдела')).toBeVisible()
+  await expect(page.getByText('Завершено назначений')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: 'test-results/mobile-profile.png' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.getByRole('heading', { name: 'Последние награды' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/desktop-profile.png' })
+})
+
 test('learner completes an assigned article by touch without horizontal overflow', async ({ page }) => {
   let status = 'not_started'
   let completed = false
@@ -25,11 +63,13 @@ test('learner completes an assigned article by touch without horizontal overflow
   })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('button', { name: 'Админка' })).toHaveCount(0)
-  await page.getByRole('row', { name: /Вводный курс/ }).tap()
+  await page.getByRole('button', { name: /Вводный курс/ }).tap()
   await expect(page.getByRole('heading', { name: 'Вводный курс' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.screenshot({ path: 'test-results/mobile-course-detail-320.png' })
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   await page.getByRole('button', { name: 'Начать обучение' }).tap()
-  await page.getByRole('button', { name: /Статья Правила/ }).tap()
+  await page.getByRole('button', { name: /Правила/ }).tap()
   await expect(page.getByText('Текст правил')).toBeVisible()
   await page.getByRole('button', { name: 'Ознакомился' }).tap()
   await expect(page.getByText('Обязательных материалов: 1 из 1')).toBeVisible()
