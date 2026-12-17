@@ -1345,7 +1345,7 @@ test('review center separates active material campaigns and employee view withou
   expect(employeeInset).toBeGreaterThanOrEqual(12)
   await expect(page.getByRole('heading', { name: 'Активные кампании' })).toBeVisible()
   await expect(page.locator('.review-campaign-people tbody tr', { hasText: 'Иван Иванов' })).toContainText('просрочено')
-  await page.locator('.review-campaign-people tbody tr', { hasText: 'Иван Иванов' }).getByRole('button', { name: 'Карточка' }).click()
+  await page.locator('.review-campaign-people tbody tr', { hasText: 'Иван Иванов' }).getByRole('button', { name: 'Открыть' }).click()
   await expect(page.getByRole('dialog', { name: 'Карточка сотрудника' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Иван Иванов' })).toBeVisible()
   await expect(page.getByText('Этический кодекс · редакция № 1')).toBeVisible()
