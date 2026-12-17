@@ -798,3 +798,72 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
   .profile-section-head h2{font-size:18px}
   .profile-section-head p{font-size:12px}
 }
+
+/* Test preview uses the same question and answer surfaces as an attempt. */
+.test-attempt{max-width:none}
+.test-editor-panel .test-attempt-question,.course-preview-test .test-attempt-question{margin:16px 0;padding:22px 24px}
+.test-editor-panel .test-attempt-option,.course-preview-test .test-attempt-option{display:grid;grid-template-columns:23px minmax(0,1fr);align-content:start;gap:12px;min-width:0;min-height:54px;margin:0;padding:14px;border:1px solid #e6d5c7;border-radius:16px;background:#fffdfa;color:#28231e;font-size:14px;font-weight:500;line-height:1.45}
+.test-editor .test-editor-panel label.test-attempt-option{display:grid;grid-template-columns:23px minmax(0,1fr);margin:0}
+.test-editor-panel .test-attempt-option input,.course-preview-test .test-attempt-option input{position:absolute;width:1px;height:1px;margin:0;opacity:0}
+.test-editor-panel .test-attempt-option:has(input:disabled),.course-preview-test .test-attempt-option:has(input:disabled){opacity:1;cursor:default}
+.test-editor-panel .test-attempt-option-content,.course-preview-test .test-attempt-option-content{grid-column:2;grid-row:1;min-width:0;width:100%;overflow-wrap:anywhere}
+.test-editor-panel .test-attempt-options,.course-preview-test .test-attempt-options{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.test-editor-panel .test-attempt-choice,.course-preview-test .test-attempt-choice{display:grid;place-items:center;flex:none;width:23px;height:23px;margin-top:1px;border:2px solid #bca899;border-radius:50%;background:#fffdfa}
+.test-editor-panel .test-attempt-option-image,.course-preview-test .test-attempt-option-image{display:block;width:auto;max-width:100%;max-height:260px;margin:4px 0 0;border:1px solid #eadbd0;border-radius:12px;object-fit:contain;background:#f7f2ed}
+.test-attempt-options{align-items:start}
+.test-attempt .panel label.test-attempt-option{height:auto}
+
+/* Keep every day within the calendar surface, including narrow popovers. */
+.date-time-popover{box-sizing:border-box;max-width:calc(100vw - 32px)}
+.date-time-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.date-time-grid>span,.date-time-grid>button{box-sizing:border-box;min-width:0;width:100%;padding:0!important}
+.date-time-grid>span{display:grid;place-items:center}
+
+/* Active campaign: aligned controls and compact, scannable recipients. */
+.campaign-active-summary,.campaign-active-people{width:100%;max-width:none}
+.campaign-active-summary .campaign-active-heading{align-items:flex-start}
+.campaign-active-summary .campaign-active-icon{border-radius:50%}
+.campaign-active-people .campaign-search{width:min(100%,520px);min-height:46px;margin:0 0 16px;padding:0 15px}
+.campaign-active-people .campaign-search input{width:100%;height:44px;padding:0!important;font-size:13px}
+.campaign-active-people .campaign-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));align-content:start;gap:6px;max-height:330px;margin-bottom:16px;padding:10px}
+.campaign-active-people .campaign-people label{display:flex;gap:10px;min-width:0;min-height:58px;margin:0;padding:9px 11px;border:1px solid transparent;border-radius:15px}
+.campaign-active-people .campaign-people label:has(input:checked){border-color:#e3c9b6;background:#f3e5d9}
+.campaign-active-people .campaign-people label>span:not(.person-avatar){min-width:0;overflow-wrap:anywhere}
+.campaign-active-people .campaign-chip-list{gap:9px;margin:0 0 18px}
+.campaign-active-people .campaign-person-chip{min-height:40px;padding:6px 12px!important;font-size:12px}
+.campaign-active-people>.primary{min-height:42px}
+.campaign-assignment-table{max-width:100%;overflow-x:auto}
+
+/* Desktop reader surfaces grow with the Bitrix window. */
+@media(min-width:761px){
+  .learner-main .profile-page{max-width:none}
+  .learner-main .article-page .google-embed{width:min(100%,960px)}
+}
+
+/* The mobile article is a reading surface, without a second outer card. */
+@media(max-width:760px){
+  .test-editor-panel .test-attempt-question,.course-preview-test .test-attempt-question{padding:17px 15px}
+  .test-editor-panel .test-attempt-options,.course-preview-test .test-attempt-options{grid-template-columns:1fr}
+  .learner-main .article-page{width:100%;min-width:0;margin-top:12px}
+  .learner-main .article-page .article-editor{width:100%;min-height:0;margin:0 0 18px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+  .learner-main .article-page .article-editor .tiptap{min-height:0;font-size:15px;line-height:1.68;overflow-wrap:anywhere;overflow-x:auto}
+  .learner-main .article-page .article-editor .tiptap img{display:block;max-width:100%;height:auto;border-radius:14px}
+  .learner-main .article-page .article-editor .tiptap table{max-width:100%}
+  .learner-main .article-page .google-embed,.learner-main .article-page .media-embed{box-sizing:border-box;width:100%;max-width:100%;margin:16px 0;padding:13px 14px;border-radius:18px}
+  .learner-main .article-page .google-document-text{font-size:14px;line-height:1.6;overflow-x:auto}
+  .learner-main .article-page :is(video,audio,iframe){max-width:100%}
+}
+
+.learner-loading{display:grid;gap:12px;width:100%;margin:12px 0 0;padding:16px 0;overflow:hidden}
+.learner-loading span{display:block;border-radius:14px;background:linear-gradient(100deg,#f5ede6 20%,#fffaf5 48%,#f5ede6 76%);background-size:220% 100%}
+.learner-loading-title{width:min(48%,280px);height:26px}
+.learner-loading-line{width:min(68%,440px);height:13px}
+.learner-loading-card{width:100%;height:100px;margin-top:12px;border:1px solid #eee1d5;border-radius:22px!important}
+@media(prefers-reduced-motion:no-preference){
+  .learner-screen{animation:learner-screen-enter .22s cubic-bezier(.2,.7,.25,1) both}
+  .learner-main .article-page{animation:learner-screen-enter .2s cubic-bezier(.2,.7,.25,1) both}
+  .learner-loading span{animation:learner-loading-sheen 1.15s ease-in-out infinite}
+  @keyframes learner-screen-enter{from{opacity:.82;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes learner-loading-sheen{from{background-position:100% 0}to{background-position:-100% 0}}
+}
+@media(prefers-reduced-motion:reduce){.learner-screen,.learner-loading span{animation:none!important}}

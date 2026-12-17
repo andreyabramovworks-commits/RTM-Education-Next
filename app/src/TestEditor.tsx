@@ -123,11 +123,11 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
       </div>
       <p className="test-editor-status" role="status">Версия {test.row_version} · {busy ? 'Сохраняется…' : error ? 'Ошибка сохранения' : dirty ? 'Не сохранено' : notice || 'Сохранено'}</p>
       {preview ? <section className="panel test-editor-panel"><h2><HelpCircle size={20} /> Предпросмотр без попытки</h2>{test.questions.map((question, index) =>
-        <div className="test-preview-question" key={question.id ?? index}><h3>{index + 1}. {question.prompt || 'Вопрос без текста'}</h3>
-          {question.image_asset_id && <img className="test-preview-question-image" src={api + '/media/' + question.image_asset_id} alt={'Изображение вопроса ' + (index + 1)} />}
-          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : <div className="test-preview-options">{question.options.map((option, optionIndex) =>
-            <label className="test-preview-option" key={option.id ?? optionIndex}><input disabled type="checkbox" name={'preview-' + index} /><span>{option.text || `Вариант ${optionIndex + 1}`}</span>
-              {option.image_asset_id && <img src={api + '/media/' + option.image_asset_id} alt={'Изображение варианта ' + (optionIndex + 1)} />}</label>)}</div>}
+        <div className="test-attempt-question test-preview-question" key={question.id ?? index}><h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без текста'}</h3>
+          {question.image_asset_id && <img className="test-image test-attempt-question-image" src={api + '/media/' + question.image_asset_id} alt={'Изображение вопроса ' + (index + 1)} />}
+          {question.kind === 'free_text' ? <textarea disabled placeholder="Свободный ответ" /> : <div className="test-attempt-options">{question.options.map((option, optionIndex) =>
+            <label className="test-attempt-option" key={option.id ?? optionIndex}><input disabled type="checkbox" name={'preview-' + index} /><span className="test-attempt-choice" aria-hidden="true" /><span className="test-attempt-option-content"><span>{option.text || `Вариант ${optionIndex + 1}`}</span>
+              {option.image_asset_id && <img className="test-image test-attempt-option-image" src={api + '/media/' + option.image_asset_id} alt={'Изображение варианта ' + (optionIndex + 1)} />}</span></label>)}</div>}
         </div>)}</section> : <>
         <section className="panel test-editor-panel test-description-panel">
           <h2><FileText size={20} /> Описание</h2>

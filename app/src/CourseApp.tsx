@@ -1,5 +1,6 @@
 import GlassSelect from './GlassSelect'
 import BackButton from './BackButton'
+import LearnerLoading from './LearnerLoading'
 import { appConfirm, appPrompt } from './AppDialog'
 import { ChevronDown, GripVertical, MoreHorizontal, Plus, Eye, Copy, GraduationCap, Pencil, FileText, ClipboardList } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type DragEvent } from 'react'
@@ -108,7 +109,6 @@ export default function CourseApp() {
   const [titleValue, setTitleValue] = useState('')
   const [editingCourseTitle, setEditingCourseTitle] = useState(false)
   const [editingSection, setEditingSection] = useState<{ id: string; title: string } | null>(null)
-  const [activationOpen, setActivationOpen] = useState(false)
 
   function showTitleForm(kind: 'course' | 'section' | 'article' | 'test', section?: Section) {
     setTitleValue('')
@@ -134,6 +134,10 @@ export default function CourseApp() {
       if (revisionLink && rank[found.role] >= rank.teacher) { setView('admin'); setAdminTab('knowledge') }
     }).catch(e => setError(e.message)).finally(() => setLoading(false))
   }, [revisionLink])
+  useEffect(() => {
+    if (!user) return
+    void Promise.allSettled([import('./LearningPanel'), import('./KnowledgePanel'), import('./ProfilePanel')])
+  }, [user])
   useEffect(() => {
     if (!user || rank[user.role] < rank.teacher) return
     request<Course[]>(`/admin/courses?search=${encodeURIComponent(search)}`).then(setCourses).catch(e => setError(e.message))
@@ -166,7 +170,6 @@ export default function CourseApp() {
 
   async function open(id: string) {
     setError('')
-    setActivationOpen(false)
     setCoursePreview(false)
     setCopyIntoSection(null)
     setMaterialTarget(null)
@@ -281,13 +284,12 @@ export default function CourseApp() {
     if (course) await open(course.id)
   }
   async function activateCourse() {
-    if (!course || !activationOpen) return
+    if (!course) return
     setSaving(true); setError('')
     try {
       const activated = await request<{ status: string; row_version: number }>(`/admin/courses/${course.id}/activate`, { method: 'POST', body: JSON.stringify({ row_version: course.row_version, confirmed: true }) })
       setCourse({ ...course, status: activated.status, row_version: activated.row_version })
       setCourses(rows => rows.map(item => item.id === course.id ? { ...item, status: activated.status, row_version: activated.row_version } : item))
-      setActivationOpen(false)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
 
@@ -332,7 +334,7 @@ export default function CourseApp() {
   return <>
     <header><b className="brand">RTM<span>Education</span></b>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы"><button className={userTab === 'learning' ? 'active' : ''} onClick={() => setUserTab('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => setUserTab('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => setUserTab('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main className={view === 'user' ? 'learner-main' : 'admin-main'}>
-      <Suspense fallback={<p role="status">Загружаем раздел…</p>}>
+      <Suspense fallback={view === 'user' ? <LearnerLoading /> : <p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
       {error && <div className="error" role="alert">{error}</div>}
       {titleForm && <div className="course-title-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setTitleForm(null) }}><form className="panel title-form course-title-dialog" role="dialog" aria-modal="true" aria-label={titleForm.kind === 'course' ? 'Новый курс' : titleForm.kind === 'section' ? 'Новый раздел' : titleForm.kind === 'article' ? 'Новая статья курса' : 'Новый тест'} onKeyDown={event => { if (event.key === 'Escape' && !saving) setTitleForm(null) }} onSubmit={event => { event.preventDefault(); void submitTitleForm() }}>
@@ -340,12 +342,7 @@ export default function CourseApp() {
         <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
       </form></div>}
-      {activationOpen && course?.status === 'draft' && <section className="panel title-form" role="dialog" aria-label="Подтверждение активации курса">
-        <h2>Сделать курс доступным?</h2>
-        <p>Курс «{course.title}» станет доступен для назначения. Сотрудники пока не будут назначены.</p>
-        <div className="review-actions"><button className="primary" type="button" disabled={saving} onClick={() => void activateCourse()}>{saving ? 'Активируем…' : 'Сделать доступным'}</button><button type="button" disabled={saving} onClick={() => setActivationOpen(false)}>Отмена</button></div>
-      </section>}
-      {!loading && user && view === 'user' && (userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />)}
+      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />}</div>}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
@@ -368,7 +365,7 @@ export default function CourseApp() {
       </> : <>
         <BackButton label="К курсам" onClick={() => { setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }} />
         <div className="course-editor-layout"><div className="course-editor-main">
-        <div className="heading"><div><div className="course-title-pill">{editingCourseTitle ? <input autoFocus aria-label="Название курса" value={course.title} maxLength={240} onChange={e => setCourse({ ...course, title: e.target.value })} onBlur={() => setEditingCourseTitle(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setEditingCourseTitle(false) } }} /> : <h1>{course.title}</h1>}{canEdit && <button className="course-rename" aria-label="Изменить название курса" onClick={() => setEditingCourseTitle(true)}><Pencil size={16} aria-hidden="true" /></button>}</div><p>{course.status === 'active' ? 'Доступен для назначения' : 'Черновик'} · версия {course.row_version}</p></div><div className="course-actions">{canEdit && <button className="primary" onClick={save} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить'}</button>}<details className="course-menu"><summary>Ещё <ChevronDown size={16} aria-hidden="true" /></summary><div>{canEdit && <button onClick={() => setCoursePreview(true)} disabled={saving}><Eye size={17} aria-hidden="true" /> Предпросмотр курса</button>}{canEdit && <button onClick={copyCourse} disabled={saving}><Copy size={17} aria-hidden="true" /> Создать копию</button>}{canEdit && course.status === 'draft' && <button onClick={() => setActivationOpen(true)} disabled={saving}>Сделать доступным</button>}{course.status === 'active' && <button onClick={() => setCampaignOpen(true)}><GraduationCap size={17} aria-hidden="true" /> Назначить обучение</button>}<div className="course-mode-options"><span>Режим прохождения</span>{([{ value: 'free', label: 'Свободный' }, { value: 'sequential', label: 'Последовательный' }] as const).map(option => <button key={option.value} type="button" disabled={!canEdit} aria-pressed={course.mode === option.value} onClick={() => setCourse({ ...course, mode: option.value })}>{option.label}</button>)}</div></div></details></div></div>
+        <div className="heading"><div><div className="course-title-pill">{editingCourseTitle ? <input autoFocus aria-label="Название курса" value={course.title} maxLength={240} onChange={e => setCourse({ ...course, title: e.target.value })} onBlur={() => setEditingCourseTitle(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setEditingCourseTitle(false) } }} /> : <h1>{course.title}</h1>}{canEdit && <button className="course-rename" aria-label="Изменить название курса" onClick={() => setEditingCourseTitle(true)}><Pencil size={16} aria-hidden="true" /></button>}</div><p>{course.status === 'active' ? 'Доступен для назначения' : 'Черновик'} · версия {course.row_version}</p></div><div className="course-actions">{canEdit && <button className="primary" onClick={save} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить'}</button>}<details className="course-menu"><summary>Ещё <ChevronDown size={16} aria-hidden="true" /></summary><div>{canEdit && <button onClick={() => setCoursePreview(true)} disabled={saving}><Eye size={17} aria-hidden="true" /> Предпросмотр курса</button>}{canEdit && <button onClick={copyCourse} disabled={saving}><Copy size={17} aria-hidden="true" /> Создать копию</button>}{canEdit && course.status === 'draft' && <button onClick={() => void activateCourse()} disabled={saving}>Сделать доступным</button>}{course.status === 'active' && <button onClick={() => setCampaignOpen(true)}><GraduationCap size={17} aria-hidden="true" /> Назначить обучение</button>}<div className="course-mode-options"><span>Режим прохождения</span>{([{ value: 'free', label: 'Свободный' }, { value: 'sequential', label: 'Последовательный' }] as const).map(option => <button key={option.value} type="button" disabled={!canEdit} aria-pressed={course.mode === option.value} onClick={() => setCourse({ ...course, mode: option.value })}>{option.label}</button>)}</div></div></details></div></div>
         <div className="panel course-settings"><h2>Описание курса</h2><textarea aria-label="Описание курса" value={course.description} disabled={!canEdit} onChange={e => setCourse({ ...course, description: e.target.value })} /></div>
         <div className="panel course-program"><div className="panel-head"><h2>Программа</h2>{canEdit && <button disabled={saving} onClick={() => showTitleForm('section')}><Plus size={17} aria-hidden="true" /> Добавить раздел</button>}</div>
           {course.sections?.map((section, index) => <section key={section.id} className="course-section" onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id)}>

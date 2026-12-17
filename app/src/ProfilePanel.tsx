@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Award, BookOpenCheck, ClipboardList, Medal } from 'lucide-react'
+import LearnerLoading from './LearnerLoading'
 
 type Reward = { id: string; test_title: string; points: number; awarded_at: string }
 type Profile = { name: string; position?: string | null; photo_url?: string | null; points: number; completed_assignments?: number; active_assignments?: number; rewards: Reward[] }
@@ -27,7 +28,7 @@ export default function ProfilePanel() {
   return <div className="profile-page">
     <h1>Профиль</h1>
     {error && <div role="alert" className="error">{error}</div>}
-    {!profile && !error && <p role="status">Загружаем профиль…</p>}
+    {!profile && !error && <LearnerLoading label="Загружаем профиль" />}
     {profile && <>
       <section className="profile-hero" aria-label="Данные сотрудника">
         <div className="profile-avatar" aria-hidden="true">{profile.photo_url && !photoError ? <img src={profile.photo_url} alt="" onError={() => setPhotoError(true)} /> : initials}</div>

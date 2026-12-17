@@ -795,7 +795,7 @@ test('editor creates a course article and returns to its program', async ({ page
   await expect(page.getByRole('button', { name: 'Правила', exact: true })).toBeVisible()
 })
 
-test('editor confirms course activation inside the app', async ({ page }) => {
+test('editor makes a course available from its action menu', async ({ page }) => {
   const course = { id: 'course-1', title: 'Проверочный курс', description: '', mode: 'free', status: 'draft', row_version: 2,
     updated_at: '2026-12-11T12:00:00Z', sections: [{ id: 'section-1', title: 'Материалы', position: 0,
       items: [{ id: 'item-1', kind: 'article', article_id: 'article-1', test_id: null, title: 'Статья', position: 0, required: false }] }] }
@@ -817,13 +817,7 @@ test('editor confirms course activation inside the app', async ({ page }) => {
   await page.getByRole('row', { name: /Проверочный курс/ }).click()
   await page.locator('.course-actions .course-menu summary').click()
   await page.getByRole('button', { name: 'Сделать доступным' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Подтверждение активации курса' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Отмена' }).click()
-  expect(activated).toBe(false)
-  await page.locator('.course-actions .course-menu summary').click()
-  await page.getByRole('button', { name: 'Сделать доступным' }).click()
-  await dialog.getByRole('button', { name: 'Сделать доступным' }).click()
+  await expect(page.getByRole('dialog', { name: 'Подтверждение активации курса' })).toHaveCount(0)
   await expect(page.getByText('Доступен для назначения')).toBeVisible()
   expect(activated).toBe(true)
   await page.getByRole('button', { name: 'К курсам' }).click()
@@ -1081,6 +1075,11 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await page.locator('.course-actions .course-menu summary').click()
   await page.getByRole('button', { name: 'Назначить обучение' }).click()
   await page.getByRole('checkbox', { name: /Ученик/ }).check()
+  await page.getByRole('button', { name: 'Открыть календарь: Дата и время окончания' }).click()
+  const calendar = await page.locator('.campaign-due .date-time-popover').boundingBox()
+  const lastDay = await page.locator('.campaign-due .date-time-grid button').last().boundingBox()
+  expect(calendar && lastDay && lastDay.x + lastDay.width <= calendar.x + calendar.width - 6).toBeTruthy()
+  await page.getByRole('button', { name: 'Открыть календарь: Дата и время окончания' }).click()
   await page.getByRole('textbox', { name: 'Дата и время окончания' }).fill('18.12.2026')
   await page.getByRole('textbox', { name: 'Дата и время окончания' }).press('Enter')
   await page.getByRole('textbox', { name: 'Время окончания', exact: true }).fill('16:30')
@@ -1094,6 +1093,8 @@ test('teacher prepares and confirms a course campaign', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Кампания запущена' })).toBeVisible()
   await page.getByRole('button', { name: 'Вернуться к курсу' }).click()
   await page.getByRole('row', { name: /Вводный курс Активна 1 Открыть/ }).getByRole('button', { name: 'Открыть' }).click()
+  await expect(page.locator('.campaign-active-people .campaign-people label')).toHaveCount(1)
+  await page.screenshot({ path: 'test-results/campaign-active-desktop.png', fullPage: true })
   await page.getByRole('button', { name: 'Показать назначения' }).click()
   await expect(page.getByRole('cell', { name: 'Ученик' })).toBeVisible()
   await expect(page.locator('.campaign-assignment-table')).toContainText('В процессе')
@@ -1149,6 +1150,7 @@ test('editor creates a test and saves a question', async ({ page }) => {
   const test = { id: 'test-1', title: 'Проверка', summary: '', time_limit_minutes: null, max_attempts: 1, min_correct: 0,
     shuffle_questions: false, shuffle_options: false, show_results: true, row_version: 1, questions: [] }
   let saved: Record<string, unknown> | undefined
+  let uploaded = 0
   await page.route('**/education-next/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'editor', name: 'Редактор', role: 'editor' } })
@@ -1163,6 +1165,8 @@ test('editor creates a test and saves a question', async ({ page }) => {
       saved = route.request().postDataJSON()
       return route.fulfill({ json: { ...saved, row_version: 2 } })
     }
+    if (path.endsWith('/admin/media/upload')) return route.fulfill({ status: 201, json: { id: `preview-image-${++uploaded}` } })
+    if (path.includes('/media/preview-image-')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="240"><rect width="480" height="240" fill="#efe5da"/><circle cx="110" cy="110" r="48" fill="#b45e3b"/></svg>' })
     return route.fulfill({ json: [] })
   })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -1182,12 +1186,30 @@ test('editor creates a test and saves a question', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Формулировка' }).fill('Какой ответ верный?')
   await page.getByRole('textbox', { name: 'Вариант 1' }).fill('Да')
   await page.getByRole('textbox', { name: 'Вариант 2' }).fill('Нет')
+  const imageFile = { name: 'preview.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') }
+  await page.locator('.test-question-card').first().locator('input[type="file"]').first().setInputFiles(imageFile)
+  await page.locator('.test-question-card').first().locator('input[type="file"]').nth(1).setInputFiles(imageFile)
+  await expect(page.locator('.test-question-card').first().getByRole('img', { name: 'Изображение вопроса 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Копировать вопрос 1' }).click()
   await page.locator('.test-question-card').nth(1).getByRole('textbox', { name: 'Формулировка' }).fill('Копия вопроса')
   await page.getByRole('button', { name: 'Поднять вопрос 2' }).click()
   await page.getByRole('button', { name: 'Сохранить тест' }).click()
   await expect.poll(() => (saved?.questions as { prompt: string }[] | undefined)?.[0]?.prompt).toBe('Копия вопроса')
   await expect(page.getByText('Сохранено')).toBeVisible()
+  await page.getByRole('button', { name: 'Предпросмотр' }).click()
+  await expect(page.locator('.test-editor-panel .test-attempt-question')).toHaveCount(2)
+  await expect(page.locator('.test-editor-panel .test-attempt-option').first().locator('.test-attempt-choice')).toBeVisible()
+  await expect(page.locator('.test-editor-panel .test-attempt-question-image').first()).toBeVisible()
+  await expect(page.locator('.test-editor-panel .test-attempt-option-image').first()).toBeVisible()
+  expect(await page.locator('.test-editor-panel .test-attempt-option').first().evaluate(element => {
+    const circle = element.querySelector('.test-attempt-choice')?.getBoundingClientRect()
+    const content = element.querySelector('.test-attempt-option-content')?.getBoundingClientRect()
+    return Boolean(circle && content && content.x > circle.right && Math.abs(content.y - circle.y) < 8)
+  })).toBeTruthy()
+  await page.screenshot({ path: 'test-results/test-preview-desktop.png', fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+  await page.screenshot({ path: 'test-results/test-preview-mobile.png', fullPage: true })
 })
 
 test('teacher reviews a free answer in the review center', async ({ page }) => {

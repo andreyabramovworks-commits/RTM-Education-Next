@@ -40,8 +40,9 @@ test('mobile learner sees full assignment titles, status, due date and profile',
   await expect(page.getByText('Завершено назначений')).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   await page.screenshot({ path: 'test-results/mobile-profile.png' })
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1800, height: 800 })
   await expect(page.getByRole('heading', { name: 'Последние награды' })).toBeVisible()
+  expect((await page.locator('.profile-page').boundingBox())?.width).toBeGreaterThan(1120)
   await page.screenshot({ path: 'test-results/desktop-profile.png' })
 })
 
@@ -76,6 +77,8 @@ test('learner completes an assigned article by touch without horizontal overflow
   await page.getByRole('button', { name: 'Начать обучение' }).tap()
   await page.getByRole('button', { name: /Правила/ }).tap()
   await expect(page.getByText('Текст правил')).toBeVisible()
+  await expect(page.locator('.learner-main .article-page .article-editor')).toHaveCSS('border-top-width', '0px')
+  await page.screenshot({ path: 'test-results/mobile-article-reader.png', fullPage: true })
   await page.getByRole('button', { name: 'Ознакомился' }).tap()
   await expect(page.locator('.learning-revision-state .learning-status')).toHaveText('Завершено')
   await expect(page.locator('.learning-progress-pill')).toHaveCount(0)
@@ -104,6 +107,8 @@ test('learner opens a knowledge article and scrolls a Google document by touch',
   await page.getByRole('button', { name: 'Статья Инструкция' }).tap()
   await expect(page.locator('.google-embed')).toContainText('Строка 35')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  expect((await page.locator('.google-embed').boundingBox())?.width).toBeLessThanOrEqual(380)
+  await page.screenshot({ path: 'test-results/mobile-google-article.png', fullPage: true })
   const scrollable = await page.locator('.google-embed').evaluate(element => {
     const nodes = [element, ...element.querySelectorAll('*')]
     return nodes.some(node => node.scrollHeight > node.clientHeight + 20 && getComputedStyle(node).overflowY !== 'visible')
