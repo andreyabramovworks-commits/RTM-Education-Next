@@ -1118,3 +1118,14 @@ button.primary,.panel button.primary,.review-actions .primary,.copy-dialog-actio
 button.primary:hover:not(:disabled),.panel button.primary:hover:not(:disabled){background:linear-gradient(105deg,#c16a45,#a34e2e)!important;box-shadow:0 10px 22px #8b43272b}
 button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:translateY(1px)}
 @media(max-width:760px){.test-attempt-question h3{grid-template-columns:28px minmax(0,1fr);gap:10px}.test-attempt-number{width:28px;height:28px}.article-page>h1{line-height:1.1}.article-page .article-editor .tiptap>h2{margin-top:16px}.test-attempt-actions .primary{min-width:min(100%,230px)}}
+/* Number and answer controls share the same 30px column and text start. */
+.test-attempt-question h3{margin-left:14px;grid-template-columns:30px minmax(0,1fr);gap:12px}
+.test-attempt .panel label.test-attempt-option{display:grid;grid-template-columns:30px minmax(0,1fr);align-content:center;align-items:center;column-gap:12px}
+.test-attempt .panel label.test-attempt-option:has(.test-attempt-option-image){align-content:start;align-items:start}
+.test-attempt-option .test-attempt-choice{grid-column:1;grid-row:1;justify-self:center;align-self:start;margin-top:0}
+.test-attempt-option-content{grid-column:2;grid-row:1;align-self:start}
+/* Give the introduction and a new section breathing room in every article. */
+.article-page>p+.article-editor,.article-page>h1+.article-editor,.learner-main .article-page>p+.article-editor,.learner-main .article-page>h1+.article-editor{margin-top:21px}
+.article-page .article-editor .tiptap>:is(ul,ol)+:is(h1,h2,h3){margin-top:27px}
+.learner-main .article-page+.primary,.learner-main .learning-revision>.primary{display:block;width:fit-content;min-width:170px;margin:20px auto 0}
+@media(max-width:760px){.test-attempt-question h3{margin-left:14px;grid-template-columns:28px minmax(0,1fr);gap:10px}.test-attempt .panel label.test-attempt-option{grid-template-columns:28px minmax(0,1fr);column-gap:10px}.learner-main .article-page>p+.article-editor,.learner-main .article-page>h1+.article-editor{margin-top:19px}.article-page .article-editor .tiptap>:is(ul,ol)+:is(h1,h2,h3){margin-top:24px}}
