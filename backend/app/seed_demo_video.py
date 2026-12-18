@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.campaigns import create_assignment
 from app.db import SessionLocal
+from app.media import rutube_embed_url
 from app.models import (Article, ArticleRevision, AssignmentCampaign, Course,
                         CourseItem, CourseSection, Employee, FolderArticle,
                         KnowledgeFolder, MediaAsset, TestDefinition, TestOption,
@@ -113,14 +114,15 @@ def seed(folder_id: uuid.UUID, apply: bool):
                           .order_by(MediaAsset.created_at.desc()))
         if image is None or audio is None:
             raise ValueError("A reusable image and audio asset are required")
-        rutube = db.scalar(select(MediaAsset).where(MediaAsset.rutube_url == RUTUBE_URL))
+        embed_url = rutube_embed_url(RUTUBE_URL)
+        rutube = db.scalar(select(MediaAsset).where(MediaAsset.rutube_url == embed_url))
         if not apply:
             return {"folder": folder.title, "employee": actor.bitrix_id,
                     "image": image.original_filename, "audio": audio.original_filename,
                     "rutube_registered": rutube is not None}
         if rutube is None:
             rutube = MediaAsset(kind="video", source_type="rutube", original_filename="Пример работы в RTM",
-                rutube_url=RUTUBE_URL, created_by=actor.id)
+                rutube_url=embed_url, created_by=actor.id)
             db.add(rutube)
             db.flush()
         content = body(image.id, audio.id, rutube.id)
