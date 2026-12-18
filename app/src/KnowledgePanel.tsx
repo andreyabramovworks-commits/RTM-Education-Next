@@ -18,6 +18,7 @@ import LearnerLoading from './LearnerLoading'
 import { appAlert, appConfirm } from './AppDialog'
 import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2, X, FileText } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
+import ArticleImageViewer from './ArticleImageViewer'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
@@ -325,7 +326,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     {mediaError && <div role="alert" className="error">{mediaError}</div>}
     {saveError && <div role="alert" className="error">Автосохранение не удалось: {saveError}</div>}
     <EditorContent editor={editor} className="article-editor" onClick={editable ? undefined : event => { const image = event.target; if (image instanceof HTMLImageElement && image.src) setExpandedImage({ src: image.src, alt: image.alt }) }} onKeyDown={editable ? undefined : event => { const image = event.target; if (image instanceof HTMLImageElement && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setExpandedImage({ src: image.src, alt: image.alt }) } }} onContextMenu={editable ? event => { event.preventDefault(); setInsertOpen(false); setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 320) }) } : undefined} />
-    {expandedImage && createPortal(<div className="article-image-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр изображения" onClick={() => setExpandedImage(null)}><button type="button" className="article-image-lightbox-close" aria-label="Закрыть изображение" onClick={() => setExpandedImage(null)}><X size={20} /></button><img src={expandedImage.src} alt={expandedImage.alt || 'Изображение статьи'} onClick={event => event.stopPropagation()} /></div>, document.body)}
+    {expandedImage && createPortal(<ArticleImageViewer src={expandedImage.src} alt={expandedImage.alt || 'Изображение статьи'} onClose={() => setExpandedImage(null)} />, document.body)}
     {editable && contextMenu && <div ref={contextRef} className="editor-context-menu editor-insert-menu" style={window.innerWidth <= 760 ? undefined : { left: contextMenu.x, top: contextMenu.y }} aria-label="Действия с текстом">{insertActions(() => setContextMenu(null))}</div>}
     {editable && <div className="course-actions article-save-actions"><button className="primary" disabled={busy || mediaBusy || !editor || draftSeq <= savedSeq} onClick={() => { void saveDraft() }}>Сохранить статью</button><span role="status">{mediaBusy ? 'Загружается медиа…' : busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div>}
   </div>

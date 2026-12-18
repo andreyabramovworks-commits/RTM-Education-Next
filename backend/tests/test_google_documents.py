@@ -146,6 +146,26 @@ def test_image_proxy_rejects_non_google_content_uri(monkeypatch):
         google_documents.read_document_image("source12345", "image-1")
 
 
+def test_image_proxy_accepts_google_docs_content_uri(monkeypatch):
+    monkeypatch.setattr(google_documents, "request_google_json", lambda *_args: {
+        "inlineObjects": {"image-1": {"inlineObjectProperties": {"embeddedObject": {
+            "imageProperties": {"contentUri": "https://docs.google.com/images/private"}}}}}})
+    class ImageResponse:
+        headers = type("Headers", (), {"get_content_type": lambda self: "image/png"})()
+        def __enter__(self): return self
+        def __exit__(self, *_args): pass
+        def read(self, _size): return b"\x89PNG\r\n\x1a\nimage"
+    class ImageOpener:
+        def open(self, request, timeout):
+            assert request.full_url.startswith("https://docs.google.com/")
+            assert timeout == 15
+            return ImageResponse()
+    monkeypatch.setattr(google_documents, "build_opener", lambda *_args: ImageOpener())
+    data, media_type = google_documents.read_document_image("source12345", "image-1")
+    assert data.startswith(b"\x89PNG")
+    assert media_type == "image/png"
+
+
 def test_reads_all_sheet_tabs_without_truncating(monkeypatch):
     calls = []
 

@@ -119,7 +119,7 @@ def read_document_image(file_id: str, object_id: str) -> tuple[bytes, str]:
 
     def allowed(url: str) -> bool:
         parsed = urlparse(url)
-        return parsed.scheme == "https" and (parsed.hostname == "googleusercontent.com" or
+        return parsed.scheme == "https" and (parsed.hostname == "docs.google.com" or parsed.hostname == "googleusercontent.com" or
             bool(parsed.hostname and parsed.hostname.endswith(".googleusercontent.com")))
 
     if not allowed(uri):
