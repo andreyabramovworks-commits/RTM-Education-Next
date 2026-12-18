@@ -30,6 +30,24 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
   const replacementInput = useRef<HTMLInputElement>(null)
   const videoFrame = useRef<HTMLDivElement>(null)
   const [rotated, setRotated] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (!expanded) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKeyDown) }
+  }, [expanded])
+  useEffect(() => {
+    let enteredNative = false
+    const changed = () => {
+      if (document.fullscreenElement === videoFrame.current) enteredNative = true
+      else if (enteredNative) { enteredNative = false; setExpanded(false) }
+    }
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [])
   const lastWatchSent = useRef(0)
   const watchQueue = useRef(Promise.resolve())
   const [, refreshPosition] = useState(0)
@@ -60,12 +78,18 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
   function fullscreenVideo() {
     const frame = videoFrame.current
     if (!frame) return
-    if (document.fullscreenElement === frame) void document.exitFullscreen().catch(() => {})
-    else void frame.requestFullscreen?.().catch(() => {})
+    if (expanded) {
+      setExpanded(false)
+      if (document.fullscreenElement === frame) void document.exitFullscreen().catch(() => {})
+    } else {
+      setExpanded(true)
+      if (document.fullscreenEnabled) void frame.requestFullscreen?.().catch(() => {})
+    }
   }
   function rotateVideo() {
+    setExpanded(true)
     setRotated(value => !value)
-    if (videoFrame.current && document.fullscreenElement !== videoFrame.current) void videoFrame.current.requestFullscreen?.().catch(() => {})
+    if (videoFrame.current && document.fullscreenEnabled && document.fullscreenElement !== videoFrame.current) void videoFrame.current.requestFullscreen?.().catch(() => {})
   }
 
   function move(direction: -1 | 1) {
@@ -166,8 +190,8 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
     </div>}</div>
     {error ? <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>
       : !info ? <p>Загружаем материал…</p>
-      : info.source_type === 'rutube' && info.embed_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''}`}><iframe title={info.title} src={info.embed_url} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /><div className="media-video-fullscreen-actions"><button type="button" onClick={rotateVideo}><RotateCw size={16} /> Повернуть</button><button type="button" onClick={fullscreenVideo}><Minimize size={16} /> Свернуть</button></div></div><div className="media-video-actions"><button type="button" onClick={fullscreenVideo}><Maximize size={15} /> Во весь экран</button><button type="button" aria-pressed={rotated} onClick={rotateVideo}><RotateCw size={15} /> {rotated ? 'Обычный вид' : 'Повернуть'}</button></div></>
-      : info.kind === 'video' && info.file_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''}`}><video controls preload="metadata" src={info.file_url}
+      : info.source_type === 'rutube' && info.embed_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><iframe title={info.title} src={info.embed_url} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /><div className="media-video-fullscreen-actions"><button type="button" onClick={rotateVideo}><RotateCw size={16} /> Повернуть</button><button type="button" onClick={fullscreenVideo}><Minimize size={16} /> Свернуть</button></div></div><div className="media-video-actions"><button type="button" onClick={fullscreenVideo}><Maximize size={15} /> Во весь экран</button><button type="button" aria-pressed={rotated} onClick={rotateVideo}><RotateCw size={15} /> {rotated ? 'Обычный вид' : 'Повернуть'}</button></div></>
+      : info.kind === 'video' && info.file_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><video controls preload="metadata" src={info.file_url}
           onPlay={event => watchTick(event.currentTarget, true, true)}
           onTimeUpdate={event => { if (!event.currentTarget.paused && !event.currentTarget.seeking) watchTick(event.currentTarget, true) }}
           onPause={event => watchTick(event.currentTarget, false, true)}

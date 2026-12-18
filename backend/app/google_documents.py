@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+import requests
 from google.auth import load_credentials_from_file
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
@@ -30,6 +31,7 @@ _credentials = None
 _credential_lock = threading.Lock()
 _response_cache: dict[str, tuple[float, dict]] = {}
 _response_cache_lock = threading.Lock()
+_http_local = threading.local()
 
 
 class GoogleReadError(Exception):
@@ -57,15 +59,23 @@ def request_google_json(file_id: str, url: str) -> dict:
             if not _credentials.valid:
                 _credentials.refresh(GoogleRequest())
             token = _credentials.token
-        request = Request(url,
-                          headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
-        with urlopen(request, timeout=15) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise GoogleReadError("GOOGLE_DOCUMENT_TOO_LARGE")
+        session = getattr(_http_local, "session", None)
+        if session is None:
+            session = requests.Session()
+            _http_local.session = session
+        with session.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                         timeout=15, stream=True) as response:
+            response.raise_for_status()
+            chunks, size = [], 0
+            for chunk in response.iter_content(65536):
+                size += len(chunk)
+                if size > MAX_RESPONSE_BYTES:
+                    raise GoogleReadError("GOOGLE_DOCUMENT_TOO_LARGE")
+                chunks.append(chunk)
+            raw = b"".join(chunks)
         data = json.loads(raw)
         with _response_cache_lock:
-            _response_cache[url] = (time.monotonic() + 90, data)
+            _response_cache[url] = (time.monotonic() + 600, data)
             if len(_response_cache) > 64:
                 for key, value in list(_response_cache.items()):
                     if value[0] <= time.monotonic():
@@ -73,7 +83,7 @@ def request_google_json(file_id: str, url: str) -> dict:
                 if len(_response_cache) > 64:
                     _response_cache.pop(next(iter(_response_cache)))
         return deepcopy(data)
-    except (GoogleAuthError, OSError, ValueError, HTTPError, URLError, TimeoutError) as exc:
+    except (GoogleAuthError, OSError, ValueError, requests.RequestException, HTTPError, URLError, TimeoutError) as exc:
         raise GoogleReadError("GOOGLE_DOCUMENT_UNAVAILABLE") from exc
 
 

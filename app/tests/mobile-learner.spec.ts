@@ -172,6 +172,7 @@ test('Google document error retries and its table has rounded corners', async ({
 })
 
 test('article media has styled audio and video viewing actions', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => false }) })
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
@@ -195,5 +196,14 @@ test('article media has styled audio and video viewing actions', async ({ page }
   await expect(page.getByRole('button', { name: 'Воспроизвести' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Во весь экран' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Повернуть' })).toBeVisible()
+  await page.getByRole('button', { name: 'Во весь экран' }).tap()
+  await expect(page.locator('.media-video-expanded')).toBeVisible()
+  expect((await page.locator('.media-video-expanded').boundingBox())?.width).toBeGreaterThanOrEqual(380)
+  await page.locator('.media-video-fullscreen-actions').getByRole('button', { name: 'Повернуть' }).tap()
+  await expect(page.locator('.media-video-rotated')).toBeVisible()
+  await expect(page.locator('.media-video-rotated iframe')).not.toHaveCSS('transform', 'none')
+  await page.screenshot({ path: 'test-results/mobile-video-expanded.png' })
+  await page.locator('.media-video-fullscreen-actions').getByRole('button', { name: 'Свернуть' }).tap()
+  await expect(page.locator('.media-video-expanded')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/mobile-article-media.png', fullPage: true })
 })
