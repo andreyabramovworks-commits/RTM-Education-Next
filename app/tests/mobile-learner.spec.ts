@@ -232,8 +232,26 @@ test('article image opens in a reader and table text does not select on touch', 
   await page.getByRole('button', { name: 'Статья Инструкция' }).tap()
   await expect(page.locator('.article-editor .tiptap h2')).toHaveCSS('font-size', '21px')
   await expect(page.locator('.article-editor table')).toHaveCSS('user-select', 'none')
+  expect((await page.locator('img[data-type="article-image"]').boundingBox())?.width).toBeGreaterThan(300)
   await page.locator('img[data-type="article-image"]').tap()
   await expect(page.getByRole('dialog', { name: 'Просмотр изображения' })).toBeVisible()
   await page.getByRole('button', { name: 'Закрыть изображение' }).tap()
   await expect(page.getByRole('dialog', { name: 'Просмотр изображения' })).toHaveCount(0)
+})
+
+test('desktop learner fills the available width at larger scale', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/profile')) return route.fulfill({ json: { name: 'Ученик', total_points: 0, completed_assignments: 0, active_assignments: 0, rewards: [] } })
+    return route.fulfill({ json: [] })
+  })
+  for (const width of [1280, 1800]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible()
+    const bounds = await page.locator('#root').boundingBox()
+    expect(bounds?.width).toBeGreaterThanOrEqual(width - 2)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  }
 })
