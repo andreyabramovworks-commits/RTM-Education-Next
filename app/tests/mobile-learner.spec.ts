@@ -21,6 +21,35 @@ test('admin sees only learner navigation on a phone', async ({ page }) => {
   expect(Number.parseFloat(transition)).toBeLessThan(0.01)
 })
 
+test('pulling the assignment list refreshes it without changing the selected tab', async ({ page }) => {
+  let reads = 0
+  let showUpdated = false
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) {
+      reads++
+      return route.fulfill({ json: [{ id: 'course-1', title: showUpdated ? 'Обновлённый курс' : 'Первый курс', target_type: 'course', status: 'in_progress', due_at: null, is_overdue: false }] })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('button', { name: /Первый курс/ })).toBeVisible()
+  const readsBeforePull = reads
+  showUpdated = true
+  await page.locator('.learning-pull-region').evaluate(region => {
+    const start = new Touch({ identifier: 1, target: region, clientX: 120, clientY: 100 })
+    const end = new Touch({ identifier: 1, target: region, clientX: 120, clientY: 230 })
+    region.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }))
+    region.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, touches: [end] }))
+  })
+  await expect(page.getByText('Отпустите, чтобы обновить')).toBeVisible()
+  await page.locator('.learning-pull-region').evaluate(region => region.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [] })))
+  await expect(page.getByRole('button', { name: /Обновлённый курс/ })).toBeVisible()
+  expect(reads).toBeGreaterThan(readsBeforePull)
+  await expect(page.locator('.tabs button.active')).toHaveText('Курсы')
+})
+
 test('mobile learner sees full assignment titles, status, due date and profile', async ({ page }) => {
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname
