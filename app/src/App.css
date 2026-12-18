@@ -956,3 +956,9 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
   .learner-main .profile-page>h1{margin:0 0 15px}
   .learner-main .profile-metrics{margin:12px 0}
 }
+
+/* A clean edge joins the mobile navigation and the reading surface. */
+@media(max-width:760px){
+  header:has(nav[aria-label="Разделы"]){border-radius:0;box-shadow:none}
+  header:has(nav[aria-label="Разделы"])+.learner-main{margin-top:0;border-radius:0}
+}

@@ -12,6 +12,8 @@ test('admin sees only learner navigation on a phone', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Админка' })).toBeHidden()
+  await expect(page.locator('header')).toHaveCSS('border-bottom-right-radius', '0px')
+  await expect(page.locator('.learner-main')).toHaveCSS('border-top-left-radius', '0px')
   const tapColor = await page.getByRole('button', { name: 'Обучение' }).evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-tap-highlight-color'))
   expect(tapColor).toBe('rgba(0, 0, 0, 0)')
   await page.emulateMedia({ reducedMotion: 'reduce' })
