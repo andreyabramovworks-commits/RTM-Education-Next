@@ -86,6 +86,29 @@ test('learner completes an assigned article by touch without horizontal overflow
   await page.screenshot({ path: 'test-results/mobile-learner-complete.png', fullPage: true })
 })
 
+test('assigned revision stays hidden until learning starts', async ({ page }) => {
+  let status = 'not_started'
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/my/assignments')) return route.fulfill({ json: [{ id: 'revision-assignment', title: 'Новое ознакомление', target_type: 'article_revision', status, due_at: null }] })
+    if (path.endsWith('/my/assignments/revision-assignment') && route.request().method() === 'GET') return route.fulfill({ json: {
+      id: 'revision-assignment', title: 'Новое ознакомление', target_type: 'article_revision', status, due_at: null,
+      revision: { id: 'revision-1', article_title: 'Инструкция', number: 1, description: 'Описание изменений', acknowledged: false,
+        body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Содержимое инструкции' }] }] } },
+    } })
+    if (path.endsWith('/my/assignments/revision-assignment/start')) { status = 'in_progress'; return route.fulfill({ json: { status } }) }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Обновления' }).tap()
+  await page.getByRole('button', { name: /Новое ознакомление/ }).tap()
+  await expect(page.getByText('Содержимое инструкции')).toHaveCount(0)
+  await expect(page.getByText('Описание изменений')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Начать обучение' }).tap()
+  await expect(page.getByText('Содержимое инструкции')).toBeVisible()
+})
+
 test('learner opens a knowledge article and scrolls a Google document by touch', async ({ page }) => {
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname

@@ -935,3 +935,24 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
 .review-statistics .review-stat-date{position:relative;display:block;min-width:0;color:var(--rs-muted)}
 .review-statistics .review-stat-date>span{position:absolute;top:8px;left:14px;z-index:1;pointer-events:none;color:#8b7161;font-size:10px;font-weight:650;line-height:1}
 .review-statistics .review-stat-date input{width:100%;height:48px;min-height:48px;padding:18px 12px 3px 14px;box-sizing:border-box;font-size:12px}
+
+/* Keep the learner screens on one consistent vertical rhythm. */
+.learner-main{padding-top:32px}
+.learner-main .heading:not(.learning-detail-heading){margin:0 0 18px}
+.learner-main .heading:not(.learning-detail-heading) h1{margin-bottom:5px}
+.learner-main .heading+.tabs,.learner-main .tabs{margin-top:0;margin-bottom:18px}
+.learner-main .knowledge-location{margin:0 0 17px}
+.learner-main .knowledge-explorer-title{margin:0 0 17px}
+.learner-main .knowledge-toolbar{margin:0 0 18px}
+.learner-main .profile-page>h1{margin:0 0 18px}
+.learner-main .profile-metrics{margin:15px 0}
+@media(max-width:760px){
+  .learner-main{margin-top:-2px;padding-top:18px}
+  .learner-main .heading:not(.learning-detail-heading){margin:0 0 16px}
+  .learner-main .heading+.tabs,.learner-main .tabs{margin:0 0 16px!important}
+  .learner-main .knowledge-location{margin:0 0 13px}
+  .learner-main .knowledge-explorer-title{margin:0 0 14px}
+  .learner-main .knowledge-toolbar{margin:0 0 16px}
+  .learner-main .profile-page>h1{margin:0 0 15px}
+  .learner-main .profile-metrics{margin:12px 0}
+}
