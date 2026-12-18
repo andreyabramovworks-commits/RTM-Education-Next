@@ -119,8 +119,8 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
       <GlassSelect aria-label="Статус истории" value={status} onChange={event => { setStatus(event.target.value); setOffset(0) }}>
         <option value="">Все статусы</option>{Object.entries(statusNames).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
       </GlassSelect>
-      <label className="review-stat-date">Завершено от<input type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setOffset(0) }} /></label>
-      <label className="review-stat-date">Завершено до<input type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setOffset(0) }} /></label>
+      <label className="review-stat-date"><span>Завершено от</span><input type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setOffset(0) }} /></label>
+      <label className="review-stat-date"><span>Завершено до</span><input type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setOffset(0) }} /></label>
       <button className="review-stat-reset" onClick={reset}>Сбросить</button>
     </div>
     {error && <div role="alert" className="error">{error}</div>}

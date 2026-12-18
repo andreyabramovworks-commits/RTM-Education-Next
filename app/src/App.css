@@ -932,3 +932,6 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
 .review-stat-list-row:hover,.review-stat-person-row:hover{transform:none}
 @media(max-width:640px){.review-panel .review-pending{padding:16px}.review-stat-list-row,.review-stat-person-row{flex-wrap:wrap}.review-stat-list-copy,.review-stat-person-copy{flex-basis:calc(100% - 60px)}.review-stat-list-count{margin-left:58px;margin-right:auto;text-align:left}.review-stat-person-row .review-stat-badge{margin-left:58px;margin-right:auto}.review-statistics .review-open-action{min-width:80px}}
 @media(prefers-reduced-motion:reduce){.review-panel .review-open-action,.review-statistics .review-open-action,.review-panel .review-overview .table tbody tr,.review-panel .review-pending .table tbody tr{transition:none!important}}
+.review-statistics .review-stat-date{position:relative;display:block;min-width:0;color:var(--rs-muted)}
+.review-statistics .review-stat-date>span{position:absolute;top:8px;left:14px;z-index:1;pointer-events:none;color:#8b7161;font-size:10px;font-weight:650;line-height:1}
+.review-statistics .review-stat-date input{width:100%;height:48px;min-height:48px;padding:18px 12px 3px 14px;box-sizing:border-box;font-size:12px}
