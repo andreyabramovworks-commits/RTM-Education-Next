@@ -980,17 +980,16 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 .learner-main .tabs[data-current-tab] button{position:relative;z-index:1;padding-inline:8px}
 .learner-main .tabs[data-current-tab] button.active{background:transparent!important;box-shadow:none!important}
 @media(prefers-reduced-motion:no-preference){
-  .learner-screen{animation:learner-page-settle .21s cubic-bezier(.22,.7,.25,1) both}
+  .learner-screen{animation:learner-page-settle .26s cubic-bezier(.22,.8,.25,1) both}
   .learner-main .article-page{animation:none}
-  .learner-main :is(.learning-mobile-list,.learning-desktop-list,.learning-detail-header,.learning-revision,.learning-sections,.knowledge-explorer,.profile-page){animation:learner-page-settle .2s cubic-bezier(.22,.7,.25,1) both}
-  @keyframes learner-page-settle{from{transform:translateY(6px)}to{transform:translateY(0)}}
+  .learner-main :is(.learning-mobile-list,.learning-desktop-list,.learning-detail-header,.learning-revision,.learning-sections,.knowledge-explorer,.profile-page){animation:none}
+  @keyframes learner-page-settle{from{opacity:.94;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 }
 @media(hover:hover){
   .learner-main .learning-mobile-card:hover,.learner-main .knowledge-explorer.user .knowledge-objects.grid .knowledge-object:hover{transform:translateY(-2px);border-color:#d9b8a2;box-shadow:0 12px 24px #6040251b,inset 0 1px #fff}
 }
-.learner-main .learning-mobile-card,.learner-main .knowledge-explorer.user .knowledge-objects.grid .knowledge-object,.learner-main .test-attempt-option{transition:transform .15s ease,border-color .17s ease,background-color .17s ease,box-shadow .18s ease}
-.learner-main .learning-mobile-card:active,.learner-main .knowledge-explorer.user .knowledge-objects.grid .knowledge-object:active{transform:scale(.99)}
-.learner-main .test-attempt-option:active{transform:scale(.995)}
+.learner-main .learning-mobile-card,.learner-main .knowledge-explorer.user .knowledge-objects.grid .knowledge-object,.learner-main .test-attempt-option{transition:transform .22s cubic-bezier(.22,.8,.25,1),border-color .22s ease,background-color .22s ease,box-shadow .24s ease}
+.learner-main .learning-mobile-card:active,.learner-main .knowledge-explorer.user .knowledge-objects.grid .knowledge-object:active,.learner-main .test-attempt-option:active{transform:translateY(1px)}
 @media(max-width:760px){header nav[aria-label="Разделы"]{flex:none;width:100%;max-width:none}header:has(nav[aria-label="Разделы"]){box-shadow:inset 0 1px #fff,0 4px 11px #7754380a}}
 @media(prefers-reduced-motion:reduce){header nav[aria-label="Разделы"]::before,.learner-main .tabs[data-current-tab]::before{transition:none!important}.learner-screen,.learner-main :is(.learning-mobile-list,.learning-desktop-list,.learning-detail-header,.learning-revision,.learning-sections,.knowledge-explorer,.profile-page){animation:none!important}}
 
@@ -1018,11 +1017,9 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 .knowledge-explorer.user .knowledge-object,.knowledge-explorer.user .knowledge-view-switch button{-webkit-tap-highlight-color:transparent}
 .article-page .article-editor:not(:has(.tiptap[contenteditable="true"])) table,.article-page .google-document-text table{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 @media(prefers-reduced-motion:no-preference){
-  .knowledge-explorer.user .knowledge-objects{animation:knowledge-arrive .2s cubic-bezier(.22,.7,.25,1) backwards}
-  .knowledge-explorer.user .knowledge-object{animation:knowledge-item .22s cubic-bezier(.22,.7,.25,1) backwards}
-  .knowledge-explorer.user .knowledge-object:nth-child(2){animation-delay:20ms}.knowledge-explorer.user .knowledge-object:nth-child(3){animation-delay:35ms}.knowledge-explorer.user .knowledge-object:nth-child(4){animation-delay:50ms}
-  @keyframes knowledge-arrive{from{transform:translateY(5px)}to{transform:translateY(0)}}
-  @keyframes knowledge-item{from{transform:translateY(4px)}to{transform:translateY(0)}}
+  .knowledge-explorer.user .knowledge-objects{animation:knowledge-arrive .22s cubic-bezier(.22,.8,.25,1) both}
+  .knowledge-explorer.user .knowledge-object{animation:none}
+  @keyframes knowledge-arrive{from{opacity:.94;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 }
 .media-audio-player{display:flex;align-items:center;flex-wrap:wrap;gap:12px;width:100%;padding:10px 12px;border:1px solid #e6d2c2;border-radius:16px;background:linear-gradient(135deg,#fffdfa,#f8eee5);box-shadow:inset 0 1px #fff,0 5px 15px #70462d12;color:#965138}
 .media-audio-player .media-audio-play{display:grid;place-items:center;flex:none;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:#a65132;color:#fff;box-shadow:0 3px 8px #82432634;cursor:pointer}
