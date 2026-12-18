@@ -1,7 +1,6 @@
 import GlassSelect from './GlassSelect'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { flushSync } from 'react-dom'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { NodeSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
@@ -346,7 +345,6 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [search, setSearch] = useState('')
   const [searchAll, setSearchAll] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
-  const [openingFolderId, setOpeningFolderId] = useState<string | null>(null)
   const [selectedObjects, setSelectedObjects] = useState<string[]>([])
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const [reorderTarget, setReorderTarget] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
@@ -775,13 +773,6 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   function openObject(type: 'folder' | 'article', id: string) {
-    if (mode === 'user' && type === 'folder' && document.startViewTransition &&
-        window.matchMedia('(max-width: 760px) and (prefers-reduced-motion: no-preference)').matches) {
-      flushSync(() => setOpeningFolderId(id))
-      const transition = document.startViewTransition(() => flushSync(() => { void enterFolder(id) }))
-      void transition.finished.finally(() => setOpeningFolderId(null))
-      return
-    }
     if (type === 'folder') enterFolder(id)
     else { folderScrollPositions.current.set(folderId, window.scrollY); nextScrollPosition.current = 0; setArticleDirty(false); setArticleId(id); setShowRevisions(false); setSelectedObjects([]) }
   }
@@ -950,7 +941,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
       </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden="true" /> Сетка</button></div></div>
-      <div className="knowledge-explorer-title" style={openingFolderId && folderId === openingFolderId ? { viewTransitionName: 'knowledge-open-folder' } : undefined}><span className="knowledge-folder-symbol"><Folder size={28} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
+      <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
       {selectedFolder && !selected && <div className="knowledge-folder-header">{selectedFolder.cover_asset_id &&
         <img src={`${base}/media/${selectedFolder.cover_asset_id}`} alt={`Обложка папки «${selectedFolder.title}»`} />}
         <div><h2>{selectedFolder.title}</h2>{selectedFolder.description && <p>{selectedFolder.description}</p>}{canManage &&
@@ -966,7 +957,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         <div key={`${folderId}:${viewMode}`} className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
           {viewMode === 'list' && <div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
-          {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} style={mode === 'user' && item.type === 'folder' && openingFolderId === item.id ? { viewTransitionName: 'knowledge-open-folder' } : undefined} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}
+          {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}
             role="button" tabIndex={0} aria-pressed={mode === 'admin' ? selectedObjects.includes(`${item.type}:${item.id}`) : undefined} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
             draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
             onDragEnd={() => { dragging.current = null; setDragOverFolder(null); setReorderTarget(null) }}

@@ -510,7 +510,7 @@ test('old revisions link without an article opens knowledge search', async ({ pa
   })
   await page.goto('/?section=revisions', { waitUntil: 'domcontentloaded' })
   await expect(page.getByText('Прежний раздел редакций находится внутри статей.')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Поиск в Базе знаний' })).toHaveAttribute('placeholder', 'Поиск по всей базе')
+  await expect(page.getByRole('textbox', { name: 'Поиск в Базе знаний' })).toHaveAttribute('placeholder', 'Поиск по всей Базе знаний')
 })
 
 test('administrator withdraws a revision while keeping its history visible', async ({ page }) => {
@@ -985,7 +985,7 @@ test('optional course counts an opened article and waits for explicit completion
   const titleBox = await page.getByRole('heading', { name: 'Свободный курс' }).boundingBox()
   expect(backBox && titleBox && Math.abs(titleBox.x - backBox.x) < 24 && titleBox.y >= backBox.y + backBox.height).toBeTruthy()
   await expect(page.locator('.learning-progress-pill')).toHaveCount(0)
-  await expect(page.locator('.learning-revision-state span')).toHaveText(['Просрочено'])
+  await expect(page.locator('.learning-revision-state span')).toHaveText(['Срок: 18.12.2026'])
   await expect(page.locator('.learning-revision-state')).not.toContainText('16:36:26')
   const headingBox = await page.locator('.learning-detail-heading').boundingBox()
   const factsBox = await page.locator('.learning-revision-state').boundingBox()
@@ -996,7 +996,7 @@ test('optional course counts an opened article and waits for explicit completion
   await page.getByRole('button', { name: 'К программе' }).click()
   await expect(page.locator('.learning-progress-pill')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Завершить курс' })).toBeVisible()
-  await expect(page.locator('.learning-revision-state .learning-status')).toHaveText('Просрочено')
+  await expect(page.locator('.learning-revision-state .learning-status')).toHaveText('Срок: 18.12.2026')
   await page.getByRole('button', { name: 'Завершить курс' }).click()
   await expect(page.locator('.learning-revision-state .learning-status')).toHaveText('Завершено')
   await page.setViewportSize({ width: 390, height: 844 })
