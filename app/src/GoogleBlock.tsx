@@ -17,7 +17,7 @@ type Snapshot = { text: string; fetched_at: string; revision_id: string }
 function paragraphContent(block: Paragraph, articleId: string, fileId: string) {
   if (!block.runs) return block.text
   return block.runs.map((run, index) => {
-    if (run.image_object_id) return <img key={index} alt={run.alt || 'Изображение документа'}
+    if (run.image_object_id) return <img key={index} alt={run.alt || 'Изображение документа'} role="button" tabIndex={0} aria-label="Открыть изображение во весь экран"
       src={`/education-next/api/google/articles/${encodeURIComponent(articleId)}/documents/${encodeURIComponent(fileId)}/images/${encodeURIComponent(run.image_object_id)}`}
       style={{ maxWidth: '100%', width: run.width_pt ? `${run.width_pt}pt` : undefined,
         height: run.height_pt ? `${run.height_pt}pt` : undefined, objectFit: 'contain' }} />

@@ -14,7 +14,8 @@ export const articleImageNode = Node.create({
   parseHTML() { return [{ tag: 'img[data-type="article-image"]' }] },
   renderHTML({ HTMLAttributes }) {
     const assetId = HTMLAttributes['data-asset-id']
-    return ['img', { ...HTMLAttributes, 'data-type': 'article-image',
+    return ['img', { ...HTMLAttributes, 'data-type': 'article-image', role: 'button', tabIndex: 0,
+      'aria-label': 'Открыть изображение во весь экран',
       src: typeof assetId === 'string' && /^[0-9a-f-]{36}$/i.test(assetId) ? `/education-next/api/media/${assetId}` : '' }]
   },
 })

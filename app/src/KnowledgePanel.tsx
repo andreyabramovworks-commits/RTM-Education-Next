@@ -100,6 +100,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [busy, setBusy] = useState(false)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaError, setMediaError] = useState('')
+  const [expandedImage, setExpandedImage] = useState<{ src: string; alt: string } | null>(null)
   const [linkForm, setLinkForm] = useState<'rutube' | 'google' | 'google-source' | 'link' | null>(null)
   const [insertOpen, setInsertOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -112,6 +113,14 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [saveError, setSaveError] = useState('')
   const [draftSeq, setDraftSeq] = useState(0)
   const [savedSeq, setSavedSeq] = useState(0)
+  useEffect(() => {
+    if (!expandedImage) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpandedImage(null) }
+    document.addEventListener('keydown', close)
+    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', close) }
+  }, [expandedImage])
   const [, setToolbarTick] = useState(0)
   const draftSeqRef = useRef(0)
   const savingRef = useRef(false)
@@ -315,7 +324,8 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     {editable && <><input ref={videoInput} hidden type="file" accept=".mp4,.webm,.mov" onChange={event => { void addFile(event.target.files?.[0], 'video'); event.target.value = '' }} /><input ref={audioInput} hidden type="file" accept=".mp3,.wav" onChange={event => { void addFile(event.target.files?.[0], 'audio'); event.target.value = '' }} /><input ref={imageInput} hidden type="file" accept=".png,.jpg,.jpeg,.webp" onChange={event => { void addFile(event.target.files?.[0], 'image'); event.target.value = '' }} /></>}
     {mediaError && <div role="alert" className="error">{mediaError}</div>}
     {saveError && <div role="alert" className="error">Автосохранение не удалось: {saveError}</div>}
-    <EditorContent editor={editor} className="article-editor" onContextMenu={editable ? event => { event.preventDefault(); setInsertOpen(false); setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 320) }) } : undefined} />
+    <EditorContent editor={editor} className="article-editor" onClick={editable ? undefined : event => { const image = event.target; if (image instanceof HTMLImageElement && image.src) setExpandedImage({ src: image.src, alt: image.alt }) }} onKeyDown={editable ? undefined : event => { const image = event.target; if (image instanceof HTMLImageElement && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setExpandedImage({ src: image.src, alt: image.alt }) } }} onContextMenu={editable ? event => { event.preventDefault(); setInsertOpen(false); setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 240), y: Math.min(event.clientY, window.innerHeight - 320) }) } : undefined} />
+    {expandedImage && createPortal(<div className="article-image-lightbox" role="dialog" aria-modal="true" aria-label="Просмотр изображения" onClick={() => setExpandedImage(null)}><button type="button" className="article-image-lightbox-close" aria-label="Закрыть изображение" onClick={() => setExpandedImage(null)}><X size={20} /></button><img src={expandedImage.src} alt={expandedImage.alt || 'Изображение статьи'} onClick={event => event.stopPropagation()} /></div>, document.body)}
     {editable && contextMenu && <div ref={contextRef} className="editor-context-menu editor-insert-menu" style={window.innerWidth <= 760 ? undefined : { left: contextMenu.x, top: contextMenu.y }} aria-label="Действия с текстом">{insertActions(() => setContextMenu(null))}</div>}
     {editable && <div className="course-actions article-save-actions"><button className="primary" disabled={busy || mediaBusy || !editor || draftSeq <= savedSeq} onClick={() => { void saveDraft() }}>Сохранить статью</button><span role="status">{mediaBusy ? 'Загружается медиа…' : busy ? 'Сохраняется…' : saveError ? 'Ошибка сохранения' : draftSeq > savedSeq ? 'Не сохранено' : 'Сохранено'}</span></div>}
   </div>

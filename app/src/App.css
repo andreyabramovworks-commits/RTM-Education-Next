@@ -1045,3 +1045,33 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 @media(hover:none){.knowledge-explorer.user .knowledge-object:hover{background:#fffdfa;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.knowledge-explorer.user .knowledge-objects,.knowledge-explorer.user .knowledge-object{animation:none!important}}
 @media(prefers-reduced-motion:no-preference){.learner-screen,.learner-main .article-page,.learner-main .knowledge-explorer{animation-fill-mode:backwards}}
+
+/* Article reading rhythm. Inline formatting from the editor keeps precedence. */
+.article-page{--article-reading-width:74ch}
+.article-page>h1{max-width:var(--article-reading-width);margin:0 0 8px;line-height:1.2}
+.article-page>p{max-width:var(--article-reading-width);margin:0 0 20px;font-size:14px;line-height:1.6}
+.article-page .article-editor .tiptap{color:#38312b;line-height:1.65}
+.article-page .article-editor .tiptap>:is(h1,h2,h3,h4,h5,h6,p,ul,ol,blockquote){max-width:var(--article-reading-width)}
+.article-page .article-editor .tiptap>h1{margin:28px 0 12px;font-size:30px;line-height:1.25;letter-spacing:-.025em}
+.article-page .article-editor .tiptap>h2{margin:27px 0 11px;font-size:24px;line-height:1.3;letter-spacing:-.02em}
+.article-page .article-editor .tiptap>h3{margin:22px 0 9px;font-size:19px;line-height:1.35}
+.article-page .article-editor .tiptap>:is(h1,h2,h3):first-child{margin-top:0}
+.article-page .article-editor .tiptap>p{margin:0 0 15px}
+.article-page .article-editor .tiptap>:is(ul,ol){margin:0 0 19px;padding-left:1.5em}
+.article-page .article-editor .tiptap li{padding-left:.2em;margin:0 0 8px}
+.article-page .article-editor .tiptap li>p{margin:0}
+.article-page .article-editor .tiptap>blockquote{margin:19px 0;padding:5px 0 5px 16px;border-left:3px solid #d5aa8b;color:#69584c}
+.article-page .article-editor .tiptap>img[data-type="article-image"]{width:auto;max-width:min(100%,850px);margin:22px 0;border-radius:16px;box-shadow:0 5px 16px #39291d12;cursor:zoom-in}
+.article-page .article-editor .tiptap img[role="button"]{cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.article-page .article-editor .tiptap img[role="button"]:focus-visible{outline:2px solid #a85837;outline-offset:3px}
+.article-page .article-editor .tiptap>:is(.media-embed,.google-embed){width:100%;margin:22px 0;border:1px solid #e5d5c8;border-radius:18px;background:linear-gradient(145deg,#fffdfa,#fbf5ef);box-shadow:inset 0 1px #fff,0 6px 20px #593b2510}
+.article-page .article-editor .tiptap>.media-embed{max-width:850px}
+.article-page .article-editor .tiptap>.google-embed{max-width:960px}
+.article-page .article-editor .tiptap>:is(.media-embed,.google-embed) .media-embed-head{margin-bottom:13px;font-size:14px}
+.article-page .article-editor .tiptap table,.article-page .google-document-text table{cursor:default;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none!important;user-select:none!important}
+.article-page .article-editor .tiptap table *,.article-page .google-document-text table *{-webkit-user-select:none!important;user-select:none!important;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+.article-page .article-editor .tiptap table tbody tr:hover,.article-page .google-document-text table tbody tr:hover{background:transparent!important}
+.article-image-lightbox{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:56px 18px 24px;background:#171410e8;backdrop-filter:blur(8px);cursor:zoom-out}
+.article-image-lightbox img{display:block;max-width:100%;max-height:calc(100dvh - 90px);width:auto;height:auto;object-fit:contain;border-radius:10px;box-shadow:0 18px 70px #0007;cursor:default}
+.article-image-lightbox-close{position:absolute;top:max(13px,env(safe-area-inset-top));right:max(13px,env(safe-area-inset-right));display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #ffffff75;border-radius:50%;background:#fffaf1e8;color:#4a3428;box-shadow:0 5px 18px #0004}
+@media(max-width:760px){.article-page .article-editor .tiptap>h1{font-size:25px}.article-page .article-editor .tiptap>h2{font-size:21px;margin-top:24px}.article-page .article-editor .tiptap>h3{font-size:18px}.article-page .article-editor .tiptap>p{margin-bottom:14px}.article-page .article-editor .tiptap>:is(.media-embed,.google-embed){margin:19px 0;padding:15px}.article-page .article-editor .tiptap>img[data-type="article-image"]{margin:19px 0}}

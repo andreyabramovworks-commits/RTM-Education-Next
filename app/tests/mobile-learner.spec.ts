@@ -207,3 +207,33 @@ test('article media has styled audio and video viewing actions', async ({ page }
   await expect(page.locator('.media-video-expanded')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/mobile-article-media.png', fullPage: true })
 })
+
+test('article image opens in a reader and table text does not select on touch', async ({ page }) => {
+  const imageId = '11111111-1111-4111-8111-111111111111'
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Документы', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Инструкция', summary: 'Краткое описание', row_version: 1,
+        body: { type: 'doc', content: [
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Как работать' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Откройте раздел и прочитайте материал.' }] },
+          { type: 'articleImage', attrs: { assetId: imageId, alt: 'Пример экрана' } },
+          { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Раздел' }] }] }, { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Описание' }] }] }] }] },
+        ] } }],
+    } })
+    if (path.endsWith(`/media/${imageId}`)) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9b795"/></svg>' })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'База знаний' }).tap()
+  await page.getByRole('button', { name: 'Папка Документы' }).tap()
+  await page.getByRole('button', { name: 'Статья Инструкция' }).tap()
+  await expect(page.locator('.article-editor .tiptap h2')).toHaveCSS('font-size', '21px')
+  await expect(page.locator('.article-editor table')).toHaveCSS('user-select', 'none')
+  await page.locator('img[data-type="article-image"]').tap()
+  await expect(page.getByRole('dialog', { name: 'Просмотр изображения' })).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть изображение' }).tap()
+  await expect(page.getByRole('dialog', { name: 'Просмотр изображения' })).toHaveCount(0)
+})
