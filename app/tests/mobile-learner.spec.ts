@@ -140,3 +140,60 @@ test('learner opens a knowledge article and scrolls a Google document by touch',
   })
   expect(scrollable).toBeTruthy()
 })
+
+test('Google document error retries and its table has rounded corners', async ({ page }) => {
+  let requests = 0
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Документы', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Таблица', summary: '', row_version: 1,
+        body: { type: 'doc', content: [{ type: 'google_document', attrs: { fileId: 'doc12345678' } }] } }],
+    } })
+    if (path.endsWith('/google/articles/article-1/documents/doc12345678')) {
+      requests += 1
+      return requests <= 2 ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ json: {
+        title: 'Таблица', revision_id: 'r1', fetched_at: '2026-12-18T10:00:00Z',
+        blocks: [{ type: 'table', rows: [['Раздел', 'Описание'], ['Курс', 'Обучение']] }],
+      } })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'База знаний' }).tap()
+  await page.getByRole('button', { name: 'Папка Документы' }).tap()
+  await page.getByRole('button', { name: 'Статья Таблица' }).tap()
+  await expect(page.getByText('Документ пока не загрузился')).toBeVisible()
+  await page.getByRole('button', { name: 'Загрузить снова' }).tap()
+  await expect(page.locator('.google-document-text table')).toBeVisible()
+  await expect(page.locator('.google-document-text table')).toHaveCSS('border-radius', '12px')
+  expect(requests).toBeGreaterThanOrEqual(3)
+})
+
+test('article media has styled audio and video viewing actions', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'learner', name: 'Ученик', role: 'employee' } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'folder-1', parent_id: null, title: 'Материалы', description: '' }],
+      articles: [{ id: 'article-1', folder_id: 'folder-1', title: 'Медиа', summary: '', row_version: 1,
+        body: { type: 'doc', content: [
+          { type: 'mediaEmbed', attrs: { assetId: 'audio-1' } },
+          { type: 'mediaEmbed', attrs: { assetId: 'video-1' } },
+        ] } }],
+    } })
+    if (path.endsWith('/media/audio-1/info')) return route.fulfill({ json: { id: 'audio-1', kind: 'audio', source_type: 'upload', title: 'Аудио', file_url: '/audio.mp3', embed_url: null } })
+    if (path.endsWith('/media/video-1/info')) return route.fulfill({ json: { id: 'video-1', kind: 'video', source_type: 'rutube', title: 'Видео', file_url: null, embed_url: 'https://rutube.ru/play/embed/123456/' } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'База знаний' }).tap()
+  await page.getByRole('button', { name: 'Папка Материалы' }).tap()
+  await page.getByRole('button', { name: 'Статья Медиа' }).tap()
+  await expect(page.locator('.media-audio-player')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Воспроизвести' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Во весь экран' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Повернуть' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/mobile-article-media.png', fullPage: true })
+})

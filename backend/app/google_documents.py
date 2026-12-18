@@ -5,6 +5,7 @@ import json
 import os
 import re
 import threading
+import time
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,8 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 INLINE_OBJECT_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 _credentials = None
 _credential_lock = threading.Lock()
+_response_cache: dict[str, tuple[float, dict]] = {}
+_response_cache_lock = threading.Lock()
 
 
 class GoogleReadError(Exception):
@@ -40,6 +43,10 @@ def credentials_ready() -> bool:
 def request_google_json(file_id: str, url: str) -> dict:
     if not FILE_ID.fullmatch(file_id):
         raise GoogleReadError("INVALID_DOCUMENT_ID")
+    with _response_cache_lock:
+        cached = _response_cache.get(url)
+        if cached and cached[0] > time.monotonic():
+            return deepcopy(cached[1])
     if not credentials_ready():
         raise GoogleReadError("GOOGLE_CREDENTIALS_UNAVAILABLE")
     try:
@@ -56,7 +63,16 @@ def request_google_json(file_id: str, url: str) -> dict:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             raise GoogleReadError("GOOGLE_DOCUMENT_TOO_LARGE")
-        return json.loads(raw)
+        data = json.loads(raw)
+        with _response_cache_lock:
+            _response_cache[url] = (time.monotonic() + 90, data)
+            if len(_response_cache) > 64:
+                for key, value in list(_response_cache.items()):
+                    if value[0] <= time.monotonic():
+                        _response_cache.pop(key, None)
+                if len(_response_cache) > 64:
+                    _response_cache.pop(next(iter(_response_cache)))
+        return deepcopy(data)
     except (GoogleAuthError, OSError, ValueError, HTTPError, URLError, TimeoutError) as exc:
         raise GoogleReadError("GOOGLE_DOCUMENT_UNAVAILABLE") from exc
 
