@@ -1087,3 +1087,34 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 .article-image-lightbox-controls button{display:grid;place-items:center;width:37px;height:37px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit}
 .article-image-lightbox-controls button:disabled{opacity:.35}.article-image-lightbox-controls span{min-width:42px;text-align:center;font-size:12px;font-weight:700}
 @media(max-width:760px){.article-page .article-editor .tiptap>img[data-type="article-image"]{width:100%}.article-image-lightbox-stage img{max-width:100vw;max-height:calc(100dvh - 78px)}}
+/* Learner reading and answer alignment. */
+.test-attempt-actions{justify-content:center}
+.test-attempt-question h3{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:12px;line-height:1.35}
+.test-attempt-number{margin:0}
+.test-attempt .panel label.test-attempt-option{align-items:center}
+.test-attempt .panel label.test-attempt-option:has(.test-attempt-option-image){align-items:flex-start}
+.test-attempt-choice{margin:0}
+.test-attempt-option-content{align-self:center;line-height:1.4}
+.article-page>h1{line-height:1.12;margin-bottom:6px}
+.article-page>p{margin-bottom:13px}
+.article-page .article-editor .tiptap>h1{line-height:1.17;margin:19px 0 7px}
+.article-page .article-editor .tiptap>h2{line-height:1.23;margin:20px 0 6px}
+.article-page .article-editor .tiptap>h3{margin:17px 0 5px}
+.article-page .article-editor .tiptap>p{margin-bottom:10px}
+.article-page .article-editor .tiptap>p+:is(ul,ol){margin-top:-3px}
+.article-page .article-editor .tiptap>:is(ul,ol){margin-bottom:13px}
+/* One restrained palette for assignment states across learner views. */
+.learning-mobile-card .learning-mobile-status,.learning-revision-state .learning-status{border:1px solid #dcd7d0!important;background:#f0eeeb!important;color:#66615b!important}
+.learning-mobile-card[data-status="completed"] .learning-mobile-status,.learning-revision-state .learning-status[data-status="completed"]{border-color:#d4e4cc!important;background:#e8f3e3!important;color:#426e38!important}
+.learning-mobile-card[data-status="overdue"] .learning-mobile-status,.learning-revision-state .learning-status[data-status="overdue"],.learning-mobile-overdue{border-color:#f0cfc7!important;background:#fcece8!important;color:#a54436!important}
+.assignment-status-pill,.review-state,.review-stat-badge{display:inline-flex;align-items:center;width:fit-content;padding:6px 10px;border:1px solid #dcd7d0;border-radius:999px;background:#f0eeeb;color:#66615b;font-size:12px;font-weight:700;line-height:1.2}
+.assignment-status-pill[data-status="completed"],.review-state[data-status="completed"],.review-stat-badge[data-status="completed"]{border-color:#d4e4cc;background:#e8f3e3;color:#426e38}
+.assignment-status-pill[data-status="overdue"],.review-state[data-status="overdue"],.review-stat-badge[data-status="overdue"]{border-color:#f0cfc7;background:#fcece8;color:#a54436}
+.learning-mobile-overdue{padding:5px 9px;border:1px solid;border-radius:999px}
+.learning-completion-note{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:16px 0;padding:13px 17px;border:1px solid #d5e5ce;border-radius:16px;background:linear-gradient(145deg,#f4fbef,#eaf5e6);color:#3f6b39;font-size:13px;font-weight:700;box-shadow:0 6px 18px #3e6e2d12}
+.learning-completion-note svg{flex:none}
+/* Primary actions share the same warm brand finish. */
+button.primary,.panel button.primary,.review-actions .primary,.copy-dialog-actions .primary{border-color:#a44f30!important;background:linear-gradient(105deg,#b9633f,#984426)!important;color:#fff!important;box-shadow:0 8px 18px #8b432720}
+button.primary:hover:not(:disabled),.panel button.primary:hover:not(:disabled){background:linear-gradient(105deg,#c16a45,#a34e2e)!important;box-shadow:0 10px 22px #8b43272b}
+button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:translateY(1px)}
+@media(max-width:760px){.test-attempt-question h3{grid-template-columns:28px minmax(0,1fr);gap:10px}.test-attempt-number{width:28px;height:28px}.article-page>h1{line-height:1.1}.article-page .article-editor .tiptap>h2{margin-top:16px}.test-attempt-actions .primary{min-width:min(100%,230px)}}

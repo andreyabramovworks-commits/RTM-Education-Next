@@ -70,7 +70,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
     </section>}
     {!attempt && !outcome && <div className="panel test-attempt-intro"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" disabled={busy} onClick={begin}>Начать тест</button></div>}
     {attempt && <>
-      <p className="test-attempt-progress">Попытка № {attempt.attempt_no}{attempt.status === 'returned' && attempt.correction_deadline_at ? ` · Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? ` · До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>
+      {(attempt.status === 'returned' && attempt.correction_deadline_at || attempt.deadline_at) && <p className="test-attempt-progress">{attempt.status === 'returned' && attempt.correction_deadline_at ? `Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? `До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>}
       {attempt.questions.map((question, index) => <section className="panel test-attempt-question" key={question.id}>
         <h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без формулировки'}</h3>
         {question.image_asset_id && <img className="test-image test-attempt-question-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}
