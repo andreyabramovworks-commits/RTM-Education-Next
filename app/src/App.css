@@ -993,3 +993,17 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 .learner-main .test-attempt-option:active{transform:scale(.995)}
 @media(max-width:760px){header nav[aria-label="Разделы"]{flex:none;width:100%;max-width:none}header:has(nav[aria-label="Разделы"]){box-shadow:inset 0 1px #fff,0 4px 11px #7754380a}}
 @media(prefers-reduced-motion:reduce){header nav[aria-label="Разделы"]::before,.learner-main .tabs[data-current-tab]::before{transition:none!important}.learner-screen,.learner-main :is(.learning-mobile-list,.learning-desktop-list,.learning-detail-header,.learning-revision,.learning-sections,.knowledge-explorer,.profile-page){animation:none!important}}
+
+/* Article tables and Google document recovery. */
+.article-editor .tiptap table,.google-document-text table{border-collapse:separate;border-spacing:0;border:1px solid #dfd0c3;border-radius:12px;overflow:hidden;background:#fffdfa;box-shadow:0 3px 12px #5038210b}
+.article-editor .tiptap table th,.article-editor .tiptap table td,.google-document-text table th,.google-document-text table td{border:0;border-right:1px solid #dfd0c3;border-bottom:1px solid #dfd0c3}
+.article-editor .tiptap table tr>*:last-child,.google-document-text table tr>*:last-child{border-right:0}
+.article-editor .tiptap table tr:last-child>*,.google-document-text table tr:last-child>*{border-bottom:0}
+.google-document-error{display:flex;align-items:flex-start;gap:12px;margin:12px 0;padding:16px;border:1px solid #e8cbb9;border-radius:14px;background:#fff5ee;color:#503b2e}
+.google-document-error>svg{flex:none;color:#a55433;margin-top:1px}
+.google-document-error strong{display:block;font-size:14px;line-height:1.4}
+.google-document-error p{margin:5px 0 12px;color:#705b4e;font-size:13px;line-height:1.5}
+.google-document-error .google-document-retry{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 13px;border:1px solid #c88364;border-radius:999px;background:#fffdfa;color:#96472d;font-size:12px;font-weight:700;box-shadow:0 3px 8px #55372014;cursor:pointer;transition:background .16s ease,box-shadow .16s ease,transform .16s ease}
+.google-document-error .google-document-retry:hover{background:#ffeadc;box-shadow:0 5px 11px #55372020}
+.google-document-error .google-document-retry:active{transform:translateY(1px)}
+.google-document-error .google-document-retry:focus-visible{outline:2px solid #a55433;outline-offset:2px}

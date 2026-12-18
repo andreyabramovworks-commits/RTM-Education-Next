@@ -1,5 +1,6 @@
 import { createElement, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
+import { AlertCircle, RefreshCw } from 'lucide-react'
 
 type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
   font_family?: string; font_size_pt?: number | null; color?: string; highlight?: string;
@@ -84,9 +85,12 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
   const [document, setDocument] = useState<LiveDocument | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [loading, setLoading] = useState(!snapshot)
   useEffect(() => {
     if (snapshot) return
     let active = true
+    setLoading(true)
+    setError('')
     const resource = kind === 'google_spreadsheet' ? 'spreadsheets' : 'documents'
     fetch(`/education-next/api/google/articles/${articleId}/${resource}/${encodeURIComponent(fileId)}`, { credentials: 'include' })
       .then(async response => {
@@ -101,8 +105,8 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
         if (!response.ok) throw new Error('Не удалось получить актуальное содержимое из Google. Попробуйте позже.')
         return response.json() as Promise<LiveDocument>
       })
-      .then(value => { if (active && value) { setDocument(value); setError('') } })
-      .catch(cause => { if (active) setError((cause as Error).message) })
+      .then(value => { if (active && value) { setDocument(value); setError(''); setLoading(false) } })
+      .catch(cause => { if (active) { setError((cause as Error).message); setLoading(false) } })
     return () => { active = false }
   }, [articleId, fileId, kind, retry, snapshot, editor.isEditable])
 
@@ -111,8 +115,8 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
   return <NodeViewWrapper className="google-embed" contentEditable={false}>
     <div className="media-embed-head"><strong>{document?.title || (kind === 'google_spreadsheet' ? 'Google Таблица' : 'Google Документ')}</strong><div className="course-actions">{editor.isEditable && safeSource && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Редактировать в Google</a>}{editor.isEditable && <button type="button" onClick={deleteNode}>Удалить</button>}</div></div>
     {snapshot ? <div className="google-document-text"><p>Снимок от {new Date(snapshot.fetched_at).toLocaleString('ru-RU')}</p><pre>{snapshot.text}</pre></div>
-      : error ? <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>
-      : !document ? <p>Загружаем актуальный документ…</p>
+      : error ? <div className="google-document-error" role="alert"><AlertCircle size={20} aria-hidden="true" /><div><strong>Документ пока не загрузился</strong><p>{error}</p><button type="button" className="google-document-retry" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /> Загрузить снова</button></div></div>
+      : loading || !document ? <p role="status">Загружаем актуальный документ…</p>
       : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div>}
   </NodeViewWrapper>
 }
