@@ -384,7 +384,7 @@ export default function CourseApp() {
   const navigateLearner = useCallback((next: 'learning' | 'knowledge' | 'profile') => {
     if (next !== userTab) startTransition(() => setUserTab(next))
   }, [userTab])
-  const closeOnboarding = () => { setOnboardingOpen(false); setOnboardingScene(null); setUserTab('learning'); setLearningTab('courses') }
+  const closeOnboarding = () => { void fetch('/education-next/api/my/onboarding/end', { method: 'POST', credentials: 'include' }); setOnboardingOpen(false); setOnboardingScene(null); setUserTab('learning'); setLearningTab('courses') }
   const startOnboarding = async () => {
     if (window.matchMedia('(max-width:760px)').matches) {
       try {

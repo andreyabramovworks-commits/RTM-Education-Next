@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_employee
 from app.db import get_db
 from app.knowledge import require_active_folder
-from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, CourseItem, CourseSection, Department, Employee, FolderArticle, OutboxJob, TestDefinition, TestQuestion
+from app.models import Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course, CourseItem, CourseSection, Department, Employee, FolderArticle, KnowledgeFolder, OutboxJob, TestDefinition, TestQuestion
 from app.permissions import ROLE_RANK, require_role
 from app.task_templates import render_task, validate_template
 
@@ -644,6 +644,12 @@ def restart_my_onboarding(db: Session = Depends(get_db), employee: Employee = De
     ).order_by(AssignmentCampaign.id).with_for_update()).all()
     from app.prepare_mobile_onboarding import reset_assignment
     now = datetime.now(timezone.utc)
+    example_article = db.scalar(select(Article).join(FolderArticle,
+        FolderArticle.article_id == Article.id).join(KnowledgeFolder,
+        KnowledgeFolder.id == FolderArticle.folder_id).where(
+        Article.title == "Инструкция Монтажника и Бригадира",
+        KnowledgeFolder.title == "- Монтажник", KnowledgeFolder.deleted_at.is_(None),
+        Article.workflow_status == "active", Article.deleted_at.is_(None)).limit(1))
     for campaign in campaigns:
         assignment = db.scalar(select(Assignment).where(
             Assignment.employee_id == employee.id, Assignment.campaign_id == campaign.id).with_for_update())
@@ -652,8 +658,28 @@ def restart_my_onboarding(db: Session = Depends(get_db), employee: Employee = De
         else:
             assignment = create_assignment(db, campaign, employee, now, {"type": "onboarding_public"})
         assignment.due_at = None
+        if campaign.target_type == "course" and example_article:
+            assignment.history_snapshot = {**(assignment.history_snapshot or {}),
+                "onboarding_knowledge_article_id": str(example_article.id),
+                "onboarding_knowledge_access_until": (now + timedelta(minutes=30)).isoformat()}
     db.commit()
     return {"ready": True}
+
+
+@router.post("/my/onboarding/end")
+def end_my_onboarding(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    rows = db.scalars(select(Assignment).join(AssignmentCampaign,
+        AssignmentCampaign.id == Assignment.campaign_id).where(
+        Assignment.employee_id == employee.id,
+        AssignmentCampaign.recipient_policy["onboarding_public"].as_boolean().is_(True),
+        AssignmentCampaign.target_type == "course").with_for_update()).all()
+    for row in rows:
+        snapshot = dict(row.history_snapshot or {})
+        snapshot.pop("onboarding_knowledge_article_id", None)
+        snapshot.pop("onboarding_knowledge_access_until", None)
+        row.history_snapshot = snapshot
+    db.commit()
+    return {"closed": True}
 
 
 @router.get("/my/assignments")

@@ -811,6 +811,8 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
 def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset: int = Query(default=0, ge=0),
                    folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240),
                    db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    from app.onboarding_access import active_article_id
+    tutorial_article_id = active_article_id(db, employee)
     folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
     if employee.effective_role not in ("admin", "developer"):
         visible_ids = employee_visible_folder_ids(folders)
@@ -852,12 +854,18 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
         direct_articles = select(KnowledgeGrant.target_id).where(
             KnowledgeGrant.target_type == "article", matched_grants)
         article_query = article_query.where(Article.workflow_status == "active",
-            or_(FolderArticle.folder_id.in_(granted_folders), Article.id.in_(direct_articles)))
+            or_(FolderArticle.folder_id.in_(granted_folders), Article.id.in_(direct_articles),
+                Article.id == tutorial_article_id if tutorial_article_id else False))
         direct_folders = db.scalars(select(FolderArticle.folder_id).join(
             Article, Article.id == FolderArticle.article_id).where(
             FolderArticle.folder_id.in_(active_folder_ids), Article.deleted_at.is_(None),
             Article.workflow_status == "active", Article.id.in_(direct_articles))).all()
         folder_seeds = granted_folders | set(direct_folders)
+        if tutorial_article_id:
+            tutorial_folder_id = db.scalar(select(FolderArticle.folder_id).where(
+                FolderArticle.article_id == tutorial_article_id))
+            if tutorial_folder_id:
+                folder_seeds.add(tutorial_folder_id)
     else:
         folder_seeds = active_folder_ids
     for seed in folder_seeds:
@@ -916,9 +924,10 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
 
 @router.get("/knowledge/articles/{article_id}")
 def read_article(article_id: uuid.UUID, db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    from app.onboarding_access import active_article_id
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()
-    if article_id not in visible_article_ids(db, employee, folders, placements):
+    if article_id not in visible_article_ids(db, employee, folders, placements) and article_id != active_article_id(db, employee):
         raise HTTPException(404)
     article = db.get(Article, article_id)
     if article is None:

@@ -11,6 +11,7 @@ from app.db import get_db
 from app.google_documents import GoogleReadError, read_document, read_document_image, read_spreadsheet
 from app.knowledge import active_folders, active_placements, visible_article_ids
 from app.models import Article, Assignment, AssignmentCampaign, Employee, FolderArticle, KnowledgeFolder
+from app.onboarding_access import active_article_id
 from app.permissions import ROLE_RANK, require_role
 
 
@@ -42,6 +43,8 @@ def can_read_article(db: Session, employee: Employee, article: Article) -> bool:
     if article.owner_course_id is None and article.deleted_at is not None:
         return False
     if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["teacher"]:
+        return True
+    if active_article_id(db, employee) == article.id:
         return True
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()

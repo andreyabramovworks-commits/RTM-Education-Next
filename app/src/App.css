@@ -1275,6 +1275,12 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 .onboarding-dim{pointer-events:none}
 .onboarding-card,.onboarding-desktop{pointer-events:auto}
 .onboarding-overlay.is-practice .onboarding-dim{background:transparent;backdrop-filter:none}
-.onboarding-card.is-practice{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:390px}
+.onboarding-card.is-practice{top:calc(env(safe-area-inset-top) + 125px)!important;bottom:auto;max-width:390px}
+.onboarding-card.is-practice h2{font-size:17px;margin-top:8px}
+.onboarding-card.is-practice p{font-size:12px;line-height:1.45}
+.onboarding-card.is-practice .onboarding-actions{margin-top:11px}
+.onboarding-card.is-welcome{background:radial-gradient(circle at 88% 8%,#f2d9c4 0,transparent 42%),linear-gradient(145deg,#fffefa,#f9ede2);border-color:#dcb89e;box-shadow:0 24px 70px #24160e55,inset 0 1px #fff}
+.onboarding-welcome-mark{display:grid;place-items:center;width:45px;height:45px;margin-bottom:12px;border:1px solid #e4c3a9;border-radius:15px;background:#fff9f3;color:#a55334;box-shadow:0 7px 16px #81452b1c}
+.test-question-hint{margin:0 0 10px 0;color:#91523a;font-size:12px;font-weight:700}
 body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 @media(max-width:760px){.learner-main:has(.onboarding-overlay) .learner-screen{padding-bottom:180px}}

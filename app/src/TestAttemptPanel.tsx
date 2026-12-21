@@ -90,6 +90,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
       {deadline && <p className="test-attempt-progress" role="timer"><Clock3 size={16} aria-hidden="true" />{remaining === 0 ? 'Время истекло. Отправьте ответы сейчас: есть короткий запас на передачу.' : `Осталось ${Math.floor((remaining ?? 0) / 60)}:${String((remaining ?? 0) % 60).padStart(2, '0')}`}</p>}
       {attempt.questions.map((question, index) => <section className="panel test-attempt-question" key={question.id}>
         <h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без формулировки'}</h3>
+        {question.kind === 'multiple' && <p className="test-question-hint">Можно выбрать несколько ответов</p>}
         {question.image_asset_id && <img className="test-image test-attempt-question-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}
         {question.review_comment && <p className="review-comment">Комментарий преподавателя: {question.review_comment}</p>}
         {question.kind === 'free_text' ? <textarea aria-label={`Ответ на вопрос ${index + 1}`} placeholder="Введите ответ" disabled={attempt.status === 'returned' && !question.correction_required} value={answers[question.id]?.text ?? ''} onChange={e => setAnswers(current => ({ ...current, [question.id]: { text: e.target.value } }))} />

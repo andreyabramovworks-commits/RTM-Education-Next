@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { BookOpenCheck, X } from 'lucide-react'
 
-type Step = { title: string; body: string; target?: string; mode?: 'intro' | 'tap' | 'read' | 'answer' | 'done' }
+type Step = { title: string; body: string; target?: string; inputValue?: string; mode?: 'intro' | 'tap' | 'read' | 'answer' | 'input' | 'done' }
 const steps: Step[] = [
-  { title: 'Добро пожаловать!', body: 'В РТМ Обучении собраны материалы для работы. Здесь удобно узнать новое, увидеть изменения в документах и быстро найти нужную информацию. Сейчас попробуем всё на учебных примерах.', mode: 'intro' },
+  { title: 'Рабочие знания — под рукой', body: 'Привет! Здесь вы найдёте нужные материалы, пройдёте обучение и увидите важные изменения. Не придётся искать по чатам, что читать и где посмотреть результат. Давайте попробуем вместе — займёт всего несколько минут.', mode: 'intro' },
+  { title: 'Три раздела', body: 'Сверху — три вкладки. Сейчас заглянем в каждую, а потом вы попробуете всё сами. Нажмите «База знаний».', target: 'header nav[aria-label="Разделы"] button:nth-child(2)', mode: 'tap' },
+  { title: 'База знаний', body: 'Здесь хранятся документы, видео и полезные материалы для работы. Пока просто посмотрите на папки. Нажмите «Профиль».', target: 'header nav[aria-label="Разделы"] button:nth-child(3)', mode: 'tap' },
+  { title: 'Профиль', body: 'Здесь будут ваши результаты: пройденное обучение и баллы за тесты. Нажмите «Обучение».', target: 'header nav[aria-label="Разделы"] button:nth-child(1)', mode: 'tap' },
+  { title: 'Курсы и обновления', body: 'Во вкладке «Обучение» есть два вида заданий. «Курсы» — чтобы изучить новое. «Обновления» — чтобы узнать, что поменялось в знакомом документе. Нажмите «Обновления».', target: '.learner-main .tabs button:nth-child(2)', mode: 'tap' },
+  { title: 'Обновления', body: 'Сюда приходят изменения документов. Чуть позже вы попробуете два способа подтверждения. Пока вернитесь к курсам.', target: '.learner-main .tabs button:nth-child(1)', mode: 'tap' },
   { title: 'Ваше обучение', body: 'Здесь появляются задания, которые вам нужно пройти. Начнём с небольшого курса. Нажмите на учебный курс.', target: '[data-onboarding="course-row"]', mode: 'tap' },
   { title: 'Откройте курс', body: 'Нажмите «Начать обучение». Внутри вы увидите статью и короткую проверку.', target: '[data-onboarding="start-assignment"]', mode: 'tap' },
   { title: 'Прочитайте статью', body: 'Нажмите на первый материал. В обычном курсе его нужно изучить внимательно.', target: '[data-onboarding="course-article-item"]', mode: 'tap' },
@@ -27,16 +32,23 @@ const steps: Step[] = [
   { title: 'Начните проверку', body: 'Нажмите «Начать тест».', target: '[data-onboarding="start-test"]', mode: 'tap' },
   { title: 'Ответьте на вопрос', body: 'Выберите ответ и отправьте его. Результат появится здесь же.', mode: 'answer' },
   { title: 'К списку заданий', body: 'Посмотрите результат и вернитесь к обучению.', target: '.learning-topline button', mode: 'tap' },
-  { title: 'База знаний', body: 'Нажмите «База знаний» наверху. Там можно найти документы, видео и рабочие инструменты, нужные для вашей работы.', target: 'header nav[aria-label="Разделы"] button:nth-child(2)', mode: 'tap' },
-  { title: 'Найдите материал', body: 'Материалы разложены по папкам. Когда понадобится что-то конкретное, воспользуйтесь поиском. Теперь нажмите «Профиль».', target: 'header nav[aria-label="Разделы"] button:nth-child(3)', mode: 'tap' },
-  { title: 'Ваши результаты', body: 'Здесь видны ваши баллы и пройденные задания. Учебные примеры не влияют на обычную статистику. К подсказкам можно вернуться кнопкой «?» рядом с названием приложения.', mode: 'done' },
+  { title: 'Найдём рабочий документ', body: 'Теперь попробуем поиск. Нажмите «База знаний».', target: 'header nav[aria-label="Разделы"] button:nth-child(2)', mode: 'tap' },
+  { title: 'Где искать', body: 'Сначала поиск действует в открытой папке. Нажмите «Эта папка», чтобы искать сразу по всей доступной вам Базе знаний.', target: '[data-onboarding="knowledge-search-scope"]', mode: 'tap' },
+  { title: 'Введите название', body: 'В строке поиска напишите «Инструкция Монтажника и Бригадира». Результаты появятся ниже.', target: '[data-onboarding="knowledge-search-input"]', mode: 'input' },
+  { title: 'Откройте статью', body: 'Нажмите на найденную статью. Так можно открыть любой доступный вам материал.', target: '[data-onboarding="knowledge-target-article"]', mode: 'tap' },
+  { title: 'Посмотрите документ', body: 'В этой статье встроен Google документ: его можно читать прямо здесь. Бегло пролистайте страницу — сейчас не нужно вчитываться. Затем нажмите «Далее».', mode: 'read' },
+  { title: 'Вернитесь к поиску', body: 'Нажмите «К папке». Вы можете снова искать по всей базе или переключить поиск на текущую папку.', target: '.knowledge-article-topbar button', mode: 'tap' },
+  { title: 'Поиск в папке', body: 'Нажмите «Вся база», чтобы искать только в этой папке.', target: '[data-onboarding="knowledge-search-scope"]', mode: 'tap' },
+  { title: 'Очистите поиск', body: 'Удалите название из строки поиска. Тогда снова появятся папки.', target: '[data-onboarding="knowledge-search-input"]', inputValue: '', mode: 'input' },
+  { title: 'Папки тоже открываются', body: 'Нажмите на любую папку, чтобы посмотреть её материалы. Для поиска по всем папкам переключатель всегда рядом со строкой поиска.', target: '.knowledge-object[data-knowledge-type="folder"]', mode: 'tap' },
+  { title: 'Ваши результаты', body: 'И напоследок — нажмите «Профиль».', target: 'header nav[aria-label="Разделы"] button:nth-child(3)', mode: 'tap' },
+  { title: 'Теперь вы знаете главное', body: 'В профиле видны баллы и ваши результаты. Учебные примеры не влияют на обычную статистику. Если захотите повторить подсказки, нажмите «?» рядом с названием приложения.', mode: 'done' },
 ]
 
 export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [ready, setReady] = useState(false)
-  const timer = useRef<number | null>(null)
   const mobile = window.matchMedia('(max-width:760px)').matches
   const current = steps[step]
   const advance = () => { setReady(false); setStep(value => Math.min(steps.length - 1, value + 1)) }
@@ -52,6 +64,10 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
       }
       setRect(target?.getBoundingClientRect() ?? null)
       if (current.mode === 'answer') setReady(!!document.querySelector('.test-outcome'))
+      if (current.mode === 'input') {
+        const value = (document.querySelector(current.target ?? '') as HTMLInputElement | null)?.value ?? null
+        setReady(value !== null && (current.inputValue === '' ? value === '' : value.toLocaleLowerCase('ru').includes('монтажника')))
+      }
     }
     update()
     const interval = window.setInterval(update, 120)
@@ -59,17 +75,16 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     window.addEventListener('scroll', update, true)
     return () => { window.clearInterval(interval); window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
   }, [step, mobile, current])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (current.mode !== 'tap' || !current.target) return
     const targetSelector = current.target
     const onClick = (event: MouseEvent) => {
       if ((event.target as Element).closest?.(targetSelector)) {
-        if (timer.current) window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(advance, 560)
+        advance()
       }
     }
     document.addEventListener('click', onClick, true)
-    return () => { document.removeEventListener('click', onClick, true); if (timer.current) window.clearTimeout(timer.current) }
+    return () => document.removeEventListener('click', onClick, true)
   }, [step, current])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -85,8 +100,9 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     {spotlight && <div className="onboarding-spotlight" style={{ left: Math.max(7, rect.left - 5), top: Math.max(7, rect.top - 5), width: Math.min(window.innerWidth - 14, rect.width + 10), height: Math.min(window.innerHeight - 14, rect.height + 10) }} />}
     <section key={step} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
       <button className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
+      {step === 0 && <span className="onboarding-welcome-mark" aria-hidden="true"><BookOpenCheck size={24} /></span>}
       <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><h2>{current.title}</h2><p>{current.body}</p>
-      <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={current.mode === 'answer' && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? ready ? 'Продолжить' : 'Ждём ответов' : 'Далее'}</button>}</div>
+      <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={(current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? ready ? 'Продолжить' : 'Ждём ответов' : current.mode === 'input' ? current.inputValue === '' ? 'Далее' : 'Искать' : 'Далее'}</button>}</div>
     </section>
   </div>
 }
