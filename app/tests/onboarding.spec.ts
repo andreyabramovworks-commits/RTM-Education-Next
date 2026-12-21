@@ -13,7 +13,10 @@ async function mockApp(page: import('@playwright/test').Page) {
     ] })
     if (path.endsWith('/my/profile')) return route.fulfill({ json: { name: 'Андрей Абрамов', position: 'Руководитель отдела', points: 0,
       completed_assignments: 0, active_assignments: 2, rewards: [] } })
-    if (path.endsWith('/knowledge')) return route.fulfill({ json: { folders: [{ id: 'folder-1', parent_id: null, title: 'Рабочие документы', description: '', workflow_status: 'active' }], articles: [], has_more: false } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: { folders: [
+      'Общие документы компании', 'Управление', 'Персонал', 'Маркетинг и продажи',
+      'Финансы', 'Производство', 'Проверка RTM Education Next',
+    ].map((title, index) => ({ id: `folder-${index}`, parent_id: null, title, description: '', workflow_status: 'active' })), articles: [], has_more: false } })
     return route.fulfill({ json: [] })
   })
 }
