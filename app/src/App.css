@@ -1152,7 +1152,7 @@ header nav[aria-label="Разделы"] button.active{background:transparent!imp
 .article-image-lightbox-close{position:absolute;top:max(13px,env(safe-area-inset-top));right:max(13px,env(safe-area-inset-right));display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #ffffff75;border-radius:50%;background:#fffaf1e8;color:#4a3428;box-shadow:0 5px 18px #0004}
 @media(max-width:760px){.article-page .article-editor .tiptap>h1{font-size:25px}.article-page .article-editor .tiptap>h2{font-size:21px;margin-top:24px}.article-page .article-editor .tiptap>h3{font-size:18px}.article-page .article-editor .tiptap>p{margin-bottom:14px}.article-page .article-editor .tiptap>:is(.media-embed,.google-embed){margin:19px 0;padding:15px}.article-page .article-editor .tiptap>img[data-type="article-image"]{margin:19px 0}}
 @media(max-width:760px){.article-page .article-editor .tiptap>img[data-type="article-image"]{display:block;width:100%;max-width:100%;height:auto}.article-image-lightbox img{max-width:100%;touch-action:pinch-zoom}}
-@media(min-width:1100px){#root:has(.learner-main){width:100%;zoom:1.1}}
+@media(min-width:1100px){#root:has(.learner-main),#root:has(.admin-main){width:100%;zoom:1.1}}
 /* Reading images use the available column; the viewer owns zoom and panning. */
 .article-page .article-editor .tiptap>img[data-type="article-image"]{width:min(100%,1040px);max-width:100%;height:auto}
 .article-page .google-document-text img{display:block;max-width:100%;height:auto!important;margin:14px 0;border-radius:12px;cursor:zoom-in}

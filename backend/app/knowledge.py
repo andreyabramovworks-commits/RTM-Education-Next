@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import any_, func, select
+from sqlalchemy import and_, any_, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.auth import current_employee
@@ -815,26 +815,59 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
     if employee.effective_role not in ("admin", "developer"):
         visible_ids = employee_visible_folder_ids(folders)
         folders = [folder for folder in folders if folder.id in visible_ids]
-    placements = active_placements(db, folders)
-    allowed = visible_article_ids(db, employee, folders, placements)
-    placement_map = {placement.article_id: placement.folder_id for placement in placements}
+    active_folder_ids = {folder.id for folder in folders}
     folder_map = {folder.id: folder for folder in folders}
     visible_folders: set[uuid.UUID] = set()
-    for granted_folder_id in granted_folder_ids(db, employee, folders):
-        cursor = granted_folder_id
+    article_query = select(Article, FolderArticle.folder_id).join(
+        FolderArticle, FolderArticle.article_id == Article.id).where(
+        Article.deleted_at.is_(None), FolderArticle.folder_id.in_(active_folder_ids))
+    if employee.effective_role not in ("admin", "developer"):
+        departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
+        ancestors: set[int] = set()
+        for department_id in employee.department_ids:
+            cursor = department_id
+            while cursor and cursor not in ancestors:
+                ancestors.add(cursor)
+                cursor = departments[cursor].parent_id if cursor in departments else None
+        subjects = [and_(KnowledgeGrant.subject_type == "employee",
+                         KnowledgeGrant.subject_id == str(employee.bitrix_id))]
+        if employee.department_ids:
+            subjects.append(and_(KnowledgeGrant.subject_type == "department",
+                                 KnowledgeGrant.subject_id.in_([str(value) for value in employee.department_ids])))
+        if ancestors:
+            subjects.append(and_(KnowledgeGrant.subject_type == "subdepartment",
+                                 KnowledgeGrant.subject_id.in_([str(value) for value in ancestors])))
+        matched_grants = or_(*subjects)
+        folder_grants = set(db.scalars(select(KnowledgeGrant.target_id).where(
+            KnowledgeGrant.target_type == "folder", matched_grants)).all())
+        granted_folders: set[uuid.UUID] = set()
+        for folder in folders:
+            cursor = folder.id
+            while cursor:
+                if cursor in folder_grants:
+                    granted_folders.add(folder.id)
+                    break
+                parent = folder_map.get(cursor)
+                cursor = parent.parent_id if parent else None
+        direct_articles = select(KnowledgeGrant.target_id).where(
+            KnowledgeGrant.target_type == "article", matched_grants)
+        article_query = article_query.where(Article.workflow_status == "active",
+            or_(FolderArticle.folder_id.in_(granted_folders), Article.id.in_(direct_articles)))
+        direct_folders = db.scalars(select(FolderArticle.folder_id).join(
+            Article, Article.id == FolderArticle.article_id).where(
+            FolderArticle.folder_id.in_(active_folder_ids), Article.deleted_at.is_(None),
+            Article.workflow_status == "active", Article.id.in_(direct_articles))).all()
+        folder_seeds = granted_folders | set(direct_folders)
+    else:
+        folder_seeds = active_folder_ids
+    for seed in folder_seeds:
+        cursor = seed
         while cursor and cursor not in visible_folders:
             visible_folders.add(cursor)
             folder = folder_map.get(cursor)
             cursor = folder.parent_id if folder else None
-    for article_id in allowed:
-        cursor = placement_map.get(article_id)
-        while cursor and cursor not in visible_folders:
-            visible_folders.add(cursor)
-            folder = folder_map.get(cursor)
-            cursor = folder.parent_id if folder else None
-    article_query = select(Article).where(Article.id.in_(allowed))
     if folder_id is not None:
-        article_query = article_query.join(FolderArticle, FolderArticle.article_id == Article.id).where(FolderArticle.folder_id == folder_id)
+        article_query = article_query.where(FolderArticle.folder_id == folder_id)
     if search.strip():
         term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
@@ -842,14 +875,14 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
     if limit is not None:
         article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
             Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
-    articles = db.scalars(article_query).all() if allowed else []
-    has_more = limit is not None and len(articles) > limit
+    rows = db.execute(article_query).all() if active_folder_ids else []
+    has_more = limit is not None and len(rows) > limit
     if limit is not None:
-        articles = articles[:limit]
-    revision_counts = article_revision_counts(db, [article.id for article in articles])
+        rows = rows[:limit]
+    revision_counts = article_revision_counts(db, [article.id for article, _folder_id in rows])
     return {"folders": [folder_data(folder) for folder in folders if folder.id in visible_folders],
-            "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0),
-                                      include_body=limit is None) for article in articles], "has_more": has_more}
+            "articles": [article_data(article, placed_folder_id, revision_counts.get(article.id, 0),
+                                      include_body=limit is None) for article, placed_folder_id in rows], "has_more": has_more}
 
 
 @router.get("/admin/knowledge")
@@ -857,12 +890,13 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
                          folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240),
                          db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
-    placements = active_placements(db, folders)
-    placement_map = {row.article_id: row.folder_id for row in placements}
-    article_query = select(Article).where(Article.owner_course_id.is_(None),
-        Article.id == any_([placement.article_id for placement in placements]))
+    active_folder_ids = {folder.id for folder in folders}
+    article_query = select(Article, FolderArticle.folder_id).join(
+        FolderArticle, FolderArticle.article_id == Article.id).where(
+        Article.owner_course_id.is_(None), Article.deleted_at.is_(None),
+        FolderArticle.folder_id.in_(active_folder_ids))
     if folder_id is not None:
-        article_query = article_query.join(FolderArticle, FolderArticle.article_id == Article.id).where(FolderArticle.folder_id == folder_id)
+        article_query = article_query.where(FolderArticle.folder_id == folder_id)
     if search.strip():
         term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
@@ -870,14 +904,14 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
     if limit is not None:
         article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
             Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
-    articles = db.scalars(article_query).all()
-    has_more = limit is not None and len(articles) > limit
+    rows = db.execute(article_query).all() if active_folder_ids else []
+    has_more = limit is not None and len(rows) > limit
     if limit is not None:
-        articles = articles[:limit]
-    revision_counts = article_revision_counts(db, [article.id for article in articles])
+        rows = rows[:limit]
+    revision_counts = article_revision_counts(db, [article.id for article, _folder_id in rows])
     return {"folders": [folder_data(folder) for folder in folders],
-            "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0),
-                                      include_body=limit is None) for article in articles], "has_more": has_more}
+            "articles": [article_data(article, placed_folder_id, revision_counts.get(article.id, 0),
+                                      include_body=limit is None) for article, placed_folder_id in rows], "has_more": has_more}
 
 
 @router.get("/knowledge/articles/{article_id}")

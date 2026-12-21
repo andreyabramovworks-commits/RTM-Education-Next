@@ -152,6 +152,9 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
         assert {first_page.json()["articles"][0]["title"], second_page.json()["articles"][0]["title"]} == {"Allowed", "Hidden"}
         assert "body" not in first_page.json()["articles"][0]
         assert [row["title"] for row in client.get("/knowledge?limit=1&search=Hidden", headers=learner_headers).json()["articles"]] == ["Hidden"]
+        admin_page = client.get(f"/admin/knowledge?folder_id={child_id}&limit=1", headers=admin_headers)
+        assert admin_page.status_code == 200 and admin_page.json()["has_more"] is True
+        assert len(admin_page.json()["articles"]) == 1 and "body" not in admin_page.json()["articles"][0]
         assert client.post("/admin/knowledge/grants", headers=admin_headers,
             json={"target_type": "folder", "target_id": child_id, "subject_type": "employee",
                   "subject_id": str(child_bitrix_id)}).status_code == 201
