@@ -143,7 +143,15 @@ def test_direct_article_grant_hides_sibling_and_folder_grant_inherits():
         grant = client.post("/admin/knowledge/grants", headers=admin_headers,
             json={"target_type": "folder", "target_id": root_id, "subject_type": "employee", "subject_id": str(learner_bitrix_id)})
         assert grant.status_code == 201, grant.text
-        assert {article["title"] for article in client.get("/knowledge", headers=learner_headers).json()["articles"]} == {"Allowed", "Hidden"}
+        after_grant_listing = client.get("/knowledge", headers=learner_headers).json()
+        assert {article["title"] for article in after_grant_listing["articles"]} == {"Allowed", "Hidden"}, after_grant_listing
+        first_page = client.get(f"/knowledge?folder_id={child_id}&limit=1&offset=0", headers=learner_headers)
+        second_page = client.get(f"/knowledge?folder_id={child_id}&limit=1&offset=1", headers=learner_headers)
+        assert first_page.status_code == second_page.status_code == 200
+        assert first_page.json()["has_more"] is True and second_page.json()["has_more"] is False
+        assert {first_page.json()["articles"][0]["title"], second_page.json()["articles"][0]["title"]} == {"Allowed", "Hidden"}
+        assert "body" not in first_page.json()["articles"][0]
+        assert [row["title"] for row in client.get("/knowledge?limit=1&search=Hidden", headers=learner_headers).json()["articles"]] == ["Hidden"]
         assert client.post("/admin/knowledge/grants", headers=admin_headers,
             json={"target_type": "folder", "target_id": child_id, "subject_type": "employee",
                   "subject_id": str(child_bitrix_id)}).status_code == 201

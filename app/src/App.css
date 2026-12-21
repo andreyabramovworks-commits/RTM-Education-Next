@@ -990,6 +990,31 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
 @media(max-width:850px){.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.review-filter-toolbar{gap:8px}.review-filter-toggle{padding:0 12px}.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:1fr;padding:14px}.review-filter-panel .review-filter-panel-actions{flex-wrap:wrap}}
 
+/* Shared scrollbars and compact review controls. */
+*{scrollbar-width:thin;scrollbar-color:#b99780 transparent}
+*::-webkit-scrollbar{width:9px;height:9px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:20px;background:#b99780;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:#a46d4d;background-clip:padding-box}
+.review-overview .review-filter-panel,.review-statistics .review-filter-panel{width:min(100%,920px);grid-template-columns:repeat(3,minmax(0,1fr));box-sizing:border-box}
+.review-filter-panel .date-time-inputs{box-sizing:border-box;min-height:48px}
+.review-filter-panel .date-time-open{color:#a75331;border:0;background:#f5e8de;width:32px;height:32px}
+.review-filter-panel .date-time-open svg{width:17px;height:17px;stroke-width:1.9}
+.review-filter-panel .date-time-inputs input{min-height:32px!important}
+.review-card-dialog #review-attempt-history{max-width:860px}
+.review-card-dialog .review-attempt-row{display:flex;align-items:center;gap:14px;padding:15px 0;border-top:1px solid #ecddd1;line-height:1.45}
+.review-attempt-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:13px;background:#f2e3d8;color:#a55332}
+.review-attempt-icon[data-status=passed]{background:#e8f2e6;color:#4a7b43}
+.review-attempt-icon[data-status=failed],.review-attempt-icon[data-status=expired]{background:#fae9e5;color:#a34535}
+.review-attempt-content{display:grid;gap:6px;min-width:0;flex:1;font-size:12px;color:#62584f}
+.review-attempt-main{min-width:0;flex-wrap:wrap}.review-attempt-main b{font-size:13px;color:#302821}
+.review-attempt-date{display:inline-flex;align-items:center;gap:5px}
+.knowledge-page-control{display:flex;justify-content:center;margin:20px 0 6px}
+.knowledge-page-control button{min-height:42px;padding:9px 20px;border:1px solid #e4c9b5;border-radius:999px;background:#fff9f3;color:#95492e;font:inherit;font-size:13px;font-weight:700;box-shadow:0 5px 16px #67402218;cursor:pointer}
+.knowledge-page-control button:disabled{opacity:.65;cursor:default}
+@media(max-width:850px){.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:1fr}.review-card-dialog .review-attempt-row{align-items:flex-start;flex-wrap:wrap}.review-attempt-content{flex-basis:calc(100% - 55px)}}
+
 /* Keep the learner screens on one consistent vertical rhythm. */
 .learner-main{padding-top:32px}
 .learner-main .heading:not(.learning-detail-heading){margin:0 0 18px}

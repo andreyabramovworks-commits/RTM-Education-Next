@@ -24,7 +24,7 @@ const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
 type Folder = { id: string; parent_id: string | null; title: string; description: string; sort_order?: number; cover_asset_id?: string | null; workflow_status?: string }
 export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number; workflow_status?: string }
-type Catalog = { folders: Folder[]; articles: Article[] }
+type Catalog = { folders: Folder[]; articles: Article[]; has_more?: boolean }
 type Department = { id: number; parent_id: number | null; title: string }
 type GrantEmployee = { bitrix_id: number; name: string; photo_url: string | null; department_ids: number[] }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
@@ -339,6 +339,11 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   mode: 'admin' | 'user'; role: string; initialArticleId?: string; initialRevisionId?: string; legacyRevisionSearch?: boolean
 }) {
   const [catalog, setCatalog] = useState<Catalog>({ folders: [], articles: [] })
+  const [openedArticle, setOpenedArticle] = useState<Article | null>(null)
+  const [pageOffset, setPageOffset] = useState(0)
+  const [hasMoreArticles, setHasMoreArticles] = useState(false)
+  const [pageLoading, setPageLoading] = useState(false)
+  const [pageRevision, setPageRevision] = useState(0)
   const [folderId, setFolderId] = useState('')
   const [articleId, setArticleId] = useState('')
   const folderScrollPositions = useRef(new Map<string, number>())
@@ -431,13 +436,14 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const coverInput = useRef<HTMLInputElement>(null)
   const canEdit = mode === 'admin' && ['editor', 'admin', 'developer'].includes(role)
   const canManage = mode === 'admin' && ['admin', 'developer'].includes(role)
-  const selected = catalog.articles.find(article => article.id === articleId)
+  const selected = openedArticle?.id === articleId ? openedArticle : undefined
   const selectedFolder = catalog.folders.find(folder => folder.id === folderId)
 
   async function reload() {
-    const data = await api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge')
+    const data = await api<Catalog>(`${mode === 'admin' ? '/admin/knowledge' : '/knowledge'}?limit=0`)
     setCatalog(data)
     setCatalogLoaded(true)
+    setPageOffset(0); setPageRevision(value => value + 1)
     setFolderId(current => current && data.folders.some(folder => folder.id === current) ? current : '')
   }
 
@@ -454,7 +460,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   useEffect(() => {
     let mounted = true
-    api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge').then(data => {
+    api<Catalog>(mode === 'admin' && legacyRevisionSearch ? '/admin/knowledge' : `${mode === 'admin' ? '/admin/knowledge' : '/knowledge'}?limit=0`).then(data => {
       if (!mounted) return
       setCatalog(data); setCatalogLoaded(true); setFolderId('')
       if (mode === 'admin' && legacyRevisionSearch) {
@@ -467,6 +473,43 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     }).catch(e => { if (mounted) setError((e as Error).message) }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
   }, [mode, legacyRevisionSearch, initialArticleId])
+
+  useEffect(() => {
+    if (!catalogLoaded) return
+    if (!folderId && !(searchAll && search.trim())) {
+      setCatalog(current => ({ ...current, articles: [] }))
+      setHasMoreArticles(false)
+      setPageLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ limit: '60', offset: String(pageOffset) })
+      if (searchAll && search.trim()) params.set('search', search.trim())
+      else {
+        if (folderId) params.set('folder_id', folderId)
+        if (search.trim()) params.set('search', search.trim())
+      }
+      setPageLoading(true)
+      api<Catalog>(`${mode === 'admin' ? '/admin/knowledge' : '/knowledge'}?${params}`, { signal: controller.signal }).then(data => {
+        setCatalog(current => ({ ...current, folders: data.folders,
+          articles: pageOffset ? [...current.articles, ...data.articles] : data.articles }))
+        setHasMoreArticles(Boolean(data.has_more))
+      }).catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
+        .finally(() => { if (!controller.signal.aborted) setPageLoading(false) })
+    }, search ? 220 : 0)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [mode, catalogLoaded, folderId, search, searchAll, pageOffset, pageRevision])
+
+  useEffect(() => { setPageOffset(0); setHasMoreArticles(false) }, [mode, folderId, search, searchAll])
+  useEffect(() => {
+    if (!articleId) { setOpenedArticle(null); return }
+    let active = true
+    setOpenedArticle(null)
+    api<Article>(`/knowledge/articles/${articleId}`).then(article => { if (active) setOpenedArticle(article) })
+      .catch(cause => { if (active) setError((cause as Error).message) })
+    return () => { active = false }
+  }, [articleId])
 
   useEffect(() => {
     if (!canManage) return
@@ -565,6 +608,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     setError('')
     try {
       const saved = await api<Article>(`/admin/knowledge/articles/${article.id}`, { method: 'PUT', body: JSON.stringify({ title: article.title, summary: article.summary, body, row_version: article.row_version }) })
+      setOpenedArticle(saved)
       setCatalog(current => ({ ...current, articles: current.articles.map(row => row.id === saved.id ? saved : row) }))
     } catch (e) { setError((e as Error).message); throw e }
   }
@@ -953,6 +997,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           <div className="review-actions"><input ref={coverInput} type="file" hidden accept=".png,.jpg,.jpeg,.webp" onChange={event => { void setFolderCover(event.target.files?.[0] || null); event.target.value = '' }} /></div>}</div></div>}
       {selected && showRevisions ? <Suspense fallback={<p role="status">Загружаем редакции…</p>}><RevisionPanel key={selected.id} article={selected} canPublish={canEdit} canWithdraw={canManage} initialRevisionId={selected.id === initialArticleId ? initialRevisionId : ''} onBack={() => setShowRevisions(false)} /></Suspense>
       : selected ? <ArticleView key={selected.id} article={selected} editable={canEdit} onSave={saveArticle} onDirtyChange={setArticleDirty} sourceMode={canEdit ? 'knowledge' : undefined} />
+      : articleId ? <LearnerLoading label="Загружаем статью" />
       : <>{legacyLinkError && <p role="status" className="knowledge-link-notice">{legacyLinkError}</p>}<div className="knowledge-toolbar">
           {canManage && <div className="knowledge-create-actions"><details className="knowledge-create-menu"><summary className="primary"><Plus size={17} aria-hidden="true" /> Создать <ChevronDown size={15} aria-hidden="true" /></summary><div><button onClick={() => { setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Новая папка</button>{canEdit && folderId && <button onClick={() => { setCreateForm('article'); setNewTitle('') }}>Новая статья</button>}</div></details>{selectedFolder && <button onClick={() => setGrantTarget({ type: 'folder', id: selectedFolder.id })}><Share2 size={18} aria-hidden="true" /> Поделиться</button>}<details className="knowledge-create-menu knowledge-more-menu"><summary>Ещё <ChevronDown size={15} aria-hidden="true" /></summary><div>{selectedObjects.length === 1 && <button onClick={() => { const [type, id] = selectedObjects[0].split(':') as ['folder' | 'article', string]; openMove({ type, id }) }}>Переместить выбранное</button>}<button onClick={() => void openTrash()}>Корзина</button><button disabled={importBusy} onClick={previewImport}>Импорт из каталога</button>{selectedFolder && <><button disabled={coverBusy} onClick={() => coverInput.current?.click()}>{selectedFolder.cover_asset_id ? 'Заменить обложку' : 'Добавить обложку'}</button>{selectedFolder.cover_asset_id && <button disabled={coverBusy} onClick={() => void removeFolderCover()}>Убрать обложку</button>}</>}</div></details></div>}
           <div className="knowledge-search"><Search size={18} aria-hidden="true" /><input aria-label="Поиск в Базе знаний" placeholder={searchAll ? 'Поиск по всей базе' : 'Поиск в папке'} value={search} onChange={event => setSearch(event.target.value)} />
@@ -999,8 +1044,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
                 <button role="menuitem" onClick={() => void beginTrash({ type: item.type, id: item.id })}>В Корзину</button>
               </div>, document.body)}</div>}
           </div>)}
-          {visibleObjects.length === 0 && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
-        </div>{mode === 'admin' && <p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. {canManage && 'Удерживайте левую кнопку для перетаскивания.'}</p>}
+          {visibleObjects.length === 0 && !pageLoading && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
+        </div>{(hasMoreArticles || pageLoading) && <div className="knowledge-page-control"><button type="button" disabled={pageLoading} onClick={() => setPageOffset(value => value + 60)}>{pageLoading ? 'Загружаем материалы…' : 'Показать ещё статьи'}</button></div>}{mode === 'admin' && <p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. {canManage && 'Удерживайте левую кнопку для перетаскивания.'}</p>}
         {canManage && backgroundMenu && <div ref={backgroundMenuRef} className="knowledge-object-menu knowledge-background-menu" role="menu" aria-label="Создать в текущей папке" style={{ left: backgroundMenu.x, top: backgroundMenu.y }}>
           <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button>
           {canEdit && folderId && <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}
