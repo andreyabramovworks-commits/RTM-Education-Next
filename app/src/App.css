@@ -1244,3 +1244,28 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 @keyframes onboarding-enter{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
 @media(max-width:760px){.onboarding-card{left:12px;right:12px;max-width:390px;padding:20px}.onboarding-card h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.onboarding-card,.onboarding-desktop{animation:none}.onboarding-spotlight{transition:none}}
+
+/* Guided mobile tour: one calm card, a clear spotlight and a tactile tap before navigation. */
+.onboarding-header-button{display:none}
+.learner-brandline{display:contents}
+@media(max-width:760px){
+  header:has(nav[aria-label="Разделы"]) .learner-brandline{display:flex;align-items:center;min-height:31px}
+  header:has(nav[aria-label="Разделы"]) .onboarding-header-button{display:inline-grid;place-items:center;vertical-align:middle;width:31px;height:31px;margin-right:8px;border:1px solid #e2c9b5;border-radius:11px;background:linear-gradient(145deg,#fffdfa,#f2e3d6);color:#9e5032;font-size:17px;font-weight:800;box-shadow:inset 0 1px #fff,0 3px 9px #68402717;transition:transform .2s ease,box-shadow .2s ease}
+  .onboarding-header-button:active{transform:scale(.94);box-shadow:inset 0 2px 6px #6840271c}
+  header:has(nav[aria-label="Разделы"]) .brand{display:inline-block;vertical-align:middle}
+}
+.onboarding-card{min-height:0;padding:20px 21px 18px;box-shadow:0 16px 42px #24160e38,inset 0 1px #fff;animation:onboarding-enter .24s cubic-bezier(.22,.8,.25,1) both}
+.onboarding-card h2{margin:10px 24px 8px 0;font-size:20px;letter-spacing:-.025em;line-height:1.28;text-wrap:balance}
+.onboarding-card p{max-width:39ch;color:#5d5149;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.onboarding-card p strong{color:#7d3e28;font-weight:800}
+.onboarding-progress{display:inline-block;padding:4px 8px;border-radius:999px;background:#f4e7dc;color:#925038;font-size:11px;letter-spacing:.015em}
+.onboarding-actions{margin-top:19px}
+.onboarding-actions .primary{min-width:94px;justify-content:center;padding:11px 17px;border-radius:999px;box-shadow:0 5px 13px #9a492824}
+.onboarding-actions .primary:disabled{opacity:.82}
+.onboarding-spotlight{z-index:0;border-color:#e4b491;background:#fff9f008;box-shadow:0 0 0 100vmax #241d1a96,0 0 0 5px #fff8ed55,0 7px 25px #241d1a22;transition:top .28s cubic-bezier(.22,.8,.25,1),left .28s cubic-bezier(.22,.8,.25,1),width .28s ease,height .28s ease,transform .26s ease}
+.onboarding-spotlight.is-pressing{transform:scale(.965);background:#ab634026;box-shadow:0 0 0 100vmax #241d1a96,0 0 0 7px #f4d0b988,inset 0 3px 13px #a5533533}
+.onboarding-demo-test{display:grid;gap:10px;justify-items:start;background:#fffaf6;box-shadow:0 8px 20px #58391f12}
+.onboarding-demo-test svg,.onboarding-revision-test svg{color:#aa5435}
+.onboarding-demo-test h2{margin:0}.onboarding-demo-test p{margin:0;line-height:1.5}.onboarding-demo-test>span{font-size:12px;color:#8c7768}
+.onboarding-revision-test{display:flex;align-items:center;gap:9px;margin-top:12px;padding:13px 15px;border:1px solid #e9d8c9;border-radius:15px;background:#fff9f3;color:#5c4d42;font-size:12px}
+@media(prefers-reduced-motion:reduce){.onboarding-header-button,.onboarding-spotlight{transition:none!important}.onboarding-card{animation:none}}

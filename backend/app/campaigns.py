@@ -636,9 +636,36 @@ def launch_campaign(campaign_id: uuid.UUID, payload: Launch, db: Session = Depen
 
 
 @router.get("/my/assignments")
-def my_assignments(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
-    rows = db.execute(select(Assignment, AssignmentCampaign).join(AssignmentCampaign,
+def my_assignments(include_onboarding: bool = False, db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    # Public learning demos are provisioned lazily, so existing and future staff
+    # receive the same guided material without a directory-wide notification burst.
+    public_demos = db.scalars(select(AssignmentCampaign).where(
+        AssignmentCampaign.status == "active",
+        AssignmentCampaign.recipient_policy["onboarding_public"].as_boolean().is_(True)
+    ).order_by(AssignmentCampaign.id).with_for_update()).all() if include_onboarding else []
+    if include_onboarding and public_demos:
+        existing_rows = list(db.scalars(select(Assignment).where(
+            Assignment.employee_id == employee.id,
+            Assignment.campaign_id.in_([campaign.id for campaign in public_demos]))))
+        existing = {row.campaign_id for row in existing_rows}
+        now = datetime.now(timezone.utc)
+        for campaign in public_demos:
+            if campaign.id not in existing:
+                created = create_assignment(db, campaign, employee, now, {"type": "onboarding_public"})
+                created.due_at = None
+        # A finished tutorial can be practised again; only its own disposable
+        # progress is reset, never a regular learning assignment.
+        from app.prepare_mobile_onboarding import reset_assignment
+        for assignment in existing_rows:
+            if assignment.status == "completed":
+                reset_assignment(db, assignment)
+            assignment.due_at = None
+        db.commit()
+    query = select(Assignment, AssignmentCampaign).join(AssignmentCampaign,
         AssignmentCampaign.id == Assignment.campaign_id).where(Assignment.employee_id == employee.id)
+    if not include_onboarding:
+        query = query.where(AssignmentCampaign.recipient_policy["onboarding_public"].as_boolean().is_not(True))
+    rows = db.execute(query
         .order_by(Assignment.assigned_at.desc())).all()
     return [{"id": str(assignment.id), "campaign_id": str(campaign.id), "title": campaign.title,
              "target_type": campaign.target_type, "target_id": str(campaign.target_id),

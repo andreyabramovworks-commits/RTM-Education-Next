@@ -107,6 +107,7 @@ export default function CourseApp() {
   const [staffSearch, setStaffSearch] = useState('')
   const [userTab, setUserTab] = useState<'learning' | 'knowledge' | 'profile'>('learning')
   const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [onboardingScene, setOnboardingScene] = useState<string | null>(null)
   const [learningTab, setLearningTab] = useState<'courses' | 'updates'>('courses')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -138,7 +139,6 @@ export default function CourseApp() {
   useEffect(() => {
     request<User>('/auth/me').then(found => {
       setUser(found)
-      try { if (window.matchMedia('(max-width:760px)').matches && !localStorage.getItem(`rtm-onboarding-v1:${found.id}`)) setOnboardingOpen(true) } catch { /* Optional browser storage. */ }
       if (revisionLink && rank[found.role] >= rank.teacher) { setView('admin'); setAdminTab('knowledge') }
     }).catch(e => setError(e.message)).finally(() => setLoading(false))
   }, [revisionLink])
@@ -384,9 +384,15 @@ export default function CourseApp() {
   const navigateLearner = useCallback((next: 'learning' | 'knowledge' | 'profile') => {
     if (next !== userTab) startTransition(() => setUserTab(next))
   }, [userTab])
-  const closeOnboarding = () => { try { if (user) localStorage.setItem(`rtm-onboarding-v1:${user.id}`, 'done') } catch { /* Optional browser storage. */ } setOnboardingOpen(false) }
+  const closeOnboarding = () => { setOnboardingOpen(false); setOnboardingScene(null); setUserTab('learning'); setLearningTab('courses') }
+  const showOnboardingScene = useCallback((scene: string) => {
+    setOnboardingScene(scene)
+    if (scene.startsWith('knowledge')) setUserTab('knowledge')
+    else if (scene.startsWith('profile')) setUserTab('profile')
+    else { setUserTab('learning'); setLearningTab(scene.startsWith('revision') || scene.startsWith('updates') ? 'updates' : 'courses') }
+  }, [])
   return <>
-    <header><b className="brand">RTM<span>Education</span></b>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
+    <header><div className="learner-brandline">{user && view === 'user' && <button className="onboarding-header-button" type="button" aria-label="Пройти онбординг" title="Пройти онбординг" onClick={() => setOnboardingOpen(true)}>?</button>}<b className="brand">RTM<span>Education</span></b></div>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main className={view === 'user' ? 'learner-main' : 'admin-main'}>
       <Suspense fallback={view === 'user' ? <LearnerLoading /> : <p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
@@ -396,8 +402,8 @@ export default function CourseApp() {
         <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
       </form></div>}
-      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => setOnboardingOpen(true)} />}</div>}
-      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} navigate={navigateLearner} />}
+      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} onboardingScene={onboardingScene} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => setOnboardingOpen(true)} />}</div>}
+      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} onSceneChange={showOnboardingScene} />}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
