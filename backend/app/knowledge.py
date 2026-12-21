@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import any_, func, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_employee
@@ -231,7 +231,7 @@ def active_placements(db: Session, folders: list[KnowledgeFolder]) -> list[Folde
     if not folder_ids:
         return []
     return db.scalars(select(FolderArticle).join(Article, Article.id == FolderArticle.article_id)
-        .where(FolderArticle.folder_id.in_(folder_ids), Article.deleted_at.is_(None))).all()
+        .where(FolderArticle.folder_id == any_(list(folder_ids)), Article.deleted_at.is_(None))).all()
 
 
 def require_active_folder(db: Session, folder_id: uuid.UUID) -> KnowledgeFolder:
@@ -527,10 +527,15 @@ def bulk_plan(db: Session, payload: BulkKnowledge) -> dict:
             departments = {row.bitrix_id: row for row in db.scalars(select(Department)).all()}
             grants = db.scalars(select(KnowledgeGrant)).all()
             employees = db.scalars(select(Employee).where(Employee.active.is_(True))).all()
+            impacted = affected_article_ids(folders, placements,
+                {item.target_id for item in payload.items if item.target_type == "folder"},
+                {item.target_id for item in payload.items if item.target_type == "article"})
+            affected_before = [row for row in placements if row.article_id in impacted]
+            affected_after = [row for row in next_placements if row.article_id in impacted]
             changed_articles: set[uuid.UUID] = set()
             for employee in employees:
-                before = visible_article_ids_with_data(employee, folders, placements, departments, grants)
-                after = visible_article_ids_with_data(employee, next_folders, next_placements, departments, grants)
+                before = visible_article_ids_with_data(employee, folders, affected_before, departments, grants)
+                after = visible_article_ids_with_data(employee, next_folders, affected_after, departments, grants)
                 gained, lost = after - before, before - after
                 changed_articles.update(gained | lost)
                 person = {"bitrix_id": employee.bitrix_id,
@@ -626,7 +631,7 @@ def article_revision_counts(db: Session, article_ids: list[uuid.UUID]) -> dict[u
         return {}
     return {article_id: count for article_id, count in db.execute(
         select(ArticleRevision.article_id, func.count(ArticleRevision.id))
-        .where(ArticleRevision.article_id.in_(article_ids))
+        .where(ArticleRevision.article_id == any_(article_ids))
         .group_by(ArticleRevision.article_id)).all()}
 
 
@@ -709,6 +714,23 @@ def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFol
     return result
 
 
+def affected_article_ids(folders: list[KnowledgeFolder], placements: list[FolderArticle],
+                         folder_roots: set[uuid.UUID], article_ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Limit access previews to objects whose effective path can change."""
+    affected_folders = set(folder_roots)
+    if affected_folders:
+        parents = {folder.id: folder.parent_id for folder in folders}
+        for folder in folders:
+            cursor = folder.parent_id
+            visited: set[uuid.UUID] = set()
+            while cursor and cursor not in affected_folders and cursor not in visited:
+                visited.add(cursor)
+                cursor = parents.get(cursor)
+            if cursor in affected_folders:
+                affected_folders.add(folder.id)
+    return article_ids | {row.article_id for row in placements if row.folder_id in affected_folders}
+
+
 def validate_folder_destination(folder_id: uuid.UUID, parent_id: uuid.UUID | None,
                                 folders: list[KnowledgeFolder]) -> None:
     if parent_id == folder_id:
@@ -761,10 +783,15 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
     employees = db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(
         Employee.last_name, Employee.first_name)).all()
     gained, lost = [], []
+    impacted = affected_article_ids(folders, placements,
+        {payload.target_id} if payload.target_type == "folder" else set(),
+        {payload.target_id} if payload.target_type == "article" else set())
+    affected_before = [row for row in placements if row.article_id in impacted]
+    affected_after = [row for row in next_placements if row.article_id in impacted]
     changed_articles: set[uuid.UUID] = set()
     for employee in employees:
-        before = visible_article_ids_with_data(employee, folders, placements, departments, grants)
-        after = visible_article_ids_with_data(employee, next_folders, next_placements, departments, grants)
+        before = visible_article_ids_with_data(employee, folders, affected_before, departments, grants)
+        after = visible_article_ids_with_data(employee, next_folders, affected_after, departments, grants)
         newly_visible = after - before
         no_longer_visible = before - after
         changed_articles.update(newly_visible | no_longer_visible)
@@ -800,7 +827,7 @@ def list_knowledge(db: Session = Depends(get_db), employee: Employee = Depends(c
             visible_folders.add(cursor)
             folder = folder_map.get(cursor)
             cursor = folder.parent_id if folder else None
-    articles = db.scalars(select(Article).where(Article.id.in_(allowed)).order_by(Article.title)).all() if allowed else []
+    articles = db.scalars(select(Article).where(Article.id == any_(list(allowed))).order_by(Article.title)).all() if allowed else []
     revision_counts = article_revision_counts(db, [article.id for article in articles])
     return {"folders": [folder_data(folder) for folder in folders if folder.id in visible_folders],
             "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0)) for article in articles]}
@@ -812,7 +839,7 @@ def list_knowledge_admin(db: Session = Depends(get_db), _actor: Employee = Depen
     placements = active_placements(db, folders)
     placement_map = {row.article_id: row.folder_id for row in placements}
     articles = db.scalars(select(Article).where(Article.owner_course_id.is_(None),
-        Article.id.in_([placement.article_id for placement in placements])).order_by(Article.title)).all()
+        Article.id == any_([placement.article_id for placement in placements])).order_by(Article.title)).all()
     revision_counts = article_revision_counts(db, [article.id for article in articles])
     return {"folders": [folder_data(folder) for folder in folders],
             "articles": [article_data(article, placement_map.get(article.id), revision_counts.get(article.id, 0)) for article in articles]}

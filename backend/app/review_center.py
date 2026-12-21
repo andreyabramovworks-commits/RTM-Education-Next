@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import String, and_, case, cast, distinct, func, or_, select
+from sqlalchemy import String, and_, case, cast, distinct, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -63,22 +63,24 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
                          reviewer_bitrix_id: int | None = None, revision_number: int | None = None,
                          confirmation_method: str | None = None):
     now = datetime.now(timezone.utc)
-    required_total = select(func.count(CourseItem.id)).where(
-        CourseItem.course_id == AssignmentCampaign.target_id, CourseItem.required.is_(True),
-    ).correlate(AssignmentCampaign).scalar_subquery()
-    required_done = select(func.count(ItemCompletion.id)).join(
-        CourseItem, CourseItem.id == ItemCompletion.course_item_id,
-    ).where(ItemCompletion.assignment_id == Assignment.id, CourseItem.required.is_(True),
-    ).correlate(Assignment).scalar_subquery()
-    all_total = select(func.count(CourseItem.id)).where(
-        CourseItem.course_id == AssignmentCampaign.target_id,
-    ).correlate(AssignmentCampaign).scalar_subquery()
-    all_done = select(func.count(ItemCompletion.id)).join(
-        CourseItem, CourseItem.id == ItemCompletion.course_item_id,
-    ).where(ItemCompletion.assignment_id == Assignment.id,
-    ).correlate(Assignment).scalar_subquery()
-    progress_total = case((required_total > 0, required_total), else_=all_total)
-    progress_done = case((required_total > 0, required_done), else_=all_done)
+    if context == "courses":
+        item_counts = select(CourseItem.course_id.label("course_id"),
+            func.count(CourseItem.id).label("all_total"),
+            func.count(CourseItem.id).filter(CourseItem.required.is_(True)).label("required_total")
+        ).group_by(CourseItem.course_id).subquery()
+        completion_counts = select(ItemCompletion.assignment_id.label("assignment_id"),
+            func.count(ItemCompletion.id).label("all_done"),
+            func.count(ItemCompletion.id).filter(CourseItem.required.is_(True)).label("required_done")
+        ).join(CourseItem, CourseItem.id == ItemCompletion.course_item_id
+        ).group_by(ItemCompletion.assignment_id).subquery()
+        progress_total = case((item_counts.c.required_total > 0, item_counts.c.required_total),
+            else_=func.coalesce(item_counts.c.all_total, 0))
+        progress_done = case((item_counts.c.required_total > 0,
+            func.coalesce(completion_counts.c.required_done, 0)),
+            else_=func.coalesce(completion_counts.c.all_done, 0))
+    else:
+        progress_total = literal(0)
+        progress_done = literal(0)
     query = select(
         Assignment.id.label("assignment_id"), Assignment.employee_id,
         Assignment.status, Assignment.due_at, Assignment.assigned_at, Assignment.completed_at,
@@ -93,6 +95,9 @@ def filtered_assignments(db: Session, context: str, search: str, department_id: 
     ).join(Employee, Employee.id == Assignment.employee_id
     ).where(AssignmentCampaign.status == "active",
             AssignmentCampaign.target_type.in_(ACTIVE_TARGETS[context]))
+    if context == "courses":
+        query = query.outerjoin(item_counts, item_counts.c.course_id == AssignmentCampaign.target_id
+        ).outerjoin(completion_counts, completion_counts.c.assignment_id == Assignment.id)
     if search.strip():
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         term = f"%{escaped}%"

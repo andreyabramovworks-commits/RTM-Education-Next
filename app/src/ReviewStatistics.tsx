@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarDays, Check, ClipboardList, Clock3, FileText, Search, SlidersHorizontal, UserRound } from 'lucide-react'
 import GlassSelect from './GlassSelect'
+import DateTimeField from './DateTimeField'
 
 type Context = 'materials' | 'courses'
 type Group = 'targets' | 'employees'
@@ -119,12 +120,12 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
       <label className="review-stat-search"><Search size={18} /><input aria-label="Поиск по истории" placeholder="Документ, курс или сотрудник" value={search} onChange={event => { setSearch(event.target.value); setOffset(0) }} /></label>
       <button className="review-filter-toggle" type="button" aria-expanded={filtersOpen} aria-controls="review-stat-filter-panel" onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={18} aria-hidden="true" />Фильтры{[status, from, to].filter(Boolean).length > 0 && <span className="review-filter-count">{[status, from, to].filter(Boolean).length}</span>}</button>
     </div>
-    <div id="review-stat-filter-panel" className="review-filter-panel review-stat-filters" hidden={!filtersOpen}>
+    <div id="review-stat-filter-panel" className={`review-filter-panel review-stat-filters${filtersOpen ? ' is-open' : ''}`} inert={!filtersOpen} aria-hidden={!filtersOpen}>
       <GlassSelect aria-label="Статус истории" value={status} onChange={event => { setStatus(event.target.value); setOffset(0) }}>
         <option value="">Все статусы</option>{Object.entries(statusNames).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
       </GlassSelect>
-      <label className="review-stat-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(from)}>Назначено от</span><input aria-label="Назначено от" type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setOffset(0) }} /></label>
-      <label className="review-stat-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(to)}>Назначено до</span><input aria-label="Назначено до" type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setOffset(0) }} /></label>
+      <DateTimeField label="Назначено от" placeholder="Назначено от" value={from} onChange={value => { setFrom(value); setOffset(0) }} />
+      <DateTimeField label="Назначено до" placeholder="Назначено до" value={to} onChange={value => { setTo(value); setOffset(0) }} />
       <div className="review-filter-panel-actions"><button className="review-stat-reset" onClick={reset}>Сбросить фильтры</button><button type="button" onClick={() => setFiltersOpen(false)}>Показать результаты</button></div>
     </div>
     {error && <div role="alert" className="error">{error}</div>}

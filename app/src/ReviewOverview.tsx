@@ -2,6 +2,7 @@ import BackButton from './BackButton'
 import { Fragment, useEffect, useState } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import GlassSelect from './GlassSelect'
+import DateTimeField from './DateTimeField'
 import ReviewAssignment from './ReviewAssignment'
 import ReviewStatistics from './ReviewStatistics'
 
@@ -207,7 +208,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
       <div className="review-search-field"><Search size={18} strokeWidth={2} aria-hidden="true" /><input aria-label="Поиск по документу или сотруднику" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} placeholder={context === 'courses' ? 'Поиск по курсу или сотруднику' : 'Поиск по документу или сотруднику'} /></div>
       <button className="review-filter-toggle" type="button" aria-expanded={advancedOpen} aria-controls="review-active-filter-panel" onClick={() => setAdvancedOpen(value => !value)}><SlidersHorizontal size={18} aria-hidden="true" />Фильтры{[departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod].filter(Boolean).length > 0 && <span className="review-filter-count">{[departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod].filter(Boolean).length}</span>}</button>
     </div>
-    <div id="review-active-filter-panel" className="review-filter-panel review-filters" hidden={!advancedOpen}>
+    <div id="review-active-filter-panel" className={`review-filter-panel review-filters${advancedOpen ? ' is-open' : ''}`} inert={!advancedOpen} aria-hidden={!advancedOpen}>
       <GlassSelect aria-label="Подразделение" value={departmentId} onChange={event => { setDepartmentId(event.target.value); resetPages() }}>
         <option value="">Все подразделения</option>{departments.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
       </GlassSelect>
@@ -222,8 +223,8 @@ export default function ReviewOverview({ context, onOpenReview }: {
         <option value="">Все типы материалов</option><option value="article_revision">Статья Базы знаний</option>
         <option value="course_article">Статья курса</option><option value="course_test">Тест курса</option>
       </GlassSelect>}
-      <label className="review-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(dueFrom)}>Срок от</span><input aria-label="Срок от" type="date" value={dueFrom} max={dueTo || undefined} onChange={event => { setDueFrom(event.target.value); resetPages() }} /></label>
-      <label className="review-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(dueTo)}>Срок до</span><input aria-label="Срок до" type="date" value={dueTo} min={dueFrom || undefined} onChange={event => { setDueTo(event.target.value); resetPages() }} /></label>
+      <DateTimeField label="Срок от" placeholder="Срок от" value={dueFrom} onChange={value => { setDueFrom(value); resetPages() }} />
+      <DateTimeField label="Срок до" placeholder="Срок до" value={dueTo} onChange={value => { setDueTo(value); resetPages() }} />
       <GlassSelect aria-label="Ответственный преподаватель" value={reviewerId} onChange={event => { setReviewerId(event.target.value); resetPages() }}>
         <option value="">Все ответственные</option>{reviewers.map(person => <option key={person.bitrix_id} value={person.bitrix_id}>{person.name}</option>)}
       </GlassSelect>

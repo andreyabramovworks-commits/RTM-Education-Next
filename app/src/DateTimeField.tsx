@@ -15,8 +15,8 @@ function parseDate(value: string) {
     ? `${match[3]}-${match[2]}-${match[1]}` : ''
 }
 
-export default function DateTimeField({ value, onChange, withTime = false, label }: {
-  value: string; onChange: (value: string) => void; withTime?: boolean; label: string
+export default function DateTimeField({ value, onChange, withTime = false, label, placeholder = 'дд.мм.гггг' }: {
+  value: string; onChange: (value: string) => void; withTime?: boolean; label: string; placeholder?: string
 }) {
   const [dateText, setDateText] = useState(displayDate(value.slice(0, 10)))
   const [timeText, setTimeText] = useState(value.slice(11, 16) || '12:00')
@@ -46,7 +46,7 @@ export default function DateTimeField({ value, onChange, withTime = false, label
   return <div className="date-time-field" ref={root}>
     <div className="date-time-inputs">
       <button type="button" className="date-time-open" aria-label={`Открыть календарь: ${label}`} aria-expanded={open} onClick={() => setOpen(current => !current)}><CalendarDays size={18} /></button>
-      <input aria-label={label} inputMode="numeric" placeholder="дд.мм.гггг" value={dateText} onChange={event => setDateText(event.target.value)} onBlur={() => commitDate(dateText)} onKeyDown={event => { if (event.key === 'Enter') { commitDate(dateText); setOpen(false) } }} />
+      <input aria-label={label} inputMode="numeric" placeholder={placeholder} value={dateText} onChange={event => setDateText(event.target.value)} onBlur={() => commitDate(dateText)} onKeyDown={event => { if (event.key === 'Enter') { commitDate(dateText); setOpen(false) } }} />
       {withTime && <input className="date-time-clock" aria-label="Время окончания" inputMode="numeric" placeholder="чч:мм" value={timeText} onChange={event => setTimeText(event.target.value)} onBlur={() => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(timeText) && selected) onChange(`${selected}T${timeText}`); else if (selected) onChange('') }} />}
     </div>
     {open && <div className="date-time-popover" role="dialog" aria-label={`Календарь: ${label}`}>

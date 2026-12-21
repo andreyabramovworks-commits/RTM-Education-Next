@@ -33,6 +33,10 @@ const statusNames: Record<string, string> = {
 const confirmationNames: Record<string, string> = {
   manual: 'Подтверждено проверяющим', test: 'Тест сдан', button: 'Подтверждено кнопкой',
 }
+const attemptNames: Record<string, string> = {
+  passed: 'Тест сдан', failed: 'Тест не сдан', in_progress: 'В процессе', pending_review: 'Ожидает проверки',
+  returned: 'Возвращена на доработку', expired: 'Время вышло',
+}
 
 function when(value: string | null): string {
   return value ? new Date(value).toLocaleString('ru-RU') : '—'
@@ -117,20 +121,20 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
       {detail.sections.length > 0 && <div className="review-course-program"><h3>Программа курса</h3>{detail.sections.map(section =>
         <div key={section.id}><h4>{section.title}</h4>{section.items.map(item => <div key={item.id} className="review-program-item">
           <div><b>{item.kind === 'test' ? 'Тест' : 'Статья'} · {item.title}</b><span>{item.completed_at ? `Завершено ${when(item.completed_at)}` : statusNames[item.status] || item.status}{!item.required && ' · необязательный'}{detail.is_overdue && !item.completed_at && ' · просрочено'}</span></div>
-          {item.kind === 'test' && <details className="review-item-attempts"><summary>Попытки <span>{item.attempt_count}</span></summary><div>{detail.attempts.filter(row => row.course_item_id === item.id).map(row => <p key={row.id}>№ {row.attempt_no} · {row.status} · {row.correct_count ?? '—'}/{row.auto_count ?? '—'}{row.review_id && <button onClick={() => onOpenReview(row.review_id!)}>Ответы и проверка</button>}</p>)}{item.attempt_count === 0 && <p>Попыток пока нет.</p>}{!isClosed && <button onClick={() => choose('attempt', null, item.id)}>Выдать попытку</button>}</div></details>}
+          {item.kind === 'test' && <button type="button" className="review-item-attempts" onClick={() => document.getElementById(`review-attempt-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Попытки <span>{item.attempt_count}</span></button>}
         </div>)}</div>)}</div>}
       <div className="review-detail-actions">{pendingReview
         ? <button className="primary" onClick={() => onOpenReview(pendingReview)}>Проверить ответ</button>
         : !isClosed && <button className="primary" onClick={() => choose('remind')}>Напомнить о прохождении</button>}
         <details className="review-all-actions"><summary>Все действия</summary><div>
           {isClosed && <p className="review-actions-note">Назначение завершено. Доступны история и ответы.</p>}
-          {!isClosed && <button onClick={() => choose('due')}>Изменить срок назначения</button>}
-          {!isClosed && <button onClick={() => choose('remind')}>Напомнить о прохождении</button>}
+          <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('due')}>Изменить срок назначения</button>
+          <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('remind')}>Напомнить о прохождении</button>
           {detail.attempts.filter(row => row.review_id).map(row => <button key={row.id}
             onClick={() => onOpenReview(row.review_id!)}>Ответы попытки № {row.attempt_no}</button>)}
-          {!isClosed && <button onClick={() => choose('confirm')}>Подтвердить прохождение вручную</button>}
-          {!isClosed && <button onClick={() => choose('exempt')}>Освободить от прохождения</button>}
-          {detail.has_standalone_test && !isClosed && <button onClick={() => choose('attempt')}>Выдать дополнительную попытку теста</button>}
+          <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('confirm')}>Подтвердить прохождение вручную</button>
+          <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('exempt')}>Освободить от прохождения</button>
+          {detail.has_standalone_test && <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('attempt')}>Выдать дополнительную попытку теста</button>}
           <button onClick={() => { document.getElementById('review-attempt-history')?.scrollIntoView({ behavior: 'smooth' }); document.querySelector<HTMLDetailsElement>('.review-all-actions')?.removeAttribute('open') }}>История попыток</button>
           <button onClick={() => { document.getElementById('review-assignment-history')?.scrollIntoView({ behavior: 'smooth' }); document.querySelector<HTMLDetailsElement>('.review-all-actions')?.removeAttribute('open') }}>История действий</button>
         </div></details></div>
@@ -140,8 +144,8 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
         <div><button disabled={busy || reason.trim().length < 10 || (action === 'due' && !due)} onClick={() => void perform()}>Подтвердить</button>
           <button disabled={busy} onClick={() => setAction(null)}>Отмена</button></div></div>}
       <section id="review-attempt-history"><h3><HelpCircle size={20} /> Попытки и ответы</h3>{detail.attempts.length ? detail.attempts.map(row =>
-        <div className="review-attempt-row" key={row.id}><b>Попытка № {row.attempt_no}</b><span>{row.status} · {row.correct_count ?? '—'}/{row.auto_count ?? '—'}{row.reward_points ? ` · +${row.reward_points} баллов` : ''}</span>
-          <span>{when(row.started_at)}</span>{row.review_id && <button className="review-open-action" onClick={() => onOpenReview(row.review_id!)}>Открыть ответы</button>}
+        <div className="review-attempt-row" id={row.course_item_id ? `review-attempt-${row.course_item_id}` : undefined} key={row.id}><div className="review-attempt-main"><b>Попытка № {row.attempt_no}</b><span className="review-attempt-status" data-status={row.status}>{attemptNames[row.status] || row.status}</span></div><span>{row.correct_count !== null && row.auto_count !== null ? `Верных ответов: ${row.correct_count} из ${row.auto_count}` : 'Результат ожидается'}{row.reward_points ? ` · +${row.reward_points} баллов` : ''}</span>
+          <span className="review-attempt-date">Начата: {when(row.started_at)}</span>{row.review_id && <button className="review-open-action" onClick={() => onOpenReview(row.review_id!)}>Открыть ответы</button>}
           {!isClosed && <button onClick={() => choose('attempt', row)}>Выдать попытку</button>}</div>) : <div className="review-empty-state"><HelpCircle size={34} /><p>Попыток пока нет.</p></div>}</section>
       <section id="review-assignment-history"><h3><History size={20} /> История действий</h3>{detail.history.length ? detail.history.map(row =>
         <div className="review-history-row" key={row.id}><b>{row.action}</b><span>{when(row.occurred_at)}</span><p>{row.reason}</p></div>) : <div className="review-empty-state"><FileText size={34} /><p>Дополнительных действий пока нет.</p></div>}</section>

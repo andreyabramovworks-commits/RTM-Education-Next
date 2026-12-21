@@ -9,7 +9,8 @@ from urllib.parse import parse_qsl, urlparse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import cast, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.orm import Session
 
 from app.auth import current_employee
@@ -95,6 +96,12 @@ def media_in_body(value: object, asset_id: str) -> bool:
     return False
 
 
+def references_asset(column, asset_id: uuid.UUID):
+    # JSONPath checks nested editor nodes in PostgreSQL; the UUID originates
+    # from a validated route parameter, and no article bodies cross the wire.
+    return column.op("@?")(cast(f'$.**.attrs ? (@.assetId == "{asset_id}")', JSONPATH))
+
+
 def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
     if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["editor"]:
         return True
@@ -136,7 +143,7 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
         Assignment.campaign_id == AssignmentCampaign.id).where(Assignment.employee_id == employee.id,
         AssignmentCampaign.status == "active", AssignmentCampaign.target_type == "course_article",
         Assignment.status.notin_(["cancelled", "exempted"]))).all())
-    articles = db.scalars(select(Article)).all()
+    articles = db.scalars(select(Article).where(references_asset(Article.body, asset.id))).all()
     for article in articles:
         if article.id in visible or article.id in assigned_article_ids or article.owner_course_id in active_course_ids:
             if media_in_body(article.body, str(asset.id)):
@@ -146,7 +153,8 @@ def can_read_asset(db: Session, employee: Employee, asset: MediaAsset) -> bool:
         AssignmentCampaign.status == "active", AssignmentCampaign.target_type == "article_revision",
         Assignment.status.notin_(["cancelled", "exempted"]))).all())
     if assigned_revision_ids:
-        revisions = db.scalars(select(ArticleRevision).where(ArticleRevision.id.in_(assigned_revision_ids))).all()
+        revisions = db.scalars(select(ArticleRevision).where(ArticleRevision.id.in_(assigned_revision_ids),
+            references_asset(ArticleRevision.body_snapshot, asset.id))).all()
         if any(media_in_body(revision.body_snapshot, str(asset.id)) for revision in revisions):
             return True
     return False
