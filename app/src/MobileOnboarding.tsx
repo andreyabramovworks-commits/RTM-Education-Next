@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { BookOpenCheck, X } from 'lucide-react'
 
-type Step = { title: string; body: string; target?: string; inputValue?: string; mode?: 'intro' | 'tap' | 'read' | 'answer' | 'input' | 'done' }
+type Step = { title: string; body: string; target?: string; inputValue?: string; mode?: 'intro' | 'observe' | 'tap' | 'read' | 'answer' | 'input' | 'done' }
 const steps: Step[] = [
   { title: 'Рабочие знания — под рукой', body: 'Привет! Здесь вы найдёте нужные материалы, пройдёте обучение и увидите важные изменения. Не придётся искать по чатам, что читать и где посмотреть результат. Давайте попробуем вместе — займёт всего несколько минут.', mode: 'intro' },
-  { title: 'Три раздела', body: 'Сверху — три вкладки. Сейчас заглянем в каждую, а потом вы попробуете всё сами. Нажмите «База знаний».', target: 'header nav[aria-label="Разделы"] button:nth-child(2)', mode: 'tap' },
-  { title: 'База знаний', body: 'Здесь хранятся документы, видео и полезные материалы для работы. Пока просто посмотрите на папки. Нажмите «Профиль».', target: 'header nav[aria-label="Разделы"] button:nth-child(3)', mode: 'tap' },
-  { title: 'Профиль', body: 'Здесь будут ваши результаты: пройденное обучение и баллы за тесты. Нажмите «Обучение».', target: 'header nav[aria-label="Разделы"] button:nth-child(1)', mode: 'tap' },
+  { title: 'Сначала — обучение', body: 'Вы уже в разделе «Обучение». Здесь находятся назначенные вам курсы и изменения документов. Сейчас коротко посмотрим остальные разделы.', target: 'header nav[aria-label="Разделы"] button:nth-child(1)', mode: 'observe' },
+  { title: 'Откройте Базу знаний', body: 'Нажмите вкладку «База знаний» сверху. Там можно найти документы и полезные материалы для работы.', target: 'header nav[aria-label="Разделы"] button:nth-child(2)', mode: 'tap' },
+  { title: 'Теперь — Профиль', body: 'В Базе знаний материалы разложены по папкам, есть поиск. Нажмите «Профиль» — там собраны ваши результаты.', target: 'header nav[aria-label="Разделы"] button:nth-child(3)', mode: 'tap' },
+  { title: 'Вернёмся к обучению', body: 'В профиле видны пройденные задания и баллы. Нажмите «Обучение» — дальше вы сами попробуете курс и обновления.', target: 'header nav[aria-label="Разделы"] button:nth-child(1)', mode: 'tap' },
   { title: 'Курсы и обновления', body: 'Во вкладке «Обучение» есть два вида заданий. «Курсы» — чтобы изучить новое. «Обновления» — чтобы узнать, что поменялось в знакомом документе. Нажмите «Обновления».', target: '.learner-main .tabs button:nth-child(2)', mode: 'tap' },
   { title: 'Обновления', body: 'Сюда приходят изменения документов. Чуть позже вы попробуете два способа подтверждения. Пока вернитесь к курсам.', target: '.learner-main .tabs button:nth-child(1)', mode: 'tap' },
   { title: 'Ваше обучение', body: 'Здесь появляются задания, которые вам нужно пройти. Начнём с небольшого курса. Нажмите на учебный курс.', target: '[data-onboarding="course-row"]', mode: 'tap' },
@@ -16,7 +17,7 @@ const steps: Step[] = [
   { title: 'Подтвердите чтение', body: 'Когда материал изучен, нажмите «Ознакомился». Так приложение сохранит, что вы его прошли.', target: '[data-onboarding="acknowledge-course"]', mode: 'tap' },
   { title: 'Перейдите к проверке', body: 'Теперь сами откройте следующий материал — короткий тест.', target: '[data-onboarding="course-test-item"]', mode: 'tap' },
   { title: 'Начните тест', body: 'Нажмите «Начать тест». В нём есть вопросы с одним ответом, несколькими ответами и коротким ответом своими словами.', target: '[data-onboarding="start-test"]', mode: 'tap' },
-  { title: 'Ответьте сами', body: 'Выберите ответы и нажмите «Отправить ответы». Ошибиться не страшно: это учебный пример, попыток достаточно.', mode: 'answer' },
+  { title: 'Ваш первый тест', body: 'Ответьте на вопросы в своём темпе и отправьте ответы. Здесь можно пробовать снова — это учебная проверка.', mode: 'answer' },
   { title: 'Вернитесь к программе', body: 'После отправки появится результат или сообщение о проверке ответа. Нажмите «К программе».', target: '.learning-topline button', mode: 'tap' },
   { title: 'Вернитесь к обучению', body: 'Нажмите «К обучению», чтобы увидеть другие задания.', target: '.learning-topline button', mode: 'tap' },
   { title: 'Что такое обновления', body: 'Курс помогает изучить новое. А здесь показывают изменения в документах, с которыми вы уже знакомы. Нажмите «Обновления».', target: '.learner-main .tabs button:nth-child(2)', mode: 'tap' },
@@ -109,7 +110,7 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   if (!mobile) return <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Знакомство с приложением"><div className="onboarding-desktop"><BookOpenCheck size={28} /><h2>Знакомство с приложением</h2><p>Пошаговое знакомство доступно на телефоне.</p><button onClick={onClose}>Закрыть</button></div></div>
-  const spotlight = rect && rect.width > 0 && rect.height > 0 && current.mode === 'tap'
+  const spotlight = rect && rect.width > 0 && rect.height > 0 && (current.mode === 'tap' || current.mode === 'observe')
   const below = spotlight && rect.bottom + 225 < window.innerHeight
   const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - 210) : undefined
   return <div className={`onboarding-overlay${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}`} role="region" aria-label="Подсказка по приложению">
@@ -118,8 +119,8 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     <section key={step} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
       <button className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
       {step === 0 && <span className="onboarding-welcome-mark" aria-hidden="true"><BookOpenCheck size={24} /></span>}
-      <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${(step + 1) / steps.length * 100}%` }} /></span><h2>{current.title}</h2><p>{current.body}</p>
-      <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={(current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? ready ? 'Продолжить' : 'Ждём ответов' : current.mode === 'input' ? current.inputValue === '' ? 'Далее' : 'Искать' : 'Далее'}</button>}</div>
+      <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${(step + 1) / steps.length * 100}%` }} /></span><h2>{current.mode === 'answer' && ready ? 'Ответы отправлены' : current.title}</h2><p>{current.mode === 'answer' && ready ? 'Результат уже на экране. Посмотрите его и продолжайте знакомство с приложением.' : current.body}</p>
+      <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={(current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? 'Далее' : current.mode === 'input' ? current.inputValue === '' ? 'Далее' : 'Искать' : 'Далее'}</button>}</div>
     </section>
   </div>
 }
