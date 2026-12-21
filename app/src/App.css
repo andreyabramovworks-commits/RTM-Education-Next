@@ -1205,3 +1205,9 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 .article-page .article-editor .tiptap>:is(ul,ol)+:is(h1,h2,h3){margin-top:27px}
 .learner-main .article-page+.primary,.learner-main .learning-revision>.primary{display:block;width:fit-content;min-width:170px;margin:20px auto 0}
 @media(max-width:760px){.test-attempt-question h3{margin-left:14px;grid-template-columns:28px minmax(0,1fr);gap:10px}.test-attempt .panel label.test-attempt-option{grid-template-columns:28px minmax(0,1fr);column-gap:10px}.learner-main .article-page>p+.article-editor,.learner-main .article-page>h1+.article-editor{margin-top:19px}.article-page .article-editor .tiptap>:is(ul,ol)+:is(h1,h2,h3){margin-top:24px}}
+
+/* Phone screens scroll normally without a visible rail on the right or inside panels. */
+@media(max-width:760px){
+  html,body,body *{scrollbar-width:none!important;scrollbar-color:transparent transparent!important;scrollbar-gutter:auto!important}
+  html::-webkit-scrollbar,body::-webkit-scrollbar,body *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+}
