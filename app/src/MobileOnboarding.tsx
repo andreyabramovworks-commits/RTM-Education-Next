@@ -49,9 +49,10 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [ready, setReady] = useState(false)
+  const [pressing, setPressing] = useState(false)
   const mobile = window.matchMedia('(max-width:760px)').matches
   const current = steps[step]
-  const advance = () => { setReady(false); setStep(value => Math.min(steps.length - 1, value + 1)) }
+  const advance = () => { setReady(false); setPressing(false); setStep(value => Math.min(steps.length - 1, value + 1)) }
   useEffect(() => {
     if (!mobile) return
     let scrolled = false
@@ -87,6 +88,22 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener('click', onClick, true)
   }, [step, current])
   useEffect(() => {
+    if (current.mode !== 'tap' || !current.target) return
+    const targetSelector = current.target
+    const onPress = (event: PointerEvent) => {
+      if ((event.target as Element).closest?.(targetSelector)) setPressing(true)
+    }
+    const onRelease = () => setPressing(false)
+    document.addEventListener('pointerdown', onPress, true)
+    document.addEventListener('pointerup', onRelease, true)
+    document.addEventListener('pointercancel', onRelease, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPress, true)
+      document.removeEventListener('pointerup', onRelease, true)
+      document.removeEventListener('pointercancel', onRelease, true)
+    }
+  }, [current])
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -97,11 +114,11 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
   const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - 210) : undefined
   return <div className={`onboarding-overlay${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}`} role="region" aria-label="Подсказка по приложению">
     <div className={`onboarding-dim${spotlight ? ' has-spotlight' : ''}`} />
-    {spotlight && <div className="onboarding-spotlight" style={{ left: Math.max(7, rect.left - 5), top: Math.max(7, rect.top - 5), width: Math.min(window.innerWidth - 14, rect.width + 10), height: Math.min(window.innerHeight - 14, rect.height + 10) }} />}
+    {spotlight && <div className={`onboarding-spotlight${pressing ? ' is-pressing' : ''}`} style={{ left: Math.max(7, rect.left - 5), top: Math.max(7, rect.top - 5), width: Math.min(window.innerWidth - 14, rect.width + 10), height: Math.min(window.innerHeight - 14, rect.height + 10) }} />}
     <section key={step} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
       <button className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
       {step === 0 && <span className="onboarding-welcome-mark" aria-hidden="true"><BookOpenCheck size={24} /></span>}
-      <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><h2>{current.title}</h2><p>{current.body}</p>
+      <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${(step + 1) / steps.length * 100}%` }} /></span><h2>{current.title}</h2><p>{current.body}</p>
       <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={(current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? ready ? 'Продолжить' : 'Ждём ответов' : current.mode === 'input' ? current.inputValue === '' ? 'Далее' : 'Искать' : 'Далее'}</button>}</div>
     </section>
   </div>

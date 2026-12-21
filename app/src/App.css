@@ -1307,3 +1307,12 @@ body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 .onboarding-card.is-answer .onboarding-actions .primary:disabled{display:none}
 .onboarding-card.is-answer .onboarding-close{top:9px;right:9px;width:28px;height:28px}
 @media(prefers-reduced-motion:reduce){.onboarding-card,.onboarding-welcome-mark,.onboarding-spotlight::after{animation:none!important}.onboarding-dim,.onboarding-close,.onboarding-actions button{transition:none!important}}
+
+/* A small sense of progress and touch feedback, without moving the page beneath the guide. */
+.onboarding-card{overflow:hidden;isolation:isolate}
+.onboarding-card.is-welcome::before{content:"";position:absolute;inset:-50% auto -50% -55%;width:30%;transform:rotate(22deg) translateX(-160%);background:linear-gradient(90deg,transparent,#fff9f18c,transparent);pointer-events:none;animation:onboarding-sheen .8s cubic-bezier(.2,.8,.25,1) .18s both}
+.onboarding-progress-track{display:block;width:100%;height:3px;margin:10px 0 3px;border-radius:99px;background:#eadbcf;overflow:hidden}
+.onboarding-progress-track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#bd7650,#955038);transition:width .34s cubic-bezier(.2,.8,.25,1)}
+.onboarding-spotlight.is-pressing{transform:scale(.97);border-color:#bf7047;background:#f1d2b830}
+@keyframes onboarding-sheen{from{transform:rotate(22deg) translateX(-160%);opacity:0}30%{opacity:1}to{transform:rotate(22deg) translateX(700%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.onboarding-card.is-welcome::before{animation:none}.onboarding-progress-track>span{transition:none}}
