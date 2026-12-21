@@ -635,6 +635,27 @@ def launch_campaign(campaign_id: uuid.UUID, payload: Launch, db: Session = Depen
     return campaign_data(campaign, len(recipients))
 
 
+@router.post("/my/onboarding/restart")
+def restart_my_onboarding(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    """Restart only disposable public tutorial assignments after an explicit user tap."""
+    campaigns = db.scalars(select(AssignmentCampaign).where(
+        AssignmentCampaign.status == "active",
+        AssignmentCampaign.recipient_policy["onboarding_public"].as_boolean().is_(True)
+    ).order_by(AssignmentCampaign.id).with_for_update()).all()
+    from app.prepare_mobile_onboarding import reset_assignment
+    now = datetime.now(timezone.utc)
+    for campaign in campaigns:
+        assignment = db.scalar(select(Assignment).where(
+            Assignment.employee_id == employee.id, Assignment.campaign_id == campaign.id).with_for_update())
+        if assignment:
+            reset_assignment(db, assignment)
+        else:
+            assignment = create_assignment(db, campaign, employee, now, {"type": "onboarding_public"})
+        assignment.due_at = None
+    db.commit()
+    return {"ready": True}
+
+
 @router.get("/my/assignments")
 def my_assignments(include_onboarding: bool = False, db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
     # Public learning demos are provisioned lazily, so existing and future staff
@@ -653,12 +674,7 @@ def my_assignments(include_onboarding: bool = False, db: Session = Depends(get_d
             if campaign.id not in existing:
                 created = create_assignment(db, campaign, employee, now, {"type": "onboarding_public"})
                 created.due_at = None
-        # A finished tutorial can be practised again; only its own disposable
-        # progress is reset, never a regular learning assignment.
-        from app.prepare_mobile_onboarding import reset_assignment
         for assignment in existing_rows:
-            if assignment.status == "completed":
-                reset_assignment(db, assignment)
             assignment.due_at = None
         db.commit()
     query = select(Assignment, AssignmentCampaign).join(AssignmentCampaign,

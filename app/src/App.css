@@ -1269,3 +1269,12 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 .onboarding-demo-test h2{margin:0}.onboarding-demo-test p{margin:0;line-height:1.5}.onboarding-demo-test>span{font-size:12px;color:#8c7768}
 .onboarding-revision-test{display:flex;align-items:center;gap:9px;margin-top:12px;padding:13px 15px;border:1px solid #e9d8c9;border-radius:15px;background:#fff9f3;color:#5c4d42;font-size:12px}
 @media(prefers-reduced-motion:reduce){.onboarding-header-button,.onboarding-spotlight{transition:none!important}.onboarding-card{animation:none}}
+
+/* During the guided practice the real controls remain tappable. */
+.onboarding-overlay{pointer-events:none}
+.onboarding-dim{pointer-events:none}
+.onboarding-card,.onboarding-desktop{pointer-events:auto}
+.onboarding-overlay.is-practice .onboarding-dim{background:transparent;backdrop-filter:none}
+.onboarding-card.is-practice{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:390px}
+body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
+@media(max-width:760px){.learner-main:has(.onboarding-overlay) .learner-screen{padding-bottom:180px}}
