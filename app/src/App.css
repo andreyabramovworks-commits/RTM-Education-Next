@@ -1211,3 +1211,15 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
   html,body,body *{scrollbar-width:none!important;scrollbar-color:transparent transparent!important;scrollbar-gutter:auto!important}
   html::-webkit-scrollbar,body::-webkit-scrollbar,body *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 }
+
+/* The review filters occupy the free column beside search on wide screens. */
+.review-filter-layout{display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);align-items:start;gap:22px;margin:0 0 20px}
+.review-filter-layout .review-filter-toolbar{max-width:none;margin:0}
+.review-overview .review-filter-layout .review-filter-panel,.review-statistics .review-filter-layout .review-filter-panel{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;transform:translateX(-14px) scale(.985);transform-origin:top left;transition:max-height .3s cubic-bezier(.2,.75,.25,1),opacity .24s ease,transform .3s cubic-bezier(.2,.75,.25,1),padding .3s ease,border-width .3s ease,visibility .3s}
+.review-overview .review-filter-layout .review-filter-panel.is-open,.review-statistics .review-filter-layout .review-filter-panel.is-open{max-height:900px;margin:0;transform:translateX(0) scale(1)}
+.review-filter-layout .review-filter-panel .date-time-inputs{flex-direction:row-reverse;gap:8px;padding:5px 11px}
+.review-filter-layout .review-filter-panel .date-time-open{width:34px;height:34px;margin:0;border-radius:11px;box-shadow:inset 0 1px #fff9}
+.review-filter-layout .review-filter-panel .date-time-popover{left:auto;right:0}
+@media(max-width:1200px){.review-filter-layout{grid-template-columns:1fr}.review-filter-layout .review-filter-toolbar{max-width:760px}.review-overview .review-filter-layout .review-filter-panel,.review-statistics .review-filter-layout .review-filter-panel{width:min(100%,760px);grid-template-columns:repeat(2,minmax(0,1fr));transform:translateY(-10px) scale(.99)}.review-overview .review-filter-layout .review-filter-panel.is-open,.review-statistics .review-filter-layout .review-filter-panel.is-open{transform:translateY(0) scale(1)}}
+@media(max-width:560px){.review-filter-layout{gap:10px}.review-overview .review-filter-layout .review-filter-panel,.review-statistics .review-filter-layout .review-filter-panel{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.review-overview .review-filter-layout .review-filter-panel,.review-statistics .review-filter-layout .review-filter-panel{transition:none}}

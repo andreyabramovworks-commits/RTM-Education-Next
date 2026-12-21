@@ -116,7 +116,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
     <div className="review-stat-heading"><div><span className="review-stat-eyebrow">История прохождения</span>
       <h2>Статистика · {title}</h2><p>Все запущенные назначения и подтверждения, включая завершённые в действующих кампаниях.</p></div>
       <div className="review-stat-heading-icon">{context === 'courses' ? <BookOpenCheck /> : <FileText />}</div></div>
-    <div className="review-filter-toolbar">
+    <div className="review-filter-layout"><div className="review-filter-toolbar">
       <label className="review-stat-search"><Search size={18} /><input aria-label="Поиск по истории" placeholder="Документ, курс или сотрудник" value={search} onChange={event => { setSearch(event.target.value); setOffset(0) }} /></label>
       <button className="review-filter-toggle" type="button" aria-expanded={filtersOpen} aria-controls="review-stat-filter-panel" onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={18} aria-hidden="true" />Фильтры{[status, from, to].filter(Boolean).length > 0 && <span className="review-filter-count">{[status, from, to].filter(Boolean).length}</span>}</button>
     </div>
@@ -127,7 +127,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
       <DateTimeField label="Назначено от" placeholder="Назначено от" value={from} onChange={value => { setFrom(value); setOffset(0) }} />
       <DateTimeField label="Назначено до" placeholder="Назначено до" value={to} onChange={value => { setTo(value); setOffset(0) }} />
       <div className="review-filter-panel-actions"><button className="review-stat-reset" onClick={reset}>Сбросить фильтры</button><button type="button" onClick={() => setFiltersOpen(false)}>Показать результаты</button></div>
-    </div>
+    </div></div>
     {error && <div role="alert" className="error">{error}</div>}
     {overview && <div className="review-stat-summary" aria-label="Сводка истории">
       <div><span>Назначений</span><strong>{overview.summary.assigned}</strong></div>

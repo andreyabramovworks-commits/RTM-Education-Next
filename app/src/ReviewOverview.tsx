@@ -204,7 +204,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
         {context === 'courses' ? 'По курсам' : 'По документам'}</button>
       <button className={group === 'employees' ? 'active' : ''} onClick={() => switchGroup('employees')}>По сотрудникам</button>
     </div></div>
-    <div className="review-filter-toolbar">
+    <div className="review-filter-layout"><div className="review-filter-toolbar">
       <div className="review-search-field"><Search size={18} strokeWidth={2} aria-hidden="true" /><input aria-label="Поиск по документу или сотруднику" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} placeholder={context === 'courses' ? 'Поиск по курсу или сотруднику' : 'Поиск по документу или сотруднику'} /></div>
       <button className="review-filter-toggle" type="button" aria-expanded={advancedOpen} aria-controls="review-active-filter-panel" onClick={() => setAdvancedOpen(value => !value)}><SlidersHorizontal size={18} aria-hidden="true" />Фильтры{[departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod].filter(Boolean).length > 0 && <span className="review-filter-count">{[departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod].filter(Boolean).length}</span>}</button>
     </div>
@@ -234,7 +234,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
         <option value="test">Тестом</option><option value="manual">Вручную</option>
       </GlassSelect>}
       <div className="review-filter-panel-actions"><button className="review-reset" type="button" onClick={reset}>Сбросить фильтры</button><button type="button" onClick={() => setAdvancedOpen(false)}>Показать результаты</button></div>
-    </div>
+    </div></div>
     {error && <div className="error" role="alert">{error}</div>}
     {overview && <MetricsStrip summary={overview.summary} context={context} />}
     {selection ? <div className="review-selection">
