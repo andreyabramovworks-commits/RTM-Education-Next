@@ -1284,3 +1284,26 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 .test-question-hint{margin:0 0 10px 0;color:#91523a;font-size:12px;font-weight:700}
 body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 @media(max-width:760px){.learner-main:has(.onboarding-overlay) .learner-screen{padding-bottom:180px}}
+
+/* Quiet tactile motion for the mobile guide. */
+@keyframes onboarding-enter{from{opacity:0;filter:blur(2px);translate:0 7px}to{opacity:1;filter:blur(0);translate:0 0}}
+@keyframes onboarding-mark-in{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes onboarding-halo{0%,100%{opacity:.42;transform:scale(1)}50%{opacity:.85;transform:scale(1.025)}}
+.onboarding-card{animation:onboarding-enter .22s cubic-bezier(.2,.8,.25,1) both}
+.onboarding-welcome-mark{animation:onboarding-mark-in .32s cubic-bezier(.2,.8,.25,1) .06s both}
+.onboarding-spotlight::after{content:"";position:absolute;inset:-5px;border:1px solid #fff4e1a8;border-radius:inherit;pointer-events:none;animation:onboarding-halo 2.8s ease-in-out infinite}
+.onboarding-dim{transition:background .22s ease,backdrop-filter .22s ease}
+.onboarding-close,.onboarding-actions button{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,opacity .18s ease}
+.onboarding-close:active,.onboarding-actions button:active:not(:disabled){transform:scale(.94)}
+.onboarding-actions .primary:active:not(:disabled){box-shadow:0 2px 6px #9a492824}
+.onboarding-actions button:focus-visible,.onboarding-close:focus-visible{outline:2px solid #a55334;outline-offset:3px}
+@media(hover:hover){.onboarding-close:hover{background:#ecdacb;transform:translateY(-1px)}.onboarding-actions .primary:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 18px #9a492837}}
+.onboarding-card.is-answer{padding:10px 14px 11px;top:calc(env(safe-area-inset-top) + 122px)!important}
+.onboarding-card.is-answer .onboarding-progress{padding:2px 7px;font-size:10px}
+.onboarding-card.is-answer h2{margin:4px 26px 3px 0;font-size:15px}
+.onboarding-card.is-answer p{max-width:40ch;font-size:11px;line-height:1.35}
+.onboarding-card.is-answer .onboarding-actions{margin-top:7px}
+.onboarding-card.is-answer .onboarding-actions button:first-child{display:none}
+.onboarding-card.is-answer .onboarding-actions .primary:disabled{display:none}
+.onboarding-card.is-answer .onboarding-close{top:9px;right:9px;width:28px;height:28px}
+@media(prefers-reduced-motion:reduce){.onboarding-card,.onboarding-welcome-mark,.onboarding-spotlight::after{animation:none!important}.onboarding-dim,.onboarding-close,.onboarding-actions button{transition:none!important}}
