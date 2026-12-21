@@ -2,11 +2,12 @@ import logging
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.bitrix import list_departments, list_users
-from app.models import Department, Employee
+from app.models import BrowserSession, Department, Employee
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ def sync_directory(db: Session, access_token: str) -> int:
     users = list_users(access_token)
     now = datetime.now(timezone.utc)
     count = 0
+    previous_admins = set(db.scalars(select(Employee.bitrix_id).where(Employee.bitrix_admin.is_(True))).all())
+    revoke_ids: set[int] = set()
     for user in users:
         if user.get("USER_TYPE", "employee") != "employee":
             continue
@@ -41,6 +44,9 @@ def sync_directory(db: Session, access_token: str) -> int:
             continue
         active_value = user.get("ACTIVE", True)
         active = active_value in (True, "Y", "true", "1", 1)
+        admin_value = user.get("ADMIN")
+        admin_known = admin_value is not None
+        bitrix_admin = admin_value in (True, "Y", "true", "1", 1)
         values = {
             "bitrix_id": bitrix_id,
             "first_name": str(user.get("NAME") or "")[:160],
@@ -54,12 +60,19 @@ def sync_directory(db: Session, access_token: str) -> int:
             "first_seen_at": now,
             "updated_at": now,
         }
+        if admin_known:
+            values["bitrix_admin"] = bitrix_admin
+        if not active or (admin_known and bitrix_id in previous_admins and not bitrix_admin):
+            revoke_ids.add(bitrix_id)
         statement = insert(Employee).values(**values).on_conflict_do_update(
             index_elements=[Employee.bitrix_id],
-            set_={key: values[key] for key in ("first_name", "last_name", "email", "position", "photo_url", "active", "department_ids", "updated_at")},
+            set_={key: values[key] for key in ("first_name", "last_name", "email", "position", "photo_url", "active", "department_ids", "updated_at", "bitrix_admin") if key in values},
         )
         db.execute(statement)
         count += 1
+    if revoke_ids:
+        db.execute(delete(BrowserSession).where(BrowserSession.employee_id.in_(
+            select(Employee.id).where(Employee.bitrix_id.in_(revoke_ids)))))
     db.commit()
     return count
 

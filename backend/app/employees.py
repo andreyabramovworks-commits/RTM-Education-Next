@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -64,9 +64,19 @@ def grant_directory(db: Session = Depends(get_db), _actor: Employee = Depends(re
 @router.get("")
 def list_employees(
     offset: int = Query(default=0, ge=0), limit: int = Query(default=50, ge=1, le=100),
+    search: str = Query(default="", max_length=160),
     db: Session = Depends(get_db), _actor: Employee = Depends(require_role("admin")),
 ):
-    rows = db.scalars(select(Employee).order_by(Employee.last_name, Employee.first_name, Employee.id).offset(offset).limit(limit)).all()
+    query = select(Employee)
+    if search.strip():
+        value = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        condition = or_(Employee.first_name.ilike(f"%{value}%", escape="\\"),
+            Employee.last_name.ilike(f"%{value}%", escape="\\"),
+            func.concat_ws(" ", Employee.first_name, Employee.last_name).ilike(f"%{value}%", escape="\\"))
+        if search.strip().isdigit():
+            condition = or_(condition, Employee.bitrix_id == int(search.strip()))
+        query = query.where(condition)
+    rows = db.scalars(query.order_by(Employee.last_name, Employee.first_name, Employee.id).offset(offset).limit(limit)).all()
     return [employee_data(row) for row in rows]
 
 

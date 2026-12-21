@@ -34,9 +34,9 @@ def base_query(context: str, search: str, status: str | None,
     if status:
         query = query.where(Assignment.status == status)
     if date_from:
-        query = query.where(Assignment.completed_at >= date_from)
+        query = query.where(Assignment.assigned_at >= date_from)
     if date_to:
-        query = query.where(Assignment.completed_at <= date_to)
+        query = query.where(Assignment.assigned_at <= date_to)
     if search.strip():
         escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         term = f"%{escaped}%"

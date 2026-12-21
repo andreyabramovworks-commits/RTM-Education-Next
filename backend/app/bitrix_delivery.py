@@ -45,7 +45,9 @@ def refresh_auth(stale_access_token: str) -> dict:
         params = urlencode({"grant_type": "refresh_token", "client_id": CLIENT_ID,
             "client_secret": CLIENT_SECRET, "refresh_token": auth["refresh_token"]})
         try:
-            with urlopen(f"https://oauth.bitrix24.tech/oauth/token/?{params}", timeout=12) as response:
+            request = Request("https://oauth.bitrix24.tech/oauth/token/", data=params.encode(),
+                headers={"Content-Type": "application/x-www-form-urlencoded"})
+            with urlopen(request, timeout=12) as response:
                 renewed = json.load(response)
         except (HTTPError, URLError, TimeoutError) as exc:
             raise DeliveryError("TOKEN_REFRESH_UNAVAILABLE", retryable=True) from exc

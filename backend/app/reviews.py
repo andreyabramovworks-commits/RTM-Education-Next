@@ -17,6 +17,12 @@ from app.test_rewards import award_passed_test
 router = APIRouter(prefix="/admin", tags=["reviews"])
 
 
+def forbid_self_review(db: Session, attempt: TestAttempt, actor: Employee) -> None:
+    assignment = db.get(Assignment, attempt.assignment_id)
+    if assignment is not None and assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot review your own assignment")
+
+
 class ReviewDecision(BaseModel):
     decision: str = Field(pattern="^(accepted|rejected)$")
     comment: str = Field(default="", max_length=20000)
@@ -76,8 +82,13 @@ def review_detail(db: Session, task: ReviewTask) -> dict:
 @router.get("/reviews")
 def list_reviews(context: str = Query(default="courses", pattern="^(courses|materials)$"),
                  db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
-    rows = db.scalars(select(ReviewTask).where(ReviewTask.status.in_(["pending", "claimed"]))
-        .order_by(ReviewTask.created_at.desc()).limit(100)).all()
+    rows = db.scalars(select(ReviewTask).join(TestAttempt, TestAttempt.id == ReviewTask.attempt_id)
+        .join(Assignment, Assignment.id == TestAttempt.assignment_id)
+        .join(AssignmentCampaign, AssignmentCampaign.id == Assignment.campaign_id)
+        .where(ReviewTask.status.in_(["pending", "claimed"]),
+            AssignmentCampaign.target_type.in_(["course"] if context == "courses"
+                else ["article_revision", "course_article", "course_test"]))
+        .order_by(ReviewTask.created_at.asc()).limit(100)).all()
     result = []
     for task in rows:
         attempt = db.get(TestAttempt, task.attempt_id)
@@ -107,6 +118,7 @@ def claim_review(task_id: uuid.UUID, db: Session = Depends(get_db), actor: Emplo
     task = db.scalar(select(ReviewTask).where(ReviewTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(404)
+    forbid_self_review(db, db.get(TestAttempt, task.attempt_id), actor)
     if task.status == "claimed" and task.claimed_by == actor.id:
         return review_detail(db, task)
     if task.status != "pending":
@@ -127,6 +139,7 @@ def save_review_draft(task_id: uuid.UUID, payload: SaveDraft, db: Session = Depe
     task = db.scalar(select(ReviewTask).where(ReviewTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(404)
+    forbid_self_review(db, db.get(TestAttempt, task.attempt_id), actor)
     if task.status != "claimed" or task.claimed_by != actor.id:
         raise HTTPException(403, "Claim this review first")
     if task.row_version != payload.row_version:
@@ -150,6 +163,7 @@ def complete_review(task_id: uuid.UUID, payload: CompleteReview, db: Session = D
     task = db.scalar(select(ReviewTask).where(ReviewTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(404)
+    forbid_self_review(db, db.get(TestAttempt, task.attempt_id), actor)
     if task.status != "claimed" or task.claimed_by != actor.id:
         raise HTTPException(403, "Claim this review first")
     if task.row_version != payload.row_version:
@@ -177,6 +191,8 @@ def complete_review(task_id: uuid.UUID, payload: CompleteReview, db: Session = D
     if rejected and payload.return_mode is None:
         raise HTTPException(422, "Select a return mode")
     assignment = db.scalar(select(Assignment).where(Assignment.id == attempt.assignment_id).with_for_update())
+    if assignment.status != "pending_review":
+        raise HTTPException(409, "Assignment is no longer awaiting review")
     if rejected and payload.return_mode == "full_retake":
         test = db.get(TestDefinition, attempt.test_id)
         count = db.scalar(select(func.count()).select_from(TestAttempt).where(
@@ -230,6 +246,8 @@ def grant_attempts(assignment_id: uuid.UUID, item_id: uuid.UUID, payload: GrantA
     item = db.get(CourseItem, item_id)
     if assignment is None or item is None or item.kind != "test":
         raise HTTPException(404)
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot change your own assignment")
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type != "course" or campaign.target_id != item.course_id:
         raise HTTPException(404)
@@ -252,6 +270,8 @@ def grant_revision_attempts(assignment_id: uuid.UUID, payload: GrantAttempts,
     assignment = db.get(Assignment, assignment_id)
     if assignment is None:
         raise HTTPException(404)
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot change your own assignment")
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type not in ("article_revision", "course_test"):
         raise HTTPException(404)

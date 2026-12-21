@@ -70,18 +70,30 @@ def install(
 ):
     if event != "ONAPPINSTALL" or not CLIENT_ID:
         raise HTTPException(403)
+    if not member_id or not application_token:
+        raise HTTPException(403)
     try:
         info = call("app.info", access_token)
+        user = call("profile", access_token)
     except (OSError, ValueError) as exc:
         raise HTTPException(403, "Bitrix installation verification failed") from exc
-    if info.get("CODE") != CLIENT_ID:
+    if info.get("CODE") != CLIENT_ID or user.get("ADMIN") is not True:
         raise HTTPException(403)
     AUTH_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary = AUTH_FILE.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"access_token": access_token, "refresh_token": refresh_token,
-                                     "member_id": member_id, "application_token": application_token}))
-    os.chmod(temporary, 0o600)
-    temporary.replace(AUTH_FILE)
+    with AUTH_FILE.with_suffix(".lock").open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if AUTH_FILE.exists():
+            current = saved_install()
+            if not hmac.compare_digest(str(current.get("member_id", "")), member_id):
+                raise HTTPException(403, "Installation belongs to another portal")
+            # Bitrix rotates APPLICATION_TOKEN when the same app is reinstalled.
+            # The token belongs to the verified app and the installation was
+            # initiated by a portal admin, so replacing it is expected here.
+        temporary = AUTH_FILE.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"access_token": access_token, "refresh_token": refresh_token,
+                                         "member_id": member_id, "application_token": application_token}))
+        os.chmod(temporary, 0o600)
+        temporary.replace(AUTH_FILE)
     return {"installed": True}
 
 
@@ -102,10 +114,13 @@ def launch(
     if not hmac.compare_digest(member_id, install.get("member_id", "")):
         raise HTTPException(403)
     try:
+        app_info = call("app.info", auth_id)
         user = call("profile", auth_id)
         bitrix_id = int(user["ID"])
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(403, "Bitrix identity verification failed") from exc
+    if app_info.get("CODE") != CLIENT_ID:
+        raise HTTPException(403, "Token belongs to another application")
     if user.get("ACTIVE") is False:
         raise HTTPException(403, "Employee is inactive")
     employee = db.scalar(select(Employee).where(Employee.bitrix_id == bitrix_id))

@@ -53,6 +53,11 @@ def process_job(db: Session, job_id: uuid.UUID) -> None:
         job.last_error = "ASSIGNMENT_UNAVAILABLE"
         db.commit()
         return
+    if assignment.status in ("exempted", "cancelled") and job.kind in ("bitrix_notification", "bitrix_task"):
+        job.status = "cancelled"
+        job.last_error = "ASSIGNMENT_CLOSED"
+        db.commit()
+        return
     try:
         external_id = deliver(job.kind, job.payload, job.idempotency_key, campaign.title)
     except DeliveryError as exc:

@@ -500,6 +500,8 @@ def change_assignment_due(assignment_id: uuid.UUID, payload: ChangeDue, db: Sess
     if not payload.confirmed or len(payload.reason.strip()) < 10 or payload.due_at.tzinfo is None:
         raise HTTPException(422, "Confirmed reason and timezone are required")
     assignment = editable_assignment(db, assignment_id)
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot change your own assignment")
     previous = assignment.due_at.isoformat() if assignment.due_at else None
     assignment.due_at = payload.due_at
     audit_assignment(db, assignment, actor, "change_due", payload.reason.strip(),
@@ -540,6 +542,8 @@ def exempt_assignment(assignment_id: uuid.UUID, payload: IndividualDecision,
     if not payload.confirmed or len(payload.reason.strip()) < 10:
         raise HTTPException(422, "Confirmed reason is required")
     assignment = editable_assignment(db, assignment_id)
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot exempt your own assignment")
     previous = assignment.status
     assignment.status = "exempted"
     audit_assignment(db, assignment, actor, "exempt", payload.reason.strip(), {"previous_status": previous})
@@ -553,6 +557,8 @@ def confirm_assignment_complete(assignment_id: uuid.UUID, payload: IndividualDec
     if not payload.confirmed or len(payload.reason.strip()) < 10:
         raise HTTPException(422, "Confirmed reason is required")
     assignment = editable_assignment(db, assignment_id)
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot complete your own assignment")
     previous = assignment.status
     assignment.status = "completed"
     assignment.completed_at = datetime.now(timezone.utc)
@@ -588,6 +594,8 @@ def launch_campaign(campaign_id: uuid.UUID, payload: Launch, db: Session = Depen
         if not db.scalar(select(TestQuestion.id).where(TestQuestion.test_id == campaign.target_id).limit(1)):
             raise HTTPException(409, "Test has no questions")
     now = datetime.now(timezone.utc)
+    if campaign.due_mode == "absolute" and campaign.due_at <= now:
+        raise HTTPException(409, "Campaign deadline has passed")
     recipient_ids = campaign.recipient_policy.get("employee_ids", [])
     recipients = db.scalars(select(Employee).where(Employee.bitrix_id.in_(recipient_ids), Employee.active.is_(True))).all()
     if len(recipients) != len(recipient_ids):

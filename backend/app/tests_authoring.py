@@ -85,13 +85,13 @@ def create_course_test(course_id: uuid.UUID, section_id: uuid.UUID, payload: New
     db.add(test)
     db.flush()
     item = CourseItem(course_id=course_id, section_id=section_id, kind="test", test_id=test.id,
-        position=position, required=True)
+        position=position, required=course.status != "active")
     db.add(item)
     course.row_version += 1
     course.updated_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": str(item.id), "test_id": str(test.id), "title": test.title, "kind": "test",
-            "position": item.position, "required": True, "row_version": course.row_version}
+            "position": item.position, "required": item.required, "row_version": course.row_version}
 
 
 @router.get("/admin/tests/{test_id}")
@@ -150,7 +150,8 @@ def edit_test(test_id: uuid.UUID, payload: EditTest, db: Session = Depends(get_d
     test.summary = payload.summary
     test.time_limit_minutes = payload.time_limit_minutes
     test.max_attempts = payload.max_attempts
-    test.min_correct = payload.min_correct
+    test.min_correct = max(1, payload.min_correct) if any(
+        question.kind != "free_text" for question in payload.questions) else 0
     test.shuffle_questions = payload.shuffle_questions
     test.shuffle_options = payload.shuffle_options
     test.show_results = payload.show_results

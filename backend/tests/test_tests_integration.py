@@ -53,13 +53,14 @@ def test_test_snapshot_grading_and_pending_review():
         assert client.get(f"/media/{image_id}", headers=headers["learner"]).status_code == 404
         saved = client.put(f"/admin/tests/{test_id}", headers=headers["editor"], json={
             "title": "Knowledge test", "summary": "", "time_limit_minutes": 15, "max_attempts": 2,
-            "min_correct": 1, "reward_points": 25, "correction_days": 7,
+            "min_correct": 0, "reward_points": 25, "correction_days": 7,
             "row_version": 1, "questions": [
                 {"kind": "single", "prompt": "First question", "image_asset_id": str(image_id), "options": [
                     {"text": "Correct", "correct": True, "image_asset_id": str(image_id)}, {"text": "Wrong", "correct": False}]},
                 {"kind": "free_text", "prompt": "Explain", "options": []},
             ]})
         assert saved.status_code == 200, saved.text
+        assert saved.json()["min_correct"] == 1
         copied_course = client.post(f"/admin/courses/{course_id}/copy", headers=headers["editor"])
         assert copied_course.status_code == 201, copied_course.text
         copied_course_id = uuid.UUID(copied_course.json()["id"])
@@ -92,6 +93,9 @@ def test_test_snapshot_grading_and_pending_review():
         free = first.json()["questions"][1]
         assert all("correct" not in option for row in first.json()["questions"] for option in row["options"])
         assert all("correct_option_ids" not in row for row in first.json()["questions"])
+        empty = client.post(f"/my/attempts/{first.json()['id']}/submit", headers=headers["learner"],
+            json={"answers": {}})
+        assert empty.status_code == 422
         wrong_option = next(option["id"] for option in question["options"] if option["text"] == "Wrong")
         correct_option = next(option["id"] for option in question["options"] if option["text"] == "Correct")
         failed = client.post(f"/my/attempts/{first.json()['id']}/submit", headers=headers["learner"], json={"answers": {

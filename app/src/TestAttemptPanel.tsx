@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleCheckBig, Clock3, RotateCcw } from 'lucide-react'
 import { appConfirm } from './AppDialog'
 
@@ -14,6 +14,11 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   const [outcome, setOutcome] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!attempt || attempt.status !== 'in_progress') return
+    try { sessionStorage.setItem(`rtm-test-answers:${attempt.id}`, JSON.stringify(answers)) } catch { /* Storage can be unavailable in an iframe. */ }
+  }, [attempt, answers])
 
   async function begin() {
     setBusy(true); setError(''); setOutcome('')
@@ -34,7 +39,9 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
       }
       const data = await response.json() as Attempt
       setAttempt(data)
-      setAnswers(Object.fromEntries(data.questions.map(question => [question.id, (question.answer ?? {}) as { option_ids?: string[]; text?: string }])))
+      const saved = (() => { try { return JSON.parse(sessionStorage.getItem(`rtm-test-answers:${data.id}`) || '{}') as Record<string, { option_ids?: string[]; text?: string }> } catch { return {} } })()
+      setAnswers(Object.fromEntries(data.questions.map(question => [question.id,
+        data.status === 'in_progress' ? (saved[question.id] ?? question.answer ?? {}) : (question.answer ?? {})])))
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -56,6 +63,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: correcting ? corrections : answers }) })
       if (!response.ok) throw new Error(response.status === 409 ? 'Время или состояние попытки изменилось. Обновите назначение.' : `Не удалось отправить ответы (${response.status}).`)
       const result = await response.json() as { status: string; correct_count: number | null; auto_count: number | null }
+      try { sessionStorage.removeItem(`rtm-test-answers:${attempt.id}`) } catch { /* Storage can be unavailable. */ }
       setAttempt(null)
       setOutcome(result.status === 'passed' ? 'Тест сдан.' : result.status === 'pending_review' ? 'Ответы отправлены. Ожидается проверка преподавателя.' : 'Тест не сдан.')
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }

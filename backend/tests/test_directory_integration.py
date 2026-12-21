@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 
 from app import directory
 from app.db import SessionLocal
-from app.models import Department, Employee
+from app.models import BrowserSession, Department, Employee
 
 
 def test_directory_photo_accepts_portal_cdn_and_rejects_other_sources():
@@ -13,6 +14,31 @@ def test_directory_photo_accepts_portal_cdn_and_rejects_other_sources():
     assert directory.bitrix_photo_url("https://cdn-ru.bitrix24.ru/another-portal/avatar.jpg") is None
     assert directory.bitrix_photo_url("https://cdn-ru.bitrix24.ru.example.org/b37359052/avatar.jpg") is None
     assert directory.bitrix_photo_url("http://cdn-ru.bitrix24.ru/b37359052/avatar.jpg") is None
+
+
+def test_directory_revokes_sessions_after_bitrix_admin_demotion(monkeypatch):
+    bitrix_id = 1_600_000_000 + int(uuid.uuid4().hex[:6], 16)
+    token_hash = uuid.uuid4().hex
+    with SessionLocal() as db:
+        admin = Employee(bitrix_id=bitrix_id, first_name="Former", last_name="Admin", bitrix_admin=True)
+        db.add(admin)
+        db.flush()
+        db.add(BrowserSession(token_hash=token_hash, employee_id=admin.id,
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1)))
+        db.commit()
+    monkeypatch.setattr(directory, "list_users", lambda _token: [{
+        "ID": str(bitrix_id), "NAME": "Former", "LAST_NAME": "Admin", "ACTIVE": True,
+        "ADMIN": False, "UF_DEPARTMENT": []}])
+    try:
+        with SessionLocal() as db:
+            directory.sync_directory(db, "test-token")
+            person = db.scalar(select(Employee).where(Employee.bitrix_id == bitrix_id))
+            assert person is not None and not person.bitrix_admin
+            assert db.get(BrowserSession, token_hash) is None
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(Employee).where(Employee.bitrix_id == bitrix_id))
+            db.commit()
 
 
 def test_directory_sync_preserves_assigned_role_and_deactivates_removed_user(monkeypatch):

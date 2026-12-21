@@ -152,7 +152,7 @@ def watch_tick(assignment_id: uuid.UUID, asset_id: uuid.UUID, payload: WatchTick
     else:
         elapsed = (now - progress.last_seen_at).total_seconds() if progress.last_seen_at else 0
         delta = position - progress.last_position if progress.last_position is not None else -1
-        if progress.was_playing and 0 < elapsed <= 15 and 0 < delta <= elapsed * 1.25 + 0.5:
+        if progress.was_playing and 0 < elapsed <= 15 and 0 < delta <= elapsed * 2.1 + 0.5:
             progress.covered_ranges = merge_range(progress.covered_ranges,
                 round(progress.last_position, 2), round(min(position, asset.duration_seconds), 2))
         progress.last_position = position

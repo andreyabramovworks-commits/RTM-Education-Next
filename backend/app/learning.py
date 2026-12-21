@@ -19,7 +19,7 @@ def own_assignment(db: Session, assignment_id: uuid.UUID, employee: Employee, lo
     if lock:
         query = query.with_for_update()
     assignment = db.scalar(query)
-    if assignment is None:
+    if assignment is None or assignment.status in ("exempted", "cancelled"):
         raise HTTPException(404)
     return assignment
 
@@ -139,7 +139,7 @@ def view_optional_item(assignment_id: uuid.UUID, item_id: uuid.UUID,
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.status != "active" or campaign.target_type != "course":
         raise HTTPException(404)
-    if assignment.status != "in_progress":
+    if assignment.status not in ("in_progress", "pending_review"):
         raise HTTPException(409, "Start assignment first")
     items = db.scalars(select(CourseItem).where(CourseItem.course_id == campaign.target_id)).all()
     if any(item.required for item in items):
@@ -186,7 +186,7 @@ def acknowledge_item(assignment_id: uuid.UUID, item_id: uuid.UUID, db: Session =
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type != "course":
         raise HTTPException(404)
-    if assignment.status not in ("in_progress", "completed"):
+    if assignment.status not in ("in_progress", "pending_review", "completed"):
         raise HTTPException(409, "Start assignment first")
     item = db.scalar(select(CourseItem).where(CourseItem.id == item_id, CourseItem.course_id == campaign.target_id))
     if item is None:

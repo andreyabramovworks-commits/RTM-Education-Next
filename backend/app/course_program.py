@@ -79,6 +79,17 @@ def edit_item_requirement(course_id: uuid.UUID, item_id: uuid.UUID, payload: Edi
         CourseItem.course_id == course_id).with_for_update())
     if item is None:
         raise HTTPException(404)
+    if course.status == "active" and payload.required and not item.required:
+        if item.kind == "test" and not db.scalar(select(TestQuestion.id).where(
+                TestQuestion.test_id == item.test_id).limit(1)):
+            raise HTTPException(409, "Fill the test before making it required")
+        if item.kind == "article":
+            article = db.get(Article, item.article_id)
+            nodes = article.body.get("content", []) if article and isinstance(article.body, dict) else []
+            if not any(node.get("type") != "paragraph" or any(
+                    child.get("text", "").strip() or child.get("type") != "text"
+                    for child in node.get("content", [])) for node in nodes if isinstance(node, dict)):
+                raise HTTPException(409, "Fill the article before making it required")
     item.required = payload.required
     course.row_version += 1
     course.updated_at = datetime.now(timezone.utc)
@@ -168,7 +179,7 @@ def create_course_article(course_id: uuid.UUID, section_id: uuid.UUID, payload: 
     db.add(article)
     db.flush()
     item = CourseItem(course_id=course_id, section_id=section_id, kind="article", article_id=article.id,
-        position=position, required=True)
+        position=position, required=course.status != "active")
     db.add(item)
     course.row_version += 1
     course.updated_at = datetime.now(timezone.utc)

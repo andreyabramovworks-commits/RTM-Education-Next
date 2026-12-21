@@ -144,13 +144,19 @@ export default function CourseApp() {
   }, [user, search])
   useEffect(() => {
     if (!user || view !== 'admin' || adminTab !== 'employees' || rank[user.role] < rank.admin) return
-    request<Staff[]>('/admin/employees?limit=100').then(rows => { setStaff(rows); setStaffHasMore(rows.length === 100) }).catch(e => setError(e.message))
-  }, [user, view, adminTab])
+    let active = true
+    const timer = window.setTimeout(() => {
+      request<Staff[]>(`/admin/employees?limit=100&search=${encodeURIComponent(staffSearch)}`)
+        .then(rows => { if (active) { setStaff(rows); setStaffHasMore(rows.length === 100) } })
+        .catch(e => { if (active) setError(e.message) })
+    }, 250)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [user, view, adminTab, staffSearch])
 
   async function loadMoreStaff() {
     setSaving(true); setError('')
     try {
-      const rows = await request<Staff[]>(`/admin/employees?limit=100&offset=${staff.length}`)
+      const rows = await request<Staff[]>(`/admin/employees?limit=100&offset=${staff.length}&search=${encodeURIComponent(staffSearch)}`)
       setStaff(current => [...current, ...rows]); setStaffHasMore(rows.length === 100)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
@@ -352,8 +358,8 @@ export default function CourseApp() {
       {!loading && user && view === 'admin' && adminTab === 'employees' && rank[user.role] >= rank.admin && <>
         <div className="crumb">Рабочее пространство / Сотрудники</div>
         <div className="heading"><div><h1>Сотрудники</h1><p>Роли определяют доступ к управлению обучением.</p></div></div>
-        <div className="search"><input aria-label="Поиск сотрудников" placeholder="Имя или ID Битрикс24" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} /><span>Сотрудников: {staff.length}</span></div>
-        <div className="table"><table><thead><tr><th>Сотрудник</th><th>ID Битрикс24</th><th>Роль</th><th>Статус</th></tr></thead><tbody>{staff.filter(person => `${person.name} ${person.bitrix_id}`.toLocaleLowerCase('ru-RU').includes(staffSearch.toLocaleLowerCase('ru-RU'))).map(person => <tr key={person.id}><td><b>{person.name}</b></td><td>{person.bitrix_id}</td><td>{person.bitrix_id === 36 ? <span>Разработчик · защищено</span> : person.id === user.id ? <span>{roleNames[person.effective_role]} · ваша роль</span> : <GlassSelect aria-label={`Роль: ${person.name}`} value={person.local_role} disabled={!person.active || saving} onChange={e => changeRole(person, e.target.value)}><option value="employee">Пользователь</option><option value="teacher">Преподаватель</option><option value="editor">Редактор</option><option value="admin">Администратор</option></GlassSelect>}{person.bitrix_id !== 36 && person.effective_role !== person.local_role && <small className="role-note">Права администратора получены из Битрикс24</small>}</td><td>{person.active ? 'Активен' : 'Неактивен'}</td></tr>)}</tbody></table>{staff.length === 0 && <div className="empty">Сотрудники появятся после входа через Битрикс24.</div>}</div>{staffHasMore && <button className="load-more" disabled={saving} onClick={loadMoreStaff}>Показать ещё</button>}
+        <div className="search"><input aria-label="Поиск сотрудников" placeholder="Имя или ID Битрикс24" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} /><span>Показано сотрудников: {staff.length}</span></div>
+        <div className="table"><table><thead><tr><th>Сотрудник</th><th>ID Битрикс24</th><th>Роль</th><th>Статус</th></tr></thead><tbody>{staff.map(person => <tr key={person.id}><td><b>{person.name}</b></td><td>{person.bitrix_id}</td><td>{person.bitrix_id === 36 ? <span>Разработчик · защищено</span> : person.id === user.id ? <span>{roleNames[person.effective_role]} · ваша роль</span> : <GlassSelect aria-label={`Роль: ${person.name}`} value={person.local_role} disabled={!person.active || saving} onChange={e => changeRole(person, e.target.value)}><option value="employee">Пользователь</option><option value="teacher">Преподаватель</option><option value="editor">Редактор</option><option value="admin">Администратор</option></GlassSelect>}{person.bitrix_id !== 36 && person.effective_role !== person.local_role && <small className="role-note">Права администратора получены из Битрикс24</small>}</td><td>{person.active ? 'Активен' : 'Неактивен'}</td></tr>)}</tbody></table>{staff.length === 0 && <div className="empty">Сотрудники появятся после входа через Битрикс24.</div>}</div>{staffHasMore && <button className="load-more" disabled={saving} onClick={loadMoreStaff}>Показать ещё</button>}
       </>}
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && course && courseArticleId && <CourseArticleEditor courseId={course.id} articleId={courseArticleId} canEdit={canEdit} onBack={returnFromArticle} />}
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && course && courseTestId && <TestEditor testId={courseTestId} onBack={returnFromTest} />}
@@ -363,7 +369,7 @@ export default function CourseApp() {
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && !coursePreview && !courseArticleId && !courseTestId && !campaignOpen && !materialTarget && (!course ? <>
         <div className="crumb">Рабочее пространство / Курсы</div>
         <div className="heading"><div><h1>Курсы</h1><p>Черновики и действующие программы обучения.</p></div>{canEdit && <button className="primary" disabled={saving} onClick={() => showTitleForm('course')}>Создать курс</button>}</div>
-        <div className="search"><input aria-label="Поиск по названию курса" placeholder="Поиск по названию курса" value={search} onChange={e => setSearch(e.target.value)} /><span>Курсов: {courses.length}</span></div>
+        <div className="search"><input aria-label="Поиск по названию курса" placeholder="Поиск по названию курса" value={search} onChange={e => setSearch(e.target.value)} /><span>Показано курсов: {courses.length}</span></div>
         <div className="table"><table><thead><tr><th>Курс</th><th>Режим</th><th>Изменён</th></tr></thead><tbody>{courses.map(item => <tr key={item.id} tabIndex={0} onClick={() => open(item.id)} onKeyDown={e => e.key === 'Enter' && open(item.id)}><td><b>{item.title}</b>{item.status === 'draft' && <small className="course-list-draft">Черновик</small>}</td><td>{item.mode === 'free' ? 'Свободный' : 'Последовательный'}</td><td>{new Date(item.updated_at).toLocaleDateString('ru-RU')}</td></tr>)}</tbody></table>{courses.length === 0 && <div className="empty">Курсов пока нет.</div>}</div>
       </> : <>
         <BackButton label="К курсам" onClick={() => { setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }} />

@@ -838,7 +838,7 @@ def read_article(article_id: uuid.UUID, db: Session = Depends(get_db), employee:
 @router.get("/knowledge/revisions/{revision_id}")
 def read_revision(revision_id: uuid.UUID, db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
     revision = db.get(ArticleRevision, revision_id)
-    if revision is None:
+    if revision is None or revision.deleted_at is not None:
         raise HTTPException(404)
     folders = db.scalars(select(KnowledgeFolder)).all()
     placements = db.scalars(select(FolderArticle)).all()

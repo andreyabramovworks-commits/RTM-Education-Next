@@ -125,6 +125,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   const [, setToolbarTick] = useState(0)
   const draftSeqRef = useRef(0)
   const savingRef = useRef(false)
+  const saveDraftRef = useRef<() => Promise<void>>(() => Promise.resolve())
   const videoInput = useRef<HTMLInputElement>(null)
   const audioInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
@@ -140,6 +141,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     TaskList, TaskItem.configure({ nested: true }), articleImageNode, mediaEmbedNode(assignmentId),
     ...googleEmbedNodes(article.id)], content: article.body,
     editable, immediatelyRender: false, onUpdate: () => { if (editable) markDirty() },
+    onBlur: () => { if (editable) void saveDraftRef.current() },
     onSelectionUpdate: () => setToolbarTick(value => value + 1) }, [article.id, assignmentId, editable])
   const bodyContent = article.body?.content
   const meaningfulContent = Array.isArray(bodyContent) ? bodyContent.filter((node: { type?: string; content?: { type?: string; text?: string }[] }) =>
@@ -175,6 +177,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     } catch (e) { setSaveError((e as Error).message || 'Не удалось сохранить черновик.') }
     finally { savingRef.current = false; setBusy(false) }
   }, [editor, onSave, article, title, summary, savedSeq])
+  saveDraftRef.current = saveDraft
 
   useEffect(() => {
     if (!editable || draftSeq <= savedSeq || busy || saveError) return

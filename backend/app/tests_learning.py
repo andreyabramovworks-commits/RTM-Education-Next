@@ -68,7 +68,7 @@ def attempt_data(db: Session, attempt: TestAttempt) -> dict:
 def begin_attempt(assignment_id: uuid.UUID, item_id: uuid.UUID, db: Session = Depends(get_db),
                   employee: Employee = Depends(current_employee)):
     assignment = own_assignment(db, assignment_id, employee, lock=True)
-    if assignment.status not in ("in_progress", "returned"):
+    if assignment.status not in ("in_progress", "pending_review", "returned"):
         raise HTTPException(409, "Start assignment first")
     campaign = db.get(AssignmentCampaign, assignment.campaign_id)
     if campaign is None or campaign.target_type != "course":
@@ -121,6 +121,9 @@ def start_test_attempt(db: Session, assignment, test: TestDefinition,
     assignment_id = assignment.id
     attempts = db.scalars(select(TestAttempt).where(TestAttempt.assignment_id == assignment_id,
         TestAttempt.course_item_id == item_id).order_by(TestAttempt.attempt_no)).all()
+    passed = next((row for row in reversed(attempts) if row.status == "passed"), None)
+    if passed:
+        return attempt_data(db, passed)
     active = next((row for row in attempts if row.status == "in_progress"), None)
     if active:
         if active.deadline_at and datetime.now(timezone.utc) > active.deadline_at:
@@ -146,7 +149,8 @@ def start_test_attempt(db: Session, assignment, test: TestDefinition,
     attempt = TestAttempt(assignment_id=assignment_id, course_item_id=item_id, test_id=test.id,
         attempt_no=len(attempts) + 1, status="in_progress", started_at=now,
         deadline_at=now + timedelta(minutes=test.time_limit_minutes) if test.time_limit_minutes else None,
-        min_correct_snapshot=test.min_correct, show_results_snapshot=test.show_results,
+        min_correct_snapshot=max(1, test.min_correct) if any(q.kind != "free_text" for q in questions) else 0,
+        show_results_snapshot=test.show_results,
         reward_points_snapshot=test.reward_points, correction_days_snapshot=test.correction_days)
     db.add(attempt)
     if assignment.status == "returned":
@@ -225,6 +229,8 @@ def submit_attempt(attempt_id: uuid.UUID, payload: SubmitAttempt, db: Session = 
         known = {option["id"] for option in question.options_snapshot}
         if not set(selected) <= known:
             raise HTTPException(422, "Unknown option")
+        if question.required and not selected:
+            raise HTTPException(422, "Required answer is empty")
         correct = set(selected) == set(question.correct_option_ids)
         correct_count += int(correct)
         submissions.append(AnswerSubmission(attempt_question_id=question.id,
@@ -233,7 +239,8 @@ def submit_attempt(attempt_id: uuid.UUID, payload: SubmitAttempt, db: Session = 
     attempt.correct_count = correct_count
     attempt.auto_count = auto_count
     attempt.submitted_at = now
-    if correct_count < attempt.min_correct_snapshot:
+    effective_threshold = max(1, attempt.min_correct_snapshot) if auto_count else 0
+    if correct_count < effective_threshold:
         attempt.status = "failed"
     elif pending_free:
         attempt.status = "pending_review"
