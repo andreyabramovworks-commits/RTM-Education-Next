@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Award, BookOpenCheck, ClipboardList, Medal } from 'lucide-react'
+import { Award, BookOpenCheck, ClipboardList, Medal, CircleHelp } from 'lucide-react'
 import LearnerLoading from './LearnerLoading'
 
 type Reward = { id: string; test_title: string; points: number; awarded_at: string }
 type Profile = { name: string; position?: string | null; photo_url?: string | null; points: number; completed_assignments?: number; active_assignments?: number; rewards: Reward[] }
 
-export default function ProfilePanel() {
+export default function ProfilePanel({ onOpenOnboarding }: { onOpenOnboarding?: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState('')
   const [photoError, setPhotoError] = useState(false)
@@ -42,6 +42,7 @@ export default function ProfilePanel() {
       <section className="profile-rewards"><div className="profile-section-head"><Award size={21} aria-hidden="true" /><h2>Последние награды</h2><p>Баллы начисляются один раз за сданный тест в каждом назначении.</p></div>
         {profile.rewards.length ? <ul>{profile.rewards.map(reward => <li key={reward.id}><div><strong>{reward.test_title}</strong><time dateTime={reward.awarded_at}>{new Date(reward.awarded_at).toLocaleDateString('ru-RU')}</time></div><span className="profile-reward-points">+{reward.points} баллов</span></li>)}</ul> : <p className="profile-empty">Пока нет сданных тестов с наградой.</p>}
       </section>
+      {onOpenOnboarding && <button className="onboarding-replay" type="button" onClick={onOpenOnboarding}><CircleHelp size={20} aria-hidden="true" /><span><b>Как пользоваться приложением</b><small>Короткое знакомство с разделами</small></span></button>}
     </>}
   </div>
 }

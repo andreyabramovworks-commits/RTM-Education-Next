@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('rtm-onboarding-v1:learner', 'done')
+    localStorage.setItem('rtm-onboarding-v1:admin', 'done')
+  })
+})
 
 test('admin sees only learner navigation on a phone', async ({ page }) => {
   await page.route('**/education-next/api/**', route => {

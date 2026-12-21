@@ -3,7 +3,7 @@ import BackButton from './BackButton'
 import LearnerLoading from './LearnerLoading'
 import { appConfirm, appPrompt } from './AppDialog'
 import { ChevronDown, GripVertical, MoreHorizontal, Plus, Eye, Copy, GraduationCap, Pencil, FileText, ClipboardList } from 'lucide-react'
-import { lazy, startTransition, Suspense, useEffect, useRef, useState, type DragEvent } from 'react'
+import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import './App.css'
 
 const KnowledgePanel = lazy(() => import('./KnowledgePanel'))
@@ -16,6 +16,7 @@ const SettingsPanel = lazy(() => import('./SettingsPanel'))
 const ProfilePanel = lazy(() => import('./ProfilePanel'))
 const CopyMaterialDialog = lazy(() => import('./CopyMaterialDialog'))
 const CoursePreview = lazy(() => import('./CoursePreview'))
+const MobileOnboarding = lazy(() => import('./MobileOnboarding'))
 
 type User = { id: string; name: string; role: string }
 type CourseItem = { id: string; kind: 'article' | 'test'; article_id: string | null; test_id: string | null; title: string; position: number; required: boolean }
@@ -105,6 +106,7 @@ export default function CourseApp() {
   const [staffHasMore, setStaffHasMore] = useState(false)
   const [staffSearch, setStaffSearch] = useState('')
   const [userTab, setUserTab] = useState<'learning' | 'knowledge' | 'profile'>('learning')
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [learningTab, setLearningTab] = useState<'courses' | 'updates'>('courses')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -136,6 +138,7 @@ export default function CourseApp() {
   useEffect(() => {
     request<User>('/auth/me').then(found => {
       setUser(found)
+      try { if (window.matchMedia('(max-width:760px)').matches && !localStorage.getItem(`rtm-onboarding-v1:${found.id}`)) setOnboardingOpen(true) } catch { /* Optional browser storage. */ }
       if (revisionLink && rank[found.role] >= rank.teacher) { setView('admin'); setAdminTab('knowledge') }
     }).catch(e => setError(e.message)).finally(() => setLoading(false))
   }, [revisionLink])
@@ -378,9 +381,10 @@ export default function CourseApp() {
     void reorderProgram(sections)
   }
 
-  const navigateLearner = (next: 'learning' | 'knowledge' | 'profile') => {
+  const navigateLearner = useCallback((next: 'learning' | 'knowledge' | 'profile') => {
     if (next !== userTab) startTransition(() => setUserTab(next))
-  }
+  }, [userTab])
+  const closeOnboarding = () => { try { if (user) localStorage.setItem(`rtm-onboarding-v1:${user.id}`, 'done') } catch { /* Optional browser storage. */ } setOnboardingOpen(false) }
   return <>
     <header><b className="brand">RTM<span>Education</span></b>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main className={view === 'user' ? 'learner-main' : 'admin-main'}>
@@ -392,7 +396,8 @@ export default function CourseApp() {
         <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
       </form></div>}
-      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel />}</div>}
+      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => setOnboardingOpen(true)} />}</div>}
+      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} navigate={navigateLearner} />}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
