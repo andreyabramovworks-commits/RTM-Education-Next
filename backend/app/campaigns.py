@@ -240,6 +240,27 @@ def campaign_data(campaign: AssignmentCampaign, count: int = 0) -> dict:
             "launched_at": campaign.launched_at.isoformat() if campaign.launched_at else None}
 
 
+@router.get("/admin/campaigns/{campaign_id}/draft")
+def campaign_draft(campaign_id: uuid.UUID, db: Session = Depends(get_db),
+                   _actor: Employee = Depends(require_role("teacher"))):
+    campaign = db.get(AssignmentCampaign, campaign_id)
+    if campaign is None or campaign.status != "draft":
+        raise HTTPException(404)
+    policy = campaign.recipient_policy or {}
+    selected_ids = policy.get("selected_employee_ids", [])
+    people = db.scalars(select(Employee).where(Employee.bitrix_id.in_(selected_ids))).all() if selected_ids else []
+    reviewers = db.scalars(select(Employee).where(Employee.bitrix_id.in_(campaign.reviewer_ids))).all() if campaign.reviewer_ids else []
+    def person_data(person: Employee) -> dict:
+        return {"bitrix_id": person.bitrix_id, "name": f"{person.first_name} {person.last_name}".strip(),
+                "can_review": person.effective_role in ("teacher", "editor", "admin", "developer"),
+                "photo_url": person.photo_url}
+    return {**campaign_data(campaign, len(policy.get("employee_ids", []))),
+            "selected_people": [person_data(person) for person in people],
+            "reviewer_people": [person_data(person) for person in reviewers],
+            "department_ids": policy.get("department_ids", []),
+            "include_subdepartments": bool(policy.get("include_subdepartments"))}
+
+
 @router.get("/admin/campaigns/{campaign_id}/preview")
 def campaign_preview(campaign_id: uuid.UUID, db: Session = Depends(get_db),
                      _actor: Employee = Depends(require_role("teacher"))):

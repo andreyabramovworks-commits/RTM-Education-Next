@@ -73,6 +73,11 @@ def test_course_activation_campaign_launch_and_individual_visibility():
         assert draft.status_code == 201, draft.text
         campaign_id = uuid.UUID(draft.json()["id"])
         assert draft.json()["recipient_count"] == 1
+        saved_draft = client.get(f"/admin/campaigns/{campaign_id}/draft", headers=headers["teacher"])
+        assert saved_draft.status_code == 200, saved_draft.text
+        assert saved_draft.json()["selected_people"][0]["bitrix_id"] == bitrix_ids["learner"]
+        assert saved_draft.json()["reviewer_people"][0]["bitrix_id"] == bitrix_ids["teacher"]
+        assert saved_draft.json()["department_ids"] == [department_id]
         preview = client.get(f"/admin/campaigns/{campaign_id}/preview", headers=headers["teacher"])
         assert preview.status_code == 200, preview.text
         assert preview.json()["task_title"] == "Read Test training: Test learner"
@@ -94,6 +99,7 @@ def test_course_activation_campaign_launch_and_individual_visibility():
             assert db.scalar(select(func.count()).select_from(Assignment).where(Assignment.campaign_id == campaign_id)) == 0
         launched = client.post(f"/admin/campaigns/{campaign_id}/launch", headers=headers["teacher"], json={"confirmed": True})
         assert launched.status_code == 200, launched.text
+        assert client.get(f"/admin/campaigns/{campaign_id}/draft", headers=headers["teacher"]).status_code == 404
         assert client.post(f"/admin/campaigns/{campaign_id}/launch", headers=headers["teacher"], json={"confirmed": True}).status_code == 200
         learner_view = client.get("/my/assignments", headers=headers["learner"])
         assert learner_view.status_code == 200

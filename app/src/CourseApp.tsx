@@ -3,7 +3,7 @@ import BackButton from './BackButton'
 import LearnerLoading from './LearnerLoading'
 import { appConfirm, appPrompt } from './AppDialog'
 import { ChevronDown, GripVertical, MoreHorizontal, Plus, Eye, Copy, GraduationCap, Pencil, FileText, ClipboardList } from 'lucide-react'
-import { lazy, startTransition, Suspense, useEffect, useState, type DragEvent } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useRef, useState, type DragEvent } from 'react'
 import './App.css'
 
 const KnowledgePanel = lazy(() => import('./KnowledgePanel'))
@@ -40,6 +40,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options })
   if (!response.ok) {
     if (response.status === 401) throw new Error('Сессия закончилась. Откройте приложение из Битрикс24 заново.')
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null
+    if (typeof body?.detail === 'string') throw new Error(body.detail)
     if (response.status === 403) throw new Error('Недостаточно прав для этого действия.')
     if (response.status === 409) throw new Error('Курс изменён в другом окне. Обновите страницу перед сохранением.')
     throw new Error(`Не удалось выполнить действие (${response.status}). Попробуйте ещё раз.`)
@@ -82,8 +84,11 @@ export default function CourseApp() {
   }, [])
   const [revisionLink] = useState(legacyRevisionLink)
   const [user, setUser] = useState<User | null>(null)
+  const canEdit = !!user && rank[user.role] >= rank.editor
   const [courses, setCourses] = useState<Course[]>([])
   const [course, setCourse] = useState<Course | null>(null)
+  const [savedCourse, setSavedCourse] = useState<Pick<Course, 'id' | 'title' | 'description' | 'mode'> | null>(null)
+  const savingCourseRef = useRef(false)
   const [courseArticleId, setCourseArticleId] = useState<string | null>(null)
   const [courseTestId, setCourseTestId] = useState<string | null>(null)
   const [coursePreview, setCoursePreview] = useState(false)
@@ -185,7 +190,15 @@ export default function CourseApp() {
         request<Course>(`/admin/courses/${id}`),
         request<Campaign[]>(`/admin/campaigns?target_type=course&target_id=${id}`),
       ])
-      setCourse(courseData); setCourseCampaigns(campaignsData)
+      let restored = courseData
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(`course-draft:${id}`) || 'null') as Partial<Course> | null
+        if (stored?.row_version === courseData.row_version) restored = { ...courseData,
+          title: stored.title ?? courseData.title, description: stored.description ?? courseData.description,
+          mode: stored.mode ?? courseData.mode }
+        else if (stored) setError('Черновик курса сохранился в этом браузере, но курс изменился на сервере. Скопируйте нужный текст перед повторным редактированием.')
+      } catch { /* Browser storage is optional. */ }
+      setCourse(restored); setSavedCourse(courseData); setCourseCampaigns(campaignsData)
     } catch (e) { setError((e as Error).message) }
   }
   async function openMaterial(type: 'course_article' | 'course_test', id: string, title: string) {
@@ -210,17 +223,46 @@ export default function CourseApp() {
     setSaving(true); setError('')
     try {
       const copied = await request<Course>(`/admin/courses/${course.id}/copy`, { method: 'POST' })
-      setCourses(rows => [copied, ...rows]); setCourse(copied)
+      setCourses(rows => [copied, ...rows]); setCourse(copied); setSavedCourse(copied)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
   async function save() {
-    if (!course) return
+    if (!course || savingCourseRef.current) return
+    savingCourseRef.current = true
     setSaving(true); setError('')
+    const submitted = { id: course.id, title: course.title, description: course.description, mode: course.mode }
     try {
       const updated = await request<Course>(`/admin/courses/${course.id}`, { method: 'PUT', body: JSON.stringify({ title: course.title, description: course.description, mode: course.mode, row_version: course.row_version }) })
-      setCourse({ ...course, ...updated }); setCourses(old => old.map(item => item.id === updated.id ? updated : item))
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
+      setCourse(current => current?.id === updated.id ? { ...current, row_version: updated.row_version, updated_at: updated.updated_at } : current)
+      setSavedCourse(submitted)
+      try {
+        const key = `course-draft:${course.id}`
+        const stored = JSON.parse(sessionStorage.getItem(key) || 'null') as Partial<Course> | null
+        if (stored?.title === submitted.title && stored.description === submitted.description && stored.mode === submitted.mode)
+          sessionStorage.removeItem(key)
+      } catch { /* Browser storage is optional. */ }
+      setCourses(old => old.map(item => item.id === updated.id ? updated : item))
+    } catch (e) { setError((e as Error).message) } finally { savingCourseRef.current = false; setSaving(false) }
   }
+  const courseDirty = Boolean(course && savedCourse?.id === course.id &&
+    (course.title !== savedCourse.title || course.description !== savedCourse.description || course.mode !== savedCourse.mode))
+  useEffect(() => {
+    if (!course || !courseDirty) return
+    try { sessionStorage.setItem(`course-draft:${course.id}`, JSON.stringify({
+      row_version: course.row_version, title: course.title, description: course.description, mode: course.mode,
+    })) } catch { /* Browser storage is optional. */ }
+  }, [courseDirty, course?.id, course?.row_version, course?.title, course?.description, course?.mode])
+  useEffect(() => {
+    if (!courseDirty || saving || !canEdit) return
+    const timer = window.setTimeout(() => { void save() }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [courseDirty, course?.title, course?.description, course?.mode, saving, canEdit])
+  useEffect(() => {
+    if (!courseDirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [courseDirty])
   async function addSection(title: string) {
     if (!course) return false
     setSaving(true); setError('')
@@ -336,7 +378,6 @@ export default function CourseApp() {
     void reorderProgram(sections)
   }
 
-  const canEdit = !!user && rank[user.role] >= rank.editor
   const navigateLearner = (next: 'learning' | 'knowledge' | 'profile') => {
     if (next !== userTab) startTransition(() => setUserTab(next))
   }
@@ -374,8 +415,8 @@ export default function CourseApp() {
       </> : <>
         <BackButton label="К курсам" onClick={() => { setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }} />
         <div className="course-editor-layout"><div className="course-editor-main">
-        <div className="heading"><div><div className="course-title-pill">{editingCourseTitle ? <input autoFocus aria-label="Название курса" value={course.title} maxLength={240} onChange={e => setCourse({ ...course, title: e.target.value })} onBlur={() => setEditingCourseTitle(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setEditingCourseTitle(false) } }} /> : <h1>{course.title}</h1>}{canEdit && <button className="course-rename" aria-label="Изменить название курса" onClick={() => setEditingCourseTitle(true)}><Pencil size={16} aria-hidden="true" /></button>}</div><p>{course.status === 'active' ? 'Доступен для назначения' : 'Черновик'} · версия {course.row_version}</p></div><div className="course-actions">{canEdit && <button className="primary" onClick={save} disabled={saving}>{saving ? 'Сохраняем…' : 'Сохранить'}</button>}<details className="course-menu"><summary>Ещё <ChevronDown size={16} aria-hidden="true" /></summary><div>{canEdit && <button onClick={() => setCoursePreview(true)} disabled={saving}><Eye size={17} aria-hidden="true" /> Предпросмотр курса</button>}{canEdit && <button onClick={copyCourse} disabled={saving}><Copy size={17} aria-hidden="true" /> Создать копию</button>}{canEdit && course.status === 'draft' && <button onClick={() => void activateCourse()} disabled={saving}>Сделать доступным</button>}{course.status === 'active' && <button onClick={() => setCampaignOpen(true)}><GraduationCap size={17} aria-hidden="true" /> Назначить обучение</button>}<div className="course-mode-options"><span>Режим прохождения</span>{([{ value: 'free', label: 'Свободный' }, { value: 'sequential', label: 'Последовательный' }] as const).map(option => <button key={option.value} type="button" disabled={!canEdit} aria-pressed={course.mode === option.value} onClick={() => setCourse({ ...course, mode: option.value })}>{option.label}</button>)}</div></div></details></div></div>
-        <div className="panel course-settings"><h2>Описание курса</h2><textarea aria-label="Описание курса" value={course.description} disabled={!canEdit} onChange={e => setCourse({ ...course, description: e.target.value })} /></div>
+        <div className="heading"><div><div className="course-title-pill">{editingCourseTitle ? <input autoFocus aria-label="Название курса" value={course.title} maxLength={240} onChange={e => setCourse({ ...course, title: e.target.value })} onBlur={() => { setEditingCourseTitle(false); if (courseDirty) void save() }} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} /> : <h1>{course.title}</h1>}{canEdit && <button className="course-rename" aria-label="Изменить название курса" onClick={() => setEditingCourseTitle(true)}><Pencil size={16} aria-hidden="true" /></button>}</div><p>{course.status === 'active' ? 'Доступен для назначения' : 'Черновик'} · версия {course.row_version}</p></div><div className="course-actions">{canEdit && <><span className="course-save-state" role="status">{saving ? 'Сохраняется…' : courseDirty ? 'Не сохранено' : 'Сохранено'}</span><button className="primary" onClick={save} disabled={saving || !courseDirty}>{saving ? 'Сохраняем…' : 'Сохранить'}</button></>}<details className="course-menu"><summary>Ещё <ChevronDown size={16} aria-hidden="true" /></summary><div>{canEdit && <button onClick={() => setCoursePreview(true)} disabled={saving}><Eye size={17} aria-hidden="true" /> Предпросмотр курса</button>}{canEdit && <button onClick={copyCourse} disabled={saving}><Copy size={17} aria-hidden="true" /> Создать копию</button>}{canEdit && course.status === 'draft' && <button onClick={() => void activateCourse()} disabled={saving}>Сделать доступным</button>}{course.status === 'active' && <button onClick={() => setCampaignOpen(true)}><GraduationCap size={17} aria-hidden="true" /> Назначить обучение</button>}<div className="course-mode-options"><span>Режим прохождения</span>{([{ value: 'free', label: 'Свободный' }, { value: 'sequential', label: 'Последовательный' }] as const).map(option => <button key={option.value} type="button" disabled={!canEdit} aria-pressed={course.mode === option.value} onClick={() => setCourse({ ...course, mode: option.value })}>{option.label}</button>)}</div></div></details></div></div>
+        <div className="panel course-settings"><h2>Описание курса</h2><textarea aria-label="Описание курса" value={course.description} disabled={!canEdit} onChange={e => setCourse({ ...course, description: e.target.value })} onBlur={() => { if (courseDirty) void save() }} /></div>
         <div className="panel course-program"><div className="panel-head"><h2>Программа</h2>{canEdit && <button disabled={saving} onClick={() => showTitleForm('section')}><Plus size={17} aria-hidden="true" /> Добавить раздел</button>}</div>
           {course.sections?.map((section, index) => <section key={section.id} className="course-section" onDragOver={e => e.preventDefault()} onDrop={e => dropProgram(e, section.id)}>
             <div className="course-section-head"><div className="course-section-name"><span className="course-drag-handle" draggable={canEdit && !saving} onDragStart={e => e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'section', id: section.id }))}><GripVertical size={18} aria-hidden="true" /></span>{editingSection?.id === section.id ? <input autoFocus aria-label={`Название раздела ${section.title}`} value={editingSection.title} maxLength={240} onChange={e => setEditingSection({ id: section.id, title: e.target.value })} onBlur={() => { if (editingSection.title.trim()) void renameSection(section, editingSection.title.trim()); setEditingSection(null) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditingSection(null) }} /> : <h3 draggable={canEdit && !saving} onDragStart={e => e.dataTransfer.setData('application/rtm-program', JSON.stringify({ type: 'section', id: section.id }))} title={canEdit ? 'Перетащите для изменения порядка' : undefined}>{index + 1}. {section.title}</h3>}{canEdit && <button className="course-rename" aria-label={`Переименовать раздел ${section.title}`} disabled={saving} onClick={() => setEditingSection({ id: section.id, title: section.title })}><Pencil size={15} aria-hidden="true" /></button>}</div>

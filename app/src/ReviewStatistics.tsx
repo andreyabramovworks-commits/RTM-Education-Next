@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarDays, Check, ClipboardList, Clock3, FileText, Search, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarDays, Check, ClipboardList, Clock3, FileText, Search, SlidersHorizontal, UserRound } from 'lucide-react'
 import GlassSelect from './GlassSelect'
 
 type Context = 'materials' | 'courses'
@@ -56,6 +56,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
   const [status, setStatus] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [offset, setOffset] = useState(0)
   const [overview, setOverview] = useState<Overview | null>(null)
   const [selected, setSelected] = useState<Row | null>(null)
@@ -114,14 +115,17 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
     <div className="review-stat-heading"><div><span className="review-stat-eyebrow">История прохождения</span>
       <h2>Статистика · {title}</h2><p>Все запущенные назначения и подтверждения, включая завершённые в действующих кампаниях.</p></div>
       <div className="review-stat-heading-icon">{context === 'courses' ? <BookOpenCheck /> : <FileText />}</div></div>
-    <div className="review-stat-filters">
+    <div className="review-filter-toolbar">
       <label className="review-stat-search"><Search size={18} /><input aria-label="Поиск по истории" placeholder="Документ, курс или сотрудник" value={search} onChange={event => { setSearch(event.target.value); setOffset(0) }} /></label>
+      <button className="review-filter-toggle" type="button" aria-expanded={filtersOpen} aria-controls="review-stat-filter-panel" onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={18} aria-hidden="true" />Фильтры{[status, from, to].filter(Boolean).length > 0 && <span className="review-filter-count">{[status, from, to].filter(Boolean).length}</span>}</button>
+    </div>
+    <div id="review-stat-filter-panel" className="review-filter-panel review-stat-filters" hidden={!filtersOpen}>
       <GlassSelect aria-label="Статус истории" value={status} onChange={event => { setStatus(event.target.value); setOffset(0) }}>
         <option value="">Все статусы</option>{Object.entries(statusNames).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
       </GlassSelect>
-      <label className="review-stat-date"><span>Назначено от</span><input type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setOffset(0) }} /></label>
-      <label className="review-stat-date"><span>Назначено до</span><input type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setOffset(0) }} /></label>
-      <button className="review-stat-reset" onClick={reset}>Сбросить</button>
+      <label className="review-stat-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(from)}>Назначено от</span><input aria-label="Назначено от" type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setOffset(0) }} /></label>
+      <label className="review-stat-date review-filter-date"><span className="review-filter-date-hint" hidden={Boolean(to)}>Назначено до</span><input aria-label="Назначено до" type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setOffset(0) }} /></label>
+      <div className="review-filter-panel-actions"><button className="review-stat-reset" onClick={reset}>Сбросить фильтры</button><button type="button" onClick={() => setFiltersOpen(false)}>Показать результаты</button></div>
     </div>
     {error && <div role="alert" className="error">{error}</div>}
     {overview && <div className="review-stat-summary" aria-label="Сводка истории">

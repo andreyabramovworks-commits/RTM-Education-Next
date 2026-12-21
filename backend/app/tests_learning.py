@@ -126,7 +126,7 @@ def start_test_attempt(db: Session, assignment, test: TestDefinition,
         return attempt_data(db, passed)
     active = next((row for row in attempts if row.status == "in_progress"), None)
     if active:
-        if active.deadline_at and datetime.now(timezone.utc) > active.deadline_at:
+        if active.deadline_at and datetime.now(timezone.utc) > active.deadline_at + timedelta(seconds=15):
             active.status = "expired"
             db.commit()
         else:
@@ -194,7 +194,9 @@ def submit_attempt(attempt_id: uuid.UUID, payload: SubmitAttempt, db: Session = 
     if attempt.status != "in_progress":
         raise HTTPException(409, "Attempt already submitted")
     now = datetime.now(timezone.utc)
-    if attempt.deadline_at and now > attempt.deadline_at:
+    # A short transport grace period prevents an answer submitted at the
+    # visible deadline from being discarded because of network latency.
+    if attempt.deadline_at and now > attempt.deadline_at + timedelta(seconds=15):
         attempt.status = "expired"
         db.commit()
         raise HTTPException(409, "Attempt time expired")

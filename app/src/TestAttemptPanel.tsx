@@ -14,6 +14,15 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   const [outcome, setOutcome] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    if (!attempt?.deadline_at && !attempt?.correction_deadline_at) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [attempt?.deadline_at, attempt?.correction_deadline_at])
+  const deadline = attempt?.status === 'returned' && attempt.correction_deadline_at || attempt?.deadline_at
+  const remaining = deadline ? Math.max(0, Math.ceil((new Date(deadline).getTime() - now) / 1000)) : null
 
   useEffect(() => {
     if (!attempt || attempt.status !== 'in_progress') return
@@ -78,7 +87,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
     </section>}
     {!attempt && !outcome && <div className="panel test-attempt-intro"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" disabled={busy} onClick={begin}>Начать тест</button></div>}
     {attempt && <>
-      {(attempt.status === 'returned' && attempt.correction_deadline_at || attempt.deadline_at) && <p className="test-attempt-progress">{attempt.status === 'returned' && attempt.correction_deadline_at ? `Исправить до ${new Date(attempt.correction_deadline_at).toLocaleString('ru-RU')}` : attempt.deadline_at ? `До ${new Date(attempt.deadline_at).toLocaleString('ru-RU')}` : ''}</p>}
+      {deadline && <p className="test-attempt-progress" role="timer"><Clock3 size={16} aria-hidden="true" />{remaining === 0 ? 'Время истекло. Отправьте ответы сейчас: есть короткий запас на передачу.' : `Осталось ${Math.floor((remaining ?? 0) / 60)}:${String((remaining ?? 0) % 60).padStart(2, '0')}`}</p>}
       {attempt.questions.map((question, index) => <section className="panel test-attempt-question" key={question.id}>
         <h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без формулировки'}</h3>
         {question.image_asset_id && <img className="test-image test-attempt-question-image" src={`${api}/media/${question.image_asset_id}`} alt={`Изображение вопроса ${index + 1}`} />}

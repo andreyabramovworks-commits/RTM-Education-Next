@@ -8,6 +8,9 @@ import ReviewAssignment from './ReviewAssignment'
 import ReviewPanel from './ReviewPanel'
 
 type Person = { bitrix_id: number; name: string; can_review: boolean; photo_url?: string | null }
+type SavedDraft = Campaign & { selected_people: Person[]; reviewer_people: Person[];
+  department_ids: number[]; include_subdepartments: boolean; due_at: string | null;
+  notify_enabled: boolean; task_enabled: boolean; task_title: string; task_description: string }
 type Department = { id: number; parent_id: number | null; title: string }
 export type Campaign = { id: string; target_id?: string; title: string; status: string; recipient_count: number;
   include_new_employees?: boolean; has_department_rule?: boolean }
@@ -23,7 +26,11 @@ const api = '/education-next/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...options })
-  if (!response.ok) throw new Error(`Не удалось сохранить кампанию (${response.status}).`)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string | { msg?: string }[] } | null
+    const detail = body?.detail
+    throw new Error(typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map(item => item.msg).filter(Boolean).join('; ') : `Не удалось выполнить действие (${response.status}).`)
+  }
   return response.json() as Promise<T>
 }
 
@@ -65,6 +72,7 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     ? 'Откройте {link} и пройдите курс «{course}» до {due_date}.'
     : 'Откройте {link} и изучите материал «{course}» до {due_date}.')
   const [draft, setDraft] = useState<Campaign | null>(initialCampaign ?? null)
+  const [draftLoaded, setDraftLoaded] = useState(initialCampaign?.status !== 'draft')
   const [preview, setPreview] = useState<CampaignPreview | null>(null)
   const [assignments, setAssignments] = useState<Assignment[] | null>(null)
   const [selectedAssignment, setSelectedAssignment] = useState<string | null>(null)
@@ -72,6 +80,26 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   const [delivery, setDelivery] = useState<Delivery | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (initialCampaign?.status !== 'draft') return
+    let active = true
+    request<SavedDraft>(`/admin/campaigns/${initialCampaign.id}/draft`)
+      .then(saved => {
+        if (!active) return
+        setDraft(saved); setSelected(saved.selected_people); setReviewers(saved.reviewer_people)
+        setSelectedDepartments(saved.department_ids); setIncludeSubdepartments(saved.include_subdepartments)
+        setIncludeNewEmployees(Boolean(saved.include_new_employees)); setNotify(saved.notify_enabled); setTask(saved.task_enabled)
+        setTaskTitle(saved.task_title); setTaskDescription(saved.task_description)
+        if (saved.due_at) {
+          const date = new Date(saved.due_at)
+          const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+          setAbsolute(local)
+        }
+        setDraftLoaded(true)
+      }).catch(cause => { if (active) setError((cause as Error).message) })
+    return () => { active = false }
+  }, [initialCampaign?.id, initialCampaign?.status])
 
   useEffect(() => {
     let active = true
@@ -191,18 +219,20 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     <BackButton label="Назад" onClick={onBack} />
     <div className="heading"><div><h1>{targetType === 'course' ? 'Назначить обучение' : targetType === 'article_revision' ? 'Назначить обновление' : 'Назначить материал'}</h1><p>{targetTitle}</p></div></div>
     {error && <div className="error" role="alert">{error}</div>}
-    {draft?.status === 'active' ? <div className="panel campaign-active-summary">
+    {draft?.status === 'draft' && !draftLoaded ? <div className="panel" role="status">Загружаем сохранённый черновик…</div> : draft?.status === 'active' ? <div className="panel campaign-active-summary">
       <div className="campaign-active-heading"><span className="campaign-active-icon">✓</span><div><h2>Кампания запущена</h2><p>Назначений: {draft.recipient_count}. Доставка уведомлений и задач обрабатывается отдельно.</p></div></div>
       <div className="course-actions"><button disabled={busy} onClick={loadAssignments}>Показать назначения</button><button onClick={onBack}>{targetType === 'course' ? 'Вернуться к курсу' : 'Вернуться к материалам'}</button></div>
       {delivery && delivery.jobs.some(job => job.status === 'failed' || job.status === 'uncertain') && <details className="delivery-status"><summary>Есть ошибки доставки</summary><div className="table"><table><thead><tr><th>Сотрудник</th><th>Тип</th><th>Статус</th><th>Попытки</th><th>Действие</th></tr></thead><tbody>{delivery.jobs.map(job => <tr key={job.id}><td>{job.employee_name}</td><td>{job.kind === 'bitrix_task' ? 'Задача' : 'Уведомление'}</td><td>{job.status}{job.last_error ? ` · ${job.last_error}` : ''}</td><td>{job.attempts}</td><td>{job.status === 'failed' && <button disabled={busy} onClick={() => retryJob(job.id)}>Повторить</button>}</td></tr>)}</tbody></table></div></details>}
       {assignments && <div className="table campaign-assignment-table"><table><thead><tr><th>Сотрудник</th><th>Статус</th><th>Срок</th><th>Действие</th></tr></thead><tbody>{assignments.map(row => <tr key={row.id}><td><span className="campaign-assignee"><PersonAvatar person={{ bitrix_id: row.employee_bitrix_id, name: row.employee_name, can_review: false, photo_url: row.photo_url }} />{row.employee_name}</span></td><td>{assignmentStatus[row.status] || row.status}{row.is_overdue ? ' · Просрочено' : ''}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString('ru-RU') : 'Без срока'}</td><td><button type="button" onClick={() => setSelectedAssignment(row.id)}>Карточка сотрудника</button></td></tr>)}</tbody></table></div>}
     </div> : <div className="campaign-form campaign-design">
-      {draft?.status === 'draft' && <div className="campaign-draft-inline" role="status"><strong>Черновик сохранён</strong><span>Проверьте получателей и подтвердите запуск.</span>{preview && <details><summary>Показать получателей и задачи ({preview.recipient_count})</summary><RecipientPreview preview={preview} />{preview.task_title && <p>Задача: {preview.task_title}</p>}</details>}</div>}
+      {draft?.status === 'draft' && <div className="campaign-draft-inline" role="status"><strong>Черновик сохранён</strong><span>Настройки ниже сохранены в кампании. При запуске будут использованы именно они.</span>{preview && <details><summary>Показать получателей и задачи ({preview.recipient_count})</summary><RecipientPreview preview={preview} />{preview.task_title && <p>Задача: {preview.task_title}</p>}</details>}</div>}
+      <fieldset className="campaign-saved-fields" disabled={draft?.status === 'draft'}>
       <section className="panel campaign-recipients"><div className="campaign-card-head"><h2>Получатели</h2><span className="campaign-count">Выбраны сотрудники: {selected.length}</span></div><p>Сотрудники и подразделения объединяются без дублей. Итоговое количество покажем после сохранения черновика.</p><label>Подразделения<GlassSelect aria-label="Подразделения" value="" onChange={e => { const id = Number(e.target.value); if (id && !selectedDepartments.includes(id)) setSelectedDepartments(current => [...current, id]) }}><option value="">Выберите подразделение</option>{departments.map(department => <option key={department.id} value={department.id}>{department.title}</option>)}</GlassSelect></label><div className="campaign-chip-list">{selectedDepartments.map(id => <button key={id} className="department-chip" onClick={() => setSelectedDepartments(current => current.filter(value => value !== id))}>{departments.find(row => row.id === id)?.title || id} <X size={14} aria-hidden="true" /></button>)}</div>{selectedDepartments.length > 0 && <div className="campaign-department-options"><label><input type="checkbox" checked={includeSubdepartments} onChange={e => setIncludeSubdepartments(e.target.checked)} /> Включить подотделы</label><label><input type="checkbox" checked={includeNewEmployees} onChange={e => setIncludeNewEmployees(e.target.checked)} /> Назначать новым сотрудникам после запуска</label><p>Новыми считаются сотрудники, впервые появившиеся в синхронизации Bitrix24 после включения правила.</p></div>}<div className="campaign-search"><Search size={18} aria-hidden="true" /><input aria-label="Найти сотрудника" placeholder="Поиск по сотрудникам" value={search} onChange={e => setSearch(e.target.value)} /></div><div className="campaign-people">{people.map(person => <label key={person.bitrix_id}><input type="checkbox" checked={selected.some(row => row.bitrix_id === person.bitrix_id)} onChange={() => toggle(person, selected, setSelected)} /><PersonAvatar person={person} /><span>{person.name}</span>{selected.some(row => row.bitrix_id === person.bitrix_id) && <Check size={17} aria-hidden="true" />}</label>)}</div>{selected.length > 0 && <div className="campaign-chip-list">{selected.map(person => <button type="button" className="campaign-person-chip" key={person.bitrix_id} onClick={() => toggle(person, selected, setSelected)}><PersonAvatar person={person} />{person.name}<X size={14} aria-hidden="true" /></button>)}</div>}</section>
       <section className="panel campaign-reviewers"><h2>Ответственные за проверку</h2><p>Выберите преподавателей для маршрутизации ответов.</p><div className="campaign-people">{people.filter(person => person.can_review).map(person => <label key={person.bitrix_id}><input type="checkbox" checked={reviewers.some(row => row.bitrix_id === person.bitrix_id)} onChange={() => toggle(person, reviewers, setReviewers)} /><PersonAvatar person={person} /><span>{person.name}</span>{reviewers.some(row => row.bitrix_id === person.bitrix_id) && <Check size={17} aria-hidden="true" />}</label>)}</div></section>
       <section className="panel campaign-due"><h2>Срок</h2><div className="campaign-date-label">Дата и время окончания<DateTimeField label="Дата и время окончания" value={absolute} onChange={setAbsolute} withTime /></div></section>
       <section className="panel campaign-delivery"><h2>Уведомления и задачи</h2><label className="campaign-toggle"><Bell size={19} aria-hidden="true" /><span>Отправить уведомление Bitrix24</span><input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} /><span className="campaign-toggle-switch" aria-hidden="true" /></label><label className="campaign-toggle"><Check size={19} aria-hidden="true" /><span>Создать задачу Bitrix24</span><input type="checkbox" checked={task} onChange={e => setTask(e.target.checked)} /><span className="campaign-toggle-switch" aria-hidden="true" /></label></section>
       {task && <section className="panel campaign-task"><h2>Настройка задачи Bitrix24</h2><label>Название задачи<input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} /></label><label>Описание задачи<textarea value={taskDescription} onChange={e => setTaskDescription(e.target.value)} /></label><p>Поля {'{course}'}, {'{name}'}, {'{link}'}, {'{due_date}'} будут автоматически подставлены для каждого получателя.</p></section>}
+      </fieldset>
       <div className="campaign-footer"><p>Сотрудников: {selected.length} · подразделений: {selectedDepartments.length}</p><button className="primary" disabled={busy || (!selected.length && !selectedDepartments.length)} onClick={() => { if (draft?.status === 'draft') void launch(); else void saveDraft() }}>{draft?.status === 'draft' ? 'Запустить сохранённую кампанию' : 'Сохранить и запустить'}</button></div>
     </div>}
     {draft?.status === 'active' && <section className="panel campaign-active-people"><h2>Добавить сотрудников</h2><p>Новое назначение создаётся только для тех, кто ещё не участвует в этой кампании. Действие сохраняется с причиной.</p><div className="campaign-search"><Search size={18} aria-hidden="true" /><input aria-label="Найти сотрудника для кампании" placeholder="Поиск по имени или ID Битрикс24" value={search} onChange={e => setSearch(e.target.value)} /></div><div className="campaign-people">{people.map(person => <label key={person.bitrix_id}><input type="checkbox" checked={selected.some(row => row.bitrix_id === person.bitrix_id)} onChange={() => toggle(person, selected, setSelected)} /><PersonAvatar person={person} /><span>{person.name}<small>#{person.bitrix_id}</small></span>{selected.some(row => row.bitrix_id === person.bitrix_id) && <Check size={17} aria-hidden="true" />}</label>)}</div>{selected.length > 0 && <div className="campaign-chip-list">{selected.map(person => <button type="button" className="campaign-person-chip" key={person.bitrix_id} onClick={() => toggle(person, selected, setSelected)}><PersonAvatar person={person} />{person.name}<X size={14} aria-hidden="true" /></button>)}</div>}<button className="primary" disabled={busy || selected.length === 0} onClick={addRecipients}>Добавить выбранных ({selected.length})</button></section>}

@@ -37,7 +37,6 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState(false)
   const editSeq = useRef(0)
   const titleInput = useRef<HTMLInputElement>(null)
@@ -56,7 +55,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
     return () => window.removeEventListener('beforeunload', protect)
   }, [dirty])
 
-  function update(change: Partial<Test>) { if (test) { editSeq.current++; setTest({ ...test, ...change }); setDirty(true); setNotice(''); setError('') } }
+  function update(change: Partial<Test>) { if (test) { editSeq.current++; setTest({ ...test, ...change }); setDirty(true); setError('') } }
   function updateQuestion(index: number, change: Partial<Question>) {
     if (!test) return
     update({ questions: test.questions.map((row, position) => position === index ? { ...row, ...change } : row) })
@@ -86,14 +85,14 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
   const save = useCallback(async () => {
     if (!test || busy || !dirty) return
     const savingSeq = editSeq.current
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError('')
     try {
       const response = await fetch(`${api}/admin/tests/${test.id}`, { method: 'PUT', credentials: 'include',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(test) })
       if (!response.ok) throw new Error(response.status === 409 ? 'Тест изменён в другом окне. Обновите страницу.' : `Не удалось сохранить тест (${response.status}).`)
       const saved = await response.json() as Test
       setTest(current => editSeq.current === savingSeq ? saved : current ? { ...current, row_version: saved.row_version } : saved)
-      if (editSeq.current === savingSeq) { setDirty(false); setNotice('Сохранено') }
+      if (editSeq.current === savingSeq) setDirty(false)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }, [test, busy, dirty])
   useEffect(() => {
@@ -121,7 +120,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
           <button type="button" className="primary" disabled={busy || !dirty} onClick={() => { void save() }}>{busy ? 'Сохраняем…' : 'Сохранить тест'}</button>
         </div>
       </div>
-      <p className="test-editor-status" role="status">Версия {test.row_version} · {busy ? 'Сохраняется…' : error ? 'Ошибка сохранения' : dirty ? 'Не сохранено' : notice || 'Сохранено'}</p>
+      {(busy || error || dirty) && <p className="test-editor-status" role="status">{busy ? 'Сохраняется…' : error ? 'Ошибка сохранения' : 'Не сохранено'}</p>}
       {preview ? <section className="panel test-editor-panel"><h2><HelpCircle size={20} /> Предпросмотр без попытки</h2>{test.questions.map((question, index) =>
         <div className="test-attempt-question test-preview-question" key={question.id ?? index}><h3><span className="test-attempt-number">{index + 1}</span>{question.prompt || 'Вопрос без текста'}</h3>
           {question.image_asset_id && <img className="test-image test-attempt-question-image" src={api + '/media/' + question.image_asset_id} alt={'Изображение вопроса ' + (index + 1)} />}

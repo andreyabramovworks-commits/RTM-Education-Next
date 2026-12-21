@@ -936,6 +936,44 @@ header nav button:hover{border-radius:999px!important;background:#f6eae0!importa
 .review-statistics .review-stat-date>span{position:absolute;top:8px;left:14px;z-index:1;pointer-events:none;color:#8b7161;font-size:10px;font-weight:650;line-height:1}
 .review-statistics .review-stat-date input{width:100%;height:48px;min-height:48px;padding:18px 12px 3px 14px;box-sizing:border-box;font-size:12px}
 
+/* Review filters remain close to search; expanded controls keep the table in view. */
+.review-filter-toolbar{display:flex;align-items:center;gap:12px;margin:0 0 16px;max-width:760px}
+.review-filter-toolbar .review-search-field,.review-filter-toolbar .review-stat-search{flex:1;min-width:0;margin:0}
+.review-filter-toolbar .review-search-field input,.review-filter-toolbar .review-stat-search input{width:100%;min-height:46px}
+.review-filter-toggle{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 18px;border:1px solid #e6cbb8;border-radius:999px;background:linear-gradient(180deg,#fffdfa,#fbf2ea);color:#91482d;font:inherit;font-size:13px;font-weight:750;white-space:nowrap;box-shadow:0 6px 16px #67402218,inset 0 1px #fff;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.review-filter-toggle:hover{transform:translateY(-1px);box-shadow:0 9px 20px #67402224,inset 0 1px #fff}
+.review-filter-toggle:active{transform:translateY(0)}
+.review-filter-toggle:focus-visible{outline:2px solid #a85837;outline-offset:3px}
+.review-filter-count{display:grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:999px;background:#a85435;color:white;font-size:11px}
+.review-overview .review-filter-panel,.review-statistics .review-filter-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:14px;padding:18px;margin:0 0 22px;border:1px solid #ead4c3;border-radius:20px;background:linear-gradient(155deg,#fffdfa,#fcf6ef);box-shadow:0 12px 28px #5b3a2014,inset 0 1px #fff}
+.review-overview .review-filter-panel[hidden],.review-statistics .review-filter-panel[hidden],.review-filter-date .review-filter-date-hint[hidden]{display:none!important}
+.review-overview .review-filter-panel>*,.review-statistics .review-filter-panel>*{grid-column:auto!important;min-width:0}
+.review-filter-panel .review-filter-panel-actions{grid-column:1/-1!important;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:12px;border-top:1px solid #eddfd3}
+.review-filter-panel-actions button{min-height:40px;padding:0 16px;border:1px solid #e6cbb8;border-radius:999px;background:#fffdfa;color:#91482d;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.review-filter-panel-actions button:last-child{background:#a85435;border-color:#a85435;color:white;box-shadow:0 6px 14px #86442725}
+.review-filter-panel-actions button:hover{filter:brightness(.97)}
+.review-filter-date{position:relative!important;display:block!important}
+.review-filter-date .review-filter-date-hint{position:absolute!important;top:50%!important;left:16px!important;z-index:1;transform:translateY(-50%);pointer-events:none;color:#846b5c!important;font-size:12px!important;font-weight:550!important}
+.review-filter-date input{width:100%;min-height:46px!important;padding:0 13px!important}
+.review-filter-date input:not(:focus):invalid::-webkit-datetime-edit{color:transparent}
+.review-filter-date:has(.review-filter-date-hint:not([hidden])) input::-webkit-datetime-edit{color:transparent}
+.review-filter-date:has(.review-filter-date-hint:not([hidden])) input:focus::-webkit-datetime-edit{color:inherit}
+.campaign-saved-fields{border:0;margin:0;padding:0;min-width:0}
+.campaign-saved-fields:disabled{opacity:.82}
+.course-save-state{color:#856e5e;font-size:12px;white-space:nowrap}
+.review-card-dialog{scrollbar-width:thin;scrollbar-color:#d6b9a2 transparent;scrollbar-gutter:stable}
+.review-card-dialog::-webkit-scrollbar{width:9px}.review-card-dialog::-webkit-scrollbar-track{background:transparent}.review-card-dialog::-webkit-scrollbar-thumb{background:#d6b9a2;border:2px solid #fffdfa;border-radius:20px}
+.review-item-attempts{position:relative;align-self:center;flex:none}
+.review-item-attempts summary{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;border:1px solid #ead3c2;border-radius:999px;background:#fff9f4;color:#8e4a31;font-size:12px;font-weight:650;cursor:pointer;list-style:none}
+.review-item-attempts summary::-webkit-details-marker{display:none}.review-item-attempts summary span{display:grid;place-items:center;min-width:19px;height:19px;border-radius:50%;background:#f1ddcf;color:#8e4a31;font-size:11px}
+.review-item-attempts[open]>div{position:absolute;z-index:5;right:0;top:calc(100% + 7px);width:min(310px,80vw);padding:13px;border:1px solid #ead3c2;border-radius:15px;background:#fffdfa;box-shadow:0 12px 30px #51351d22}
+.review-item-attempts p{margin:0 0 9px;font-size:12px}.review-item-attempts button{border:1px solid #dcbca5;border-radius:999px;background:#fff8f1;color:#8e4a31;padding:7px 10px;font-size:12px;cursor:pointer}
+.review-detail-actions{align-items:flex-start}.review-all-actions{position:relative}.review-all-actions>div{display:grid;gap:5px;min-width:260px;max-width:min(340px,85vw);padding:10px;border:1px solid #e8cfbc;border-radius:18px;background:linear-gradient(155deg,#fffdfa,#fbf5ef);box-shadow:0 14px 34px #5f3b1d24,inset 0 1px #fff}
+.review-all-actions>div button{display:block;width:100%;min-height:36px;padding:9px 12px;text-align:left;border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;color:#684433!important;font-size:12px;font-weight:650;cursor:pointer}.review-all-actions>div button:hover{background:#f5e7db!important;color:#8e4127!important;transform:none!important}
+.review-all-actions .review-actions-note{margin:3px 4px 8px;padding:9px 10px;border-radius:10px;background:#f6eee7;color:#775e4f;font-size:12px;line-height:1.45}
+@media(max-width:850px){.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.review-filter-toolbar{gap:8px}.review-filter-toggle{padding:0 12px}.review-overview .review-filter-panel,.review-statistics .review-filter-panel{grid-template-columns:1fr;padding:14px}.review-filter-panel .review-filter-panel-actions{flex-wrap:wrap}}
+
 /* Keep the learner screens on one consistent vertical rhythm. */
 .learner-main{padding-top:32px}
 .learner-main .heading:not(.learning-detail-heading){margin:0 0 18px}

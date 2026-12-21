@@ -379,6 +379,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }, [backgroundMenu])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [grantEmployees, setGrantEmployees] = useState<GrantEmployee[]>([])
   const [grantTarget, setGrantTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
@@ -436,6 +437,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   async function reload() {
     const data = await api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge')
     setCatalog(data)
+    setCatalogLoaded(true)
     setFolderId(current => current && data.folders.some(folder => folder.id === current) ? current : '')
   }
 
@@ -454,7 +456,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     let mounted = true
     api<Catalog>(mode === 'admin' ? '/admin/knowledge' : '/knowledge').then(data => {
       if (!mounted) return
-      setCatalog(data); setFolderId('')
+      setCatalog(data); setCatalogLoaded(true); setFolderId('')
       if (mode === 'admin' && legacyRevisionSearch) {
         const linkedArticle = data.articles.find(article => article.id === initialArticleId)
         if (linkedArticle) { setArticleId(linkedArticle.id); setFolderId(linkedArticle.folder_id ?? ''); setShowRevisions(true) }
@@ -1011,7 +1013,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     {error && <div role="alert" className="error">{error}</div>}
     {createForm && <div className="knowledge-move-overlay knowledge-create-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateForm(null) }}><form className="panel create-knowledge-form knowledge-create-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-create-title" onSubmit={submitCreate}><h2 id="knowledge-create-title">{createForm === 'folder' ? 'Новая папка' : 'Новая статья'}</h2><label>{createForm === 'folder' ? 'Название папки' : 'Название статьи'}<input autoFocus required maxLength={255} value={newTitle} onChange={event => setNewTitle(event.target.value)} /></label>{createForm === 'folder' && <><label>Описание папки<textarea maxLength={20000} value={newDescription} onChange={event => setNewDescription(event.target.value)} /></label><p>{folderId ? 'Будет создана внутри выбранной папки.' : 'Будет создана в корне Базы знаний.'}</p></>}{error && <p className="error" role="alert">{error}</p>}<div className="review-actions"><button type="button" disabled={creating} onClick={() => setCreateForm(null)}>Отмена</button><button className="primary" type="submit" disabled={creating || !newTitle.trim()}>{creating ? 'Создаётся…' : 'Создать'}</button></div></form></div>}
     {importPreview && <div className="panel" aria-label="Предпросмотр импорта"><h2>Предпросмотр каталога</h2>{importPreview.already_imported && <p role="status">Однократный импорт завершён: {importPreview.imported_folders} папок и {importPreview.imported_articles} статей. Дальнейшие изменения выполняются в Базе знаний RTM.</p>}<p>В таблице: {importPreview.folders} папок и {importPreview.articles} статей. Новых: {importPreview.new_folders} папок и {importPreview.new_articles} статей.</p><p>Источники: {importPreview.google_documents ?? '—'} Google Документов, {importPreview.google_spreadsheets ?? '—'} Google Таблиц и {importPreview.external_links.length} внешних ссылок. Строк с ошибкой ссылки или вложенности: {importPreview.warnings.length}.</p>{importPreview.warnings.length > 0 && <details><summary>Показать строки с ошибками</summary>{importPreview.warnings.map(item => <p key={item.row}>Строка {item.row}: {item.reason}</p>)}</details>}<div className="review-actions"><button onClick={() => setImportPreview(null)}>Закрыть</button><button className="primary" disabled={importBusy || importPreview.new_articles + importPreview.new_folders === 0} onClick={runImport}>Добавить новые записи</button></div></div>}
-    {loading ? mode === 'user' ? <LearnerLoading label="Загружаем базу знаний" /> : <p>Загружаем базу знаний…</p> : explorer()}
+    {loading ? mode === 'user' ? <LearnerLoading label="Загружаем базу знаний" /> : <p>Загружаем базу знаний…</p> : catalogLoaded ? explorer() : <div className="panel knowledge-load-error" role="status"><h2>База знаний не загрузилась</h2><p>Материалы не изменились. Проверьте соединение и попробуйте ещё раз.</p><button type="button" onClick={() => { setError(''); setLoading(true); void reload().catch(cause => setError((cause as Error).message)).finally(() => setLoading(false)) }}>Повторить загрузку</button></div>}
     {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}>
       <section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title">
         <div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div>
