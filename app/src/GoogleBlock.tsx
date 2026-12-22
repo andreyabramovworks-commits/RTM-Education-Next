@@ -12,7 +12,7 @@ type Paragraph = { type: 'paragraph'; style: string; text: string; runs?: TextRu
 type TableCell = { blocks: Block[]; row_span?: number; column_span?: number; background?: string }
 type Block = Paragraph | { type: 'table'; rows: string[][]; cells?: TableCell[][] } | { type: 'sheet'; title: string; rows: string[][] }
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
-type Snapshot = { text: string; fetched_at: string; revision_id: string }
+type Snapshot = { text: string; fetched_at: string; revision_id: string; title?: string; blocks?: Block[] }
 
 function GoogleDocumentImage({ articleId, fileId, run }: { articleId: string; fileId: string; run: TextRun }) {
   const [attempt, setAttempt] = useState(0)
@@ -88,7 +88,7 @@ function renderDocumentBlock(block: Block, index: number, articleId: string, fil
     <span>{paragraphContent(block, articleId, fileId)}</span></p>
   if (/^HEADING_[1-6]$/.test(block.style)) {
     const level = Number(block.style.slice(-1))
-    return createElement(`h${level}`, { key: index, style: paragraphStyle(block) }, paragraphContent(block, articleId, fileId))
+    return createElement(`h${level}`, { key: index, id: `google-heading-${fileId}-${index}`, style: paragraphStyle(block) }, paragraphContent(block, articleId, fileId))
   }
   if (block.style === 'TITLE' || block.style === 'SUBTITLE') return <p key={index}
     className={block.style === 'TITLE' ? 'google-document-title' : 'google-document-subtitle'}
@@ -103,9 +103,9 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
   const [document, setDocument] = useState<LiveDocument | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const [loading, setLoading] = useState(!snapshot)
+  const [loading, setLoading] = useState(!snapshot?.blocks)
   useEffect(() => {
-    if (snapshot) return
+    if (snapshot?.blocks) return
     let active = true
     setLoading(true)
     setError('')
@@ -130,11 +130,18 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
 
   const sourceUrl = String(node.attrs.sourceUrl || '')
   const safeSource = /^https:\/\/docs\.google\.com\/(?:document|spreadsheets)\/d\/[A-Za-z0-9_-]+\/edit$/.test(sourceUrl)
+  const blocks = snapshot?.blocks || document?.blocks
+  const headings = kind === 'google_document' ? (blocks || []).flatMap((block, index) => block.type === 'paragraph' && /^HEADING_[1-6]$/.test(block.style) && block.text.trim()
+    ? [{ index, level: Number(block.style.slice(-1)), title: block.text.trim() }] : []) : []
   return <NodeViewWrapper className="google-embed" contentEditable={false}>
-    <div className="media-embed-head"><strong>{document?.title || (kind === 'google_spreadsheet' ? 'Google Таблица' : 'Google Документ')}</strong><div className="course-actions">{editor.isEditable && safeSource && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Редактировать в Google</a>}{editor.isEditable && <button type="button" onClick={deleteNode}>Удалить</button>}</div></div>
-    {snapshot ? <div className="google-document-text"><p>Снимок от {new Date(snapshot.fetched_at).toLocaleString('ru-RU')}</p><pre>{snapshot.text}</pre></div>
+    <div className="media-embed-head"><strong>{snapshot?.title || document?.title || (kind === 'google_spreadsheet' ? 'Google Таблица' : 'Google Документ')}</strong><div className="course-actions">{editor.isEditable && safeSource && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Редактировать в Google</a>}{editor.isEditable && <button type="button" onClick={deleteNode}>Удалить</button>}</div></div>
+    {snapshot?.blocks ? <div className={`google-document-layout ${headings.length ? 'has-outline' : ''}`}>
+      {headings.length > 0 && <nav className="google-document-outline" aria-label="Заголовки документа"><strong>В документе</strong>{headings.map(heading => <button key={heading.index} type="button" style={{ paddingLeft: `${10 + (heading.level - 1) * 11}px` }} onClick={() => window.document.getElementById(`google-heading-${fileId}-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.title}</button>)}</nav>}
+      <div className="google-document-text">{snapshot.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div></div>
       : error ? <div className="google-document-error" role="alert"><AlertCircle size={20} aria-hidden="true" /><div><strong>Документ пока не загрузился</strong><p>{error}</p><button type="button" className="google-document-retry" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /> Загрузить снова</button></div></div>
       : loading || !document ? <p role="status">Загружаем актуальный документ…</p>
-      : <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div>}
+      : <div className={`google-document-layout ${headings.length ? 'has-outline' : ''}`}>
+        {headings.length > 0 && <nav className="google-document-outline" aria-label="Заголовки документа"><strong>В документе</strong>{headings.map(heading => <button key={heading.index} type="button" style={{ paddingLeft: `${10 + (heading.level - 1) * 11}px` }} onClick={() => window.document.getElementById(`google-heading-${fileId}-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.title}</button>)}</nav>}
+        <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div></div>}
   </NodeViewWrapper>
 }

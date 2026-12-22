@@ -44,7 +44,7 @@ class EditTest(BaseModel):
     shuffle_questions: bool = False
     shuffle_options: bool = False
     show_results: bool = True
-    reward_points: int = Field(default=0, ge=0, le=1_000_000)
+    reward_points: int = Field(default=1, ge=0, le=1_000_000)
     correction_days: int = Field(default=7, ge=1, le=365)
     questions: list[QuestionIn] = Field(default_factory=list)
     row_version: int = Field(ge=1)
@@ -81,7 +81,7 @@ def create_course_test(course_id: uuid.UUID, section_id: uuid.UUID, payload: New
     if not title:
         raise HTTPException(422, "Title is required")
     position = db.scalar(select(func.count()).select_from(CourseItem).where(CourseItem.section_id == section_id)) or 0
-    test = TestDefinition(owner_course_id=course_id, title=title, created_by=actor.id)
+    test = TestDefinition(owner_course_id=course_id, title=title, reward_points=1, created_by=actor.id)
     db.add(test)
     db.flush()
     item = CourseItem(course_id=course_id, section_id=section_id, kind="test", test_id=test.id,

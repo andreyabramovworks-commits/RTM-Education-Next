@@ -40,9 +40,11 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
   const [preview, setPreview] = useState(false)
   const editSeq = useRef(0)
   const titleInput = useRef<HTMLInputElement>(null)
+  const thresholdEdited = useRef(false)
 
   useEffect(() => {
     let active = true
+    thresholdEdited.current = false
     fetch(`${api}/admin/tests/${testId}`, { credentials: 'include' })
       .then(async response => { if (!response.ok) throw new Error(`Не удалось открыть тест (${response.status}).`); return response.json() as Promise<Test> })
       .then(data => { if (active) setTest(data) }).catch(e => { if (active) setError((e as Error).message) })
@@ -55,7 +57,13 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
     return () => window.removeEventListener('beforeunload', protect)
   }, [dirty])
 
-  function update(change: Partial<Test>) { if (test) { editSeq.current++; setTest({ ...test, ...change }); setDirty(true); setError('') } }
+  function update(change: Partial<Test>) { if (test) {
+    const oldAutomatic = test.questions.filter(question => question.kind !== 'free_text').length
+    const nextAutomatic = change.questions?.filter(question => question.kind !== 'free_text').length
+    if (nextAutomatic !== undefined && nextAutomatic !== oldAutomatic && !thresholdEdited.current && test.min_correct === oldAutomatic)
+      change.min_correct = nextAutomatic
+    editSeq.current++; setTest({ ...test, ...change }); setDirty(true); setError('')
+  } }
   function updateQuestion(index: number, change: Partial<Question>) {
     if (!test) return
     update({ questions: test.questions.map((row, position) => position === index ? { ...row, ...change } : row) })
@@ -137,7 +145,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
           <div className="test-settings-layout"><div className="test-settings-fields">
             <label>Минут на попытку<input type="number" min="1" max="1440" placeholder="Без ограничения" value={test.time_limit_minutes ?? ''} onChange={event => update({ time_limit_minutes: event.target.value ? Number(event.target.value) : null })} /></label>
             <label>Полных попыток<input type="number" min="1" max="100" value={test.max_attempts} onChange={event => update({ max_attempts: Number(event.target.value) })} /></label>
-            <label>Нужно правильных ответов<input type="number" min="0" value={test.min_correct} onChange={event => update({ min_correct: Number(event.target.value) })} /></label>
+            <label>Нужно правильных ответов <span className="test-threshold-total">из {test.questions.filter(question => question.kind !== 'free_text').length}</span><input type="number" min="0" max={test.questions.filter(question => question.kind !== 'free_text').length} value={test.min_correct} onChange={event => { thresholdEdited.current = true; update({ min_correct: Number(event.target.value) }) }} /><small>Свободные ответы проверяются преподавателем.</small></label>
             <label>Дней на исправление ответа<input type="number" min="1" max="365" value={test.correction_days} onChange={event => update({ correction_days: Number(event.target.value) })} /></label>
             <label>Баллов за сданный тест<input type="number" min="0" max="1000000" value={test.reward_points} onChange={event => update({ reward_points: Number(event.target.value) })} /></label>
           </div><div className="test-settings-switches">

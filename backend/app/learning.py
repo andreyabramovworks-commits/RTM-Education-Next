@@ -8,10 +8,38 @@ from sqlalchemy.orm import Session
 from app.auth import current_employee
 from app.db import get_db
 from app.media_watch import require_watched_videos, video_nodes
-from app.models import (Article, ArticleRevision, Assignment, AssignmentCampaign, Course,
+from app.models import (Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign, Course,
                         CourseItem, CourseSection, Employee, ItemCompletion, RevisionAcknowledgement, TestDefinition)
 
 router = APIRouter(prefix="/my/assignments", tags=["learning"])
+
+
+@router.post("/{assignment_id}/materials/{material_id}/opened")
+def record_material_open(assignment_id: uuid.UUID, material_id: uuid.UUID,
+                         db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    assignment = own_assignment(db, assignment_id, employee)
+    campaign = db.get(AssignmentCampaign, assignment.campaign_id)
+    if campaign is None or campaign.status != "active" or assignment.status in ("cancelled", "exempted"):
+        raise HTTPException(404)
+    title = None
+    if campaign.target_type == "course":
+        item = db.scalar(select(CourseItem).where(CourseItem.id == material_id,
+            CourseItem.course_id == campaign.target_id, CourseItem.kind == "article"))
+        article = db.get(Article, item.article_id) if item and item.article_id else None
+        title = article.title if article else None
+    elif campaign.target_type == "article_revision" and campaign.target_id == material_id:
+        revision = db.get(ArticleRevision, material_id)
+        article = db.get(Article, revision.article_id) if revision else None
+        title = article.title if article else None
+    elif campaign.target_type == "course_article" and campaign.target_id == material_id:
+        article = db.get(Article, material_id)
+        title = article.title if article else None
+    if not title:
+        raise HTTPException(404)
+    db.add(AssignmentAction(assignment_id=assignment.id, actor_id=employee.id, action="view_material",
+        reason="", details={"material_id": str(material_id), "title": title}, occurred_at=datetime.now(timezone.utc)))
+    db.commit()
+    return {"recorded": True}
 
 
 def own_assignment(db: Session, assignment_id: uuid.UUID, employee: Employee, lock: bool = False) -> Assignment:

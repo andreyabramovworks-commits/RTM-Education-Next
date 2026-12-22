@@ -69,8 +69,10 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   const [taskTitle, setTaskTitle] = useState(targetType === 'course'
     ? 'Пройти курс «{course}» — {name}' : 'Изучить материал «{course}» — {name}')
   const [taskDescription, setTaskDescription] = useState(targetType === 'course'
-    ? 'Откройте {link} и пройдите курс «{course}» до {due_date}.'
-    : 'Откройте {link} и изучите материал «{course}» до {due_date}.')
+    ? 'Откройте приложение РТМ Обучение. Во вкладке «Обучение» выберите «Курсы», найдите «{course}» и пройдите его до {due_date}.'
+    : targetType === 'article_revision'
+      ? 'Откройте приложение РТМ Обучение. Во вкладке «Обучение» выберите «Обновления», найдите «{course}» и ознакомьтесь до {due_date}.'
+      : 'Откройте приложение РТМ Обучение. Во вкладке «Обучение» выберите «Курсы», найдите «{course}» и пройдите материал до {due_date}.')
   const [draft, setDraft] = useState<Campaign | null>(initialCampaign ?? null)
   const [draftLoaded, setDraftLoaded] = useState(initialCampaign?.status !== 'draft')
   const [preview, setPreview] = useState<CampaignPreview | null>(null)
@@ -166,6 +168,17 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
+  async function exemptRecipient(row: Assignment) {
+    const reason = (await appPrompt(`Почему освобождаем ${row.employee_name} от прохождения?`))?.trim()
+    if (!reason) return
+    if (reason.length < 10) { setError('Укажите причину не короче 10 символов.'); return }
+    if (!await appConfirm(`Освободить ${row.employee_name}? История прохождения сохранится.`)) return
+    setBusy(true); setError('')
+    try { await request(`/admin/assignments/${row.id}/exempt`, { method: 'POST', body: JSON.stringify({ reason, confirmed: true }) }); await loadAssignments() }
+    catch (cause) { setError((cause as Error).message) }
+    finally { setBusy(false) }
+  }
+
   async function addRecipients() {
     if (!draft || !selected.length) return
     const reason = (await appPrompt('Почему добавляем сотрудников в запущенную кампанию?'))?.trim()
@@ -223,7 +236,7 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
       <div className="campaign-active-heading"><span className="campaign-active-icon">✓</span><div><h2>Кампания запущена</h2><p>Назначений: {draft.recipient_count}. Доставка уведомлений и задач обрабатывается отдельно.</p></div></div>
       <div className="course-actions"><button disabled={busy} onClick={loadAssignments}>Показать назначения</button><button onClick={onBack}>{targetType === 'course' ? 'Вернуться к курсу' : 'Вернуться к материалам'}</button></div>
       {delivery && delivery.jobs.some(job => job.status === 'failed' || job.status === 'uncertain') && <details className="delivery-status"><summary>Есть ошибки доставки</summary><div className="table"><table><thead><tr><th>Сотрудник</th><th>Тип</th><th>Статус</th><th>Попытки</th><th>Действие</th></tr></thead><tbody>{delivery.jobs.map(job => <tr key={job.id}><td>{job.employee_name}</td><td>{job.kind === 'bitrix_task' ? 'Задача' : 'Уведомление'}</td><td>{job.status}{job.last_error ? ` · ${job.last_error}` : ''}</td><td>{job.attempts}</td><td>{job.status === 'failed' && <button disabled={busy} onClick={() => retryJob(job.id)}>Повторить</button>}</td></tr>)}</tbody></table></div></details>}
-      {assignments && <div className="table campaign-assignment-table"><table><thead><tr><th>Сотрудник</th><th>Статус</th><th>Срок</th><th>Действие</th></tr></thead><tbody>{assignments.map(row => <tr key={row.id}><td><span className="campaign-assignee"><PersonAvatar person={{ bitrix_id: row.employee_bitrix_id, name: row.employee_name, can_review: false, photo_url: row.photo_url }} />{row.employee_name}</span></td><td>{assignmentStatus[row.status] || row.status}{row.is_overdue ? ' · Просрочено' : ''}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString('ru-RU') : 'Без срока'}</td><td><button type="button" onClick={() => setSelectedAssignment(row.id)}>Карточка сотрудника</button></td></tr>)}</tbody></table></div>}
+      {assignments && <div className="table campaign-assignment-table"><table><thead><tr><th>Сотрудник</th><th>Статус</th><th>Срок</th><th>Действия</th></tr></thead><tbody>{assignments.map(row => <tr key={row.id}><td><span className="campaign-assignee"><PersonAvatar person={{ bitrix_id: row.employee_bitrix_id, name: row.employee_name, can_review: false, photo_url: row.photo_url }} />{row.employee_name}</span></td><td>{assignmentStatus[row.status] || row.status}{row.is_overdue ? ' · Просрочено' : ''}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString('ru-RU') : 'Без срока'}</td><td><button type="button" onClick={() => setSelectedAssignment(row.id)}>Карточка</button>{!['completed', 'exempted', 'cancelled'].includes(row.status) && <button type="button" disabled={busy} onClick={() => void exemptRecipient(row)}>Освободить</button>}</td></tr>)}</tbody></table></div>}
     </div> : <div className="campaign-form campaign-design">
       {draft?.status === 'draft' && <div className="campaign-draft-inline" role="status"><strong>Черновик сохранён</strong><span>Настройки ниже сохранены в кампании. При запуске будут использованы именно они.</span>{preview && <details><summary>Показать получателей и задачи ({preview.recipient_count})</summary><RecipientPreview preview={preview} />{preview.task_title && <p>Задача: {preview.task_title}</p>}</details>}</div>}
       <fieldset className="campaign-saved-fields" disabled={draft?.status === 'draft'}>

@@ -330,7 +330,7 @@ class TestDefinition(Base):
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     shuffle_options: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     show_results: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    reward_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reward_points: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     correction_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
     row_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("identity.employees.id"), nullable=False)

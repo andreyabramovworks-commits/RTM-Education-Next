@@ -16,7 +16,7 @@ import { ParagraphIndent } from './ParagraphIndent'
 import BackButton from './BackButton'
 import LearnerLoading from './LearnerLoading'
 import { appAlert, appConfirm } from './AppDialog'
-import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, LayoutGrid, Share2, X, FileText } from 'lucide-react'
+import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, Share2, X, FileText } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 import ArticleImageViewer from './ArticleImageViewer'
 
@@ -317,7 +317,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
       <button type="button" aria-label="Ссылка" title="Ссылка" onMouseDown={event => event.preventDefault()} onClick={() => { linkSelection.current = editor ? { from: editor.state.selection.from, to: editor.state.selection.to } : null; setLinkForm('link'); setLinkValue(editor?.getAttributes('link').href || ''); setLinkLabel(editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ') : '') }}><Link2 /></button></div>
       <div className="editor-tool-group"><button type="button" aria-label="По левому краю" aria-pressed={editor?.isActive({ textAlign: 'left' }) || false} onClick={() => editor?.chain().focus().setTextAlign('left').run()}><AlignLeft /></button><button type="button" aria-label="По центру" aria-pressed={editor?.isActive({ textAlign: 'center' }) || false} onClick={() => editor?.chain().focus().setTextAlign('center').run()}><AlignCenter /></button><button type="button" aria-label="По правому краю" aria-pressed={editor?.isActive({ textAlign: 'right' }) || false} onClick={() => editor?.chain().focus().setTextAlign('right').run()}><AlignRight /></button>
       <GlassSelect aria-label="Межстрочный интервал" value={editor?.getAttributes('textStyle').lineHeight || ''} onChange={event => editor?.chain().focus().setLineHeight(event.target.value).run()}><option value="">Интервал</option><option value="1">1</option><option value="1.15">1,15</option><option value="1.5">1,5</option><option value="2">2</option></GlassSelect></div>
-      <div className="editor-tool-group"><button type="button" aria-label="Маркированный список" aria-pressed={editor?.isActive('bulletList') || false} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List /></button><button type="button" aria-label="Нумерованный список" aria-pressed={editor?.isActive('orderedList') || false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered /></button><button type="button" aria-label="Контрольный список" aria-pressed={editor?.isActive('taskList') || false} onClick={() => editor?.chain().focus().toggleTaskList().run()}><ListTodo /></button>
+      <div className="editor-tool-group"><button type="button" aria-label="Маркированный список" aria-pressed={editor?.isActive('bulletList') || false} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List /></button><button type="button" aria-label="Нумерованный список" aria-pressed={editor?.isActive('orderedList') || false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered /></button>
       <button type="button" aria-label="Уменьшить отступ" title="Уменьшить отступ" onClick={() => changeIndent(-1)}><IndentDecrease /></button><button type="button" aria-label="Увеличить отступ" title="Увеличить отступ" onClick={() => changeIndent(1)}><IndentIncrease /></button>
       <button type="button" aria-label="Очистить форматирование" title="Очистить форматирование" onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}><Eraser /></button></div>
       <div className="editor-tool-group editor-insert-wrap" ref={insertRef}><button type="button" className="editor-insert-trigger" aria-label="Вставка" title="Вставка" aria-expanded={insertOpen} aria-controls="article-insert-menu" onClick={() => { setContextMenu(null); setInsertOpen(value => !value) }}><Plus /><ChevronDown /></button>
@@ -351,8 +351,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   useLayoutEffect(() => { window.scrollTo(0, nextScrollPosition.current) }, [folderId, articleId])
   const [showRevisions, setShowRevisions] = useState(false)
   const [search, setSearch] = useState('')
-  const [searchAll, setSearchAll] = useState(false)
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [searchAll, setSearchAll] = useState(true)
+  const [viewMode, setViewMode] = useState<'list' | 'flat'>('list')
   const [selectedObjects, setSelectedObjects] = useState<string[]>([])
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const [reorderTarget, setReorderTarget] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
@@ -392,7 +392,15 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [subjectId, setSubjectId] = useState('')
   const [grantSelections, setGrantSelections] = useState<Record<'employee' | 'department' | 'subdepartment', string[]>>({ employee: [], department: [], subdepartment: [] })
   const [grantBusy, setGrantBusy] = useState(false)
+  const [existingGrants, setExistingGrants] = useState<{ id: string; subject_type: string; subject_id: string }[]>([])
   useEffect(() => { setGrantSelections({ employee: [], department: [], subdepartment: [] }) }, [grantTarget?.type, grantTarget?.id])
+  useEffect(() => {
+    if (!grantTarget) { setExistingGrants([]); return }
+    let active = true
+    api<{ id: string; subject_type: string; subject_id: string }[]>(`/admin/knowledge/grants?target_type=${grantTarget.type}&target_id=${grantTarget.id}`)
+      .then(rows => { if (active) setExistingGrants(rows) }).catch(cause => { if (active) setError((cause as Error).message) })
+    return () => { active = false }
+  }, [grantTarget?.type, grantTarget?.id])
   const [moveTarget, setMoveTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
   const [moveTitle, setMoveTitle] = useState('')
   const [destinationId, setDestinationId] = useState('')
@@ -476,7 +484,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   useEffect(() => {
     if (!catalogLoaded) return
-    if (!folderId && !(searchAll && search.trim())) {
+    if (viewMode !== 'flat' && !folderId && !(searchAll && search.trim())) {
       setCatalog(current => ({ ...current, articles: [] }))
       setHasMoreArticles(false)
       setPageLoading(false)
@@ -485,7 +493,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ limit: '60', offset: String(pageOffset) })
-      if (searchAll && search.trim()) params.set('search', search.trim())
+      if (viewMode === 'flat' || searchAll && search.trim()) {
+        if (search.trim()) params.set('search', search.trim())
+      }
       else {
         if (folderId) params.set('folder_id', folderId)
         if (search.trim()) params.set('search', search.trim())
@@ -499,7 +509,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         .finally(() => { if (!controller.signal.aborted) setPageLoading(false) })
     }, search ? 220 : 0)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [mode, catalogLoaded, folderId, search, searchAll, pageOffset, pageRevision])
+  }, [mode, catalogLoaded, folderId, search, searchAll, viewMode, pageOffset, pageRevision])
 
   useEffect(() => { setPageOffset(0); setHasMoreArticles(false) }, [mode, folderId, search, searchAll])
   useEffect(() => {
@@ -625,8 +635,16 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         await api('/admin/knowledge/grants', { method: 'POST', body: JSON.stringify({ target_type: grantTarget.type, target_id: grantTarget.id, subject_type: type, subject_id: id }) })
         setGrantSelections(current => ({ ...current, [type]: current[type].filter(value => value !== id) }))
       }
-      setGrantTarget(null)
+      setExistingGrants(await api<{ id: string; subject_type: string; subject_id: string }[]>(`/admin/knowledge/grants?target_type=${grantTarget.type}&target_id=${grantTarget.id}`))
     } catch (e) { setError((e as Error).message) }
+    finally { setGrantBusy(false) }
+  }
+
+  async function removeGrant(id: string) {
+    if (!await appConfirm('Отозвать этот доступ?')) return
+    setGrantBusy(true); setError('')
+    try { await api(`/admin/knowledge/grants/${id}`, { method: 'DELETE' }); setExistingGrants(rows => rows.filter(row => row.id !== id)) }
+    catch (cause) { setError((cause as Error).message) }
     finally { setGrantBusy(false) }
   }
 
@@ -795,9 +813,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
   const query = search.trim().toLocaleLowerCase('ru-RU')
   const visibleObjects = [
-    ...catalog.folders.filter(folder => (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
+    ...catalog.folders.filter(folder => viewMode !== 'flat' && (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
       (!query || folder.title.toLocaleLowerCase('ru-RU').includes(query))).map(folder => ({ type: 'folder' as const, id: folder.id, title: folder.title, folder })),
-    ...catalog.articles.filter(article => (searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
+    ...catalog.articles.filter(article => (viewMode === 'flat' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
       (!query || `${article.title} ${article.summary}`.toLocaleLowerCase('ru-RU').includes(query))).map(article => ({ type: 'article' as const, id: article.id, title: article.title, article })),
   ].sort((left, right) => left.type === right.type ? left.type === 'folder' && right.type === 'folder'
     ? (left.folder.sort_order ?? 0) - (right.folder.sort_order ?? 0) || left.title.localeCompare(right.title, 'ru-RU')
@@ -808,7 +826,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     if (articleDirty && !await appConfirm('Есть несохранённые изменения. Покинуть статью?')) return
     if (!articleId) folderScrollPositions.current.set(folderId, window.scrollY)
     nextScrollPosition.current = folderScrollPositions.current.get(id) ?? 0
-    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); lastSelected.current = null; setSearch(''); setSearchAll(false); setBackgroundMenu(null)
+    setArticleDirty(false); setArticleId(''); setShowRevisions(false); setFolderId(id); setSelectedObjects([]); lastSelected.current = null; setSearch(''); setBackgroundMenu(null)
   }
 
   function selectObject(type: 'folder' | 'article', id: string, event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
@@ -989,7 +1007,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       {!selected && <><div className="knowledge-location"><BackButton label="Назад" disabled={!folderId} onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} /><nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
-      </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Список</button><button className={viewMode === 'grid' ? 'selected' : ''} onClick={() => setViewMode('grid')}><LayoutGrid size={17} strokeWidth={1.8} aria-hidden="true" /> Сетка</button></div></div>
+      </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Структура</button><button className={viewMode === 'flat' ? 'selected' : ''} onClick={() => { setViewMode('flat'); setPageOffset(0) }}>Список</button></div></div>
       <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
       {selectedFolder && !selected && <div className="knowledge-folder-header">{selectedFolder.cover_asset_id &&
         <img src={`${base}/media/${selectedFolder.cover_asset_id}`} alt={`Обложка папки «${selectedFolder.title}»`} />}
@@ -1004,9 +1022,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           <button type="button" data-onboarding="knowledge-search-scope" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'}</button></div>
         </div>
         {mode === 'admin' && canManage && selectedObjects.length > 1 && <div className="knowledge-selection" role="status">Выбрано: {selectedObjects.length}.<div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div></div>}
-        <div key={`${folderId}:${viewMode}`} className={`knowledge-objects ${viewMode}`} onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
+        <div key={`${folderId}:${viewMode}`} className="knowledge-objects list" onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
-          {viewMode === 'list' && <div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
+          {<div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}
             role="button" tabIndex={0} data-knowledge-type={item.type} data-onboarding={item.type === 'article' && item.title === 'Инструкция Монтажника и Бригадира' ? 'knowledge-target-article' : undefined} aria-pressed={mode === 'admin' ? selectedObjects.includes(`${item.type}:${item.id}`) : undefined} aria-label={`${item.type === 'folder' ? 'Папка' : 'Статья'} ${item.title}`}
             draggable={canManage} onDragStart={event => { const key = `${item.type}:${item.id}`; const keys = selectedObjects.includes(key) ? selectedObjects : [key]; dragging.current = { type: item.type, id: item.id, keys }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', keys.join('\n')); if (keys.length > 1) event.dataTransfer.setData('text/rtm-count', String(keys.length)) }}
@@ -1063,6 +1081,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       <section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title">
         <div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div>
         <p>Выберите сотрудников и отделы. Доступ к папке распространяется на её содержимое.</p>
+        <div className="knowledge-existing-grants"><h3>Действующий доступ</h3>{existingGrants.length ? existingGrants.map(grant => <div key={grant.id}>
+          <span>{grant.subject_type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === grant.subject_id)?.name || `Сотрудник #${grant.subject_id}` : `${departments.find(row => String(row.id) === grant.subject_id)?.title || `Отдел #${grant.subject_id}`}${grant.subject_type === 'subdepartment' ? ' · с подотделами' : ''}`}</span>
+          <button type="button" disabled={grantBusy} onClick={() => void removeGrant(grant.id)}>Отозвать</button></div>) : <p>Индивидуальных назначений пока нет.</p>}</div>
         <div className="knowledge-grant-groups">
           <GrantSelect label="Сотрудники" value="" onChange={() => {}} values={grantSelections.employee} onToggle={id => toggleGrantSelection('employee', id)} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} />
           <GrantSelect label="Только сотрудники отделов" value="" onChange={() => {}} values={grantSelections.department} onToggle={id => toggleGrantSelection('department', id)} searchable options={departments.map(department => { const members = grantEmployees.filter(person => person.department_ids.includes(department.id)); return { value: String(department.id), label: department.title, extra: <span className="grant-department-avatars" aria-label={`Сотрудников: ${members.length}`}>{members.slice(0, 10).map(person => <EmployeeAvatar key={person.bitrix_id} person={person} />)}{members.length > 10 && <span className="grant-avatar grant-overflow">+{members.length - 10}</span>}</span> } })} />

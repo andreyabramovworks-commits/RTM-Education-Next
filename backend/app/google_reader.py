@@ -10,7 +10,7 @@ from app.auth import current_employee
 from app.db import get_db
 from app.google_documents import GoogleReadError, read_document, read_document_image, read_spreadsheet
 from app.knowledge import active_folders, active_placements, visible_article_ids
-from app.models import Article, Assignment, AssignmentCampaign, Employee, FolderArticle, KnowledgeFolder
+from app.models import Article, ArticleRevision, Assignment, AssignmentCampaign, Employee, FolderArticle, KnowledgeFolder
 from app.onboarding_access import active_article_id
 from app.permissions import ROLE_RANK, require_role
 
@@ -62,11 +62,26 @@ def can_read_article(db: Session, employee: Employee, article: Article) -> bool:
     return assignment is not None
 
 
+def can_read_source(db: Session, employee: Employee, source_id: uuid.UUID, file_id: str, kind: str) -> bool:
+    article = db.get(Article, source_id)
+    if article is not None:
+        return contains_source(article.body, file_id, kind) and can_read_article(db, employee, article)
+    revision = db.get(ArticleRevision, source_id)
+    if revision is None or not contains_source(revision.body_snapshot, file_id, kind):
+        return False
+    if ROLE_RANK.get(employee.effective_role, 0) >= ROLE_RANK["teacher"]:
+        return True
+    return db.scalar(select(Assignment.id).join(AssignmentCampaign,
+        Assignment.campaign_id == AssignmentCampaign.id).where(
+        Assignment.employee_id == employee.id, AssignmentCampaign.target_type == "article_revision",
+        AssignmentCampaign.target_id == revision.id, AssignmentCampaign.status == "active",
+        Assignment.status.notin_(["cancelled", "exempted"])).limit(1)) is not None
+
+
 @router.get("/articles/{article_id}/documents/{file_id}")
 def live_document(article_id: uuid.UUID, file_id: str, db: Session = Depends(get_db),
                   employee: Employee = Depends(current_employee)):
-    article = db.get(Article, article_id)
-    if article is None or not contains_source(article.body, file_id, "google_document") or not can_read_article(db, employee, article):
+    if not can_read_source(db, employee, article_id, file_id, "google_document"):
         raise HTTPException(404)
     try:
         data = read_document(file_id)
@@ -78,8 +93,7 @@ def live_document(article_id: uuid.UUID, file_id: str, db: Session = Depends(get
 @router.get("/articles/{article_id}/spreadsheets/{file_id}")
 def live_spreadsheet(article_id: uuid.UUID, file_id: str, db: Session = Depends(get_db),
                      employee: Employee = Depends(current_employee)):
-    article = db.get(Article, article_id)
-    if article is None or not contains_source(article.body, file_id, "google_spreadsheet") or not can_read_article(db, employee, article):
+    if not can_read_source(db, employee, article_id, file_id, "google_spreadsheet"):
         raise HTTPException(404)
     try:
         data = read_spreadsheet(file_id)
@@ -91,8 +105,7 @@ def live_spreadsheet(article_id: uuid.UUID, file_id: str, db: Session = Depends(
 @router.get("/articles/{article_id}/documents/{file_id}/images/{object_id}")
 def live_document_image(article_id: uuid.UUID, file_id: str, object_id: str, db: Session = Depends(get_db),
                         employee: Employee = Depends(current_employee)):
-    article = db.get(Article, article_id)
-    if article is None or not contains_source(article.body, file_id, "google_document") or not can_read_article(db, employee, article):
+    if not can_read_source(db, employee, article_id, file_id, "google_document"):
         raise HTTPException(404)
     try:
         data, media_type = read_document_image(file_id, object_id)

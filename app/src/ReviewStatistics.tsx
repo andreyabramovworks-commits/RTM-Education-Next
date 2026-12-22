@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpenCheck, CalendarDays, Check, ClipboardList, Clock3, FileText, Search, SlidersHorizontal, UserRound } from 'lucide-react'
 import GlassSelect from './GlassSelect'
+import AttemptAnswers from './AttemptAnswers'
 import DateTimeField from './DateTimeField'
 
 type Context = 'materials' | 'courses'
@@ -49,10 +50,11 @@ function Avatar({ row }: { row: Row | Detail }) {
     ? <img src={row.photo_url} alt="" /> : <UserRound size={20} />}</span>
 }
 
-export default function ReviewStatistics({ context, onActive, onOpenReview }: {
-  context: Context; onActive: () => void; onOpenReview: (id: string) => void
+export default function ReviewStatistics({ context, onActive, revision = 0 }: {
+  context: Context; onActive: () => void; revision?: number
 }) {
   const [group, setGroup] = useState<Group>('targets')
+  const [answersAttemptId, setAnswersAttemptId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [from, setFrom] = useState('')
@@ -79,7 +81,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
         .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     }, search ? 220 : 0)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [context, group, search, status, from, to, offset])
+  }, [context, group, search, status, from, to, offset, revision])
 
   useEffect(() => {
     if (!selected) return
@@ -91,7 +93,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
       .then(data => { setAssignments(data); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [context, group, selected, assignmentOffset])
+  }, [context, group, selected, assignmentOffset, revision])
 
   useEffect(() => {
     if (!detailId) return
@@ -100,7 +102,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
       .then(data => { setDetail(data); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [detailId])
+  }, [detailId, revision])
 
   function chooseGroup(value: Group) { setGroup(value); setSelected(null); setAssignments(null); setDetailId(null); setDetail(null); setOffset(0) }
   function reset() { setSearch(''); setStatus(''); setFrom(''); setTo(''); setOffset(0); setSelected(null); setAssignments(null); setDetailId(null); setDetail(null) }
@@ -150,7 +152,7 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
         </div>
         {!detail.snapshot_available && <p className="review-stat-note">Это старое назначение: снимок названия и состава на момент назначения не сохранился. Показаны доступные записи истории.</p>}
         {detail.sections.length > 0 && <div className="review-stat-section"><h3>Программа на момент назначения</h3>{detail.sections.map(section => <div key={section.id} className="review-stat-course-section"><b>{section.title}</b>{section.items.map(item => <div key={item.id}><span>{item.kind === 'test' ? 'Тест' : 'Статья'} · {item.title}{item.required ? ' · обязательный' : ''}</span><strong>{item.completed_at ? formatDate(item.completed_at, true) : 'Не завершено'}</strong></div>)}</div>)}</div>}
-        {detail.attempts.length > 0 && <div className="review-stat-section"><h3>Попытки тестов</h3>{detail.attempts.map(attempt => <div className="review-stat-attempt" key={attempt.id}><div><b>Попытка № {attempt.attempt_no}</b><span>{formatDate(attempt.submitted_at || attempt.started_at, true)} · {attempt.status === 'passed' ? 'Сдан' : attempt.status === 'failed' ? 'Не сдан' : attempt.status === 'in_progress' ? 'В процессе' : 'На проверке'}</span></div><strong>{attempt.correct_count ?? '—'} / {attempt.auto_count ?? '—'}</strong>{attempt.reward_points > 0 && <span>+{attempt.reward_points} баллов</span>}{attempt.review_id && <button onClick={() => onOpenReview(attempt.review_id!)}>Ответы <ArrowRight size={15} /></button>}</div>)}</div>}
+        {detail.attempts.length > 0 && <div className="review-stat-section"><h3>Попытки тестов</h3>{detail.attempts.map(attempt => <div className="review-stat-attempt" key={attempt.id}><div><b>Попытка № {attempt.attempt_no}</b><span>{formatDate(attempt.submitted_at || attempt.started_at, true)} · {attempt.status === 'passed' ? 'Сдан' : attempt.status === 'failed' ? 'Не сдан' : attempt.status === 'in_progress' ? 'В процессе' : 'На проверке'}</span></div><strong>{attempt.correct_count ?? '—'} / {attempt.auto_count ?? '—'}</strong>{attempt.reward_points > 0 && <span>+{attempt.reward_points} баллов</span>}<button onClick={() => setAnswersAttemptId(attempt.id)}>Ответы <ArrowRight size={15} /></button></div>)}</div>}
         {detail.review_decisions.length > 0 && <div className="review-stat-section"><h3>Решения по свободным ответам</h3>{detail.review_decisions.map((decision, index) => <div className="review-stat-event" key={`${decision.created_at}:${index}`}><span>{formatDate(decision.created_at, true)}</span><b>{decision.decision === 'accepted' ? 'Принято' : decision.decision === 'rejected' ? 'Отклонено' : decision.decision}{decision.reviewer_name ? ` · ${decision.reviewer_name}` : ''}</b><p>{decision.question}{decision.comment ? ` · ${decision.comment}` : ''}</p></div>)}</div>}
         {detail.history.length > 0 && <div className="review-stat-section"><h3>История действий</h3>{detail.history.map((action, index) => <div className="review-stat-event" key={`${action.occurred_at}:${index}`}><span>{formatDate(action.occurred_at, true)}</span><b>{actionNames[action.action] || action.action}{action.actor_name ? ` · ${action.actor_name}` : ''}</b>{action.reason && <p>{action.reason}</p>}</div>)}</div>}
       </>}
@@ -172,5 +174,6 @@ export default function ReviewStatistics({ context, onActive, onOpenReview }: {
         {overview.rows.length === 0 && <div className="empty">По заданным условиям записей нет.</div>}</div>
         {overview.total > 30 && <div className="review-stat-pages"><button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 30))}>Назад</button><span>{offset + 1}–{Math.min(offset + 30, overview.total)} из {overview.total}</span><button disabled={offset + 30 >= overview.total} onClick={() => setOffset(offset + 30)}>Далее</button></div>}</> : <p role="status">Загружаем историю…</p>}
     </section>}
+    {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} onClose={() => setAnswersAttemptId(null)} />}
   </div>
 }

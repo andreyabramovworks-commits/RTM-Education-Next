@@ -63,7 +63,7 @@ def create_article_test_draft(article_id: uuid.UUID, db: Session = Depends(get_d
     article = db.get(Article, article_id)
     if not article or article.deleted_at is not None or article.owner_course_id is not None:
         raise HTTPException(404)
-    draft = TestDefinition(draft_article_id=article_id, title=f"Тест редакции: {article.title}", created_by=actor.id)
+    draft = TestDefinition(draft_article_id=article_id, title=f"Тест редакции: {article.title}", reward_points=1, created_by=actor.id)
     db.add(draft)
     db.commit()
     return {"id": str(draft.id), "title": draft.title}
@@ -1193,7 +1193,7 @@ def publish_revision(article_id: uuid.UUID, payload: PublishRevision, db: Sessio
     if payload.completion_mode == "full_test":
         test = draft_test or (clone_test_content(db, source_test, actor, article_revision_id=revision.id) if source_test else TestDefinition(
             article_revision_id=revision.id, title=f"Тест редакции № {revision.revision_no}: {article.title}",
-            created_by=actor.id))
+            reward_points=1, created_by=actor.id))
         if draft_test:
             test.draft_article_id = None
             test.article_revision_id = revision.id
@@ -1253,3 +1253,29 @@ def add_grant(payload: AccessGrant, db: Session = Depends(get_db), actor: Employ
     db.add(grant)
     db.commit()
     return {"id": str(grant.id)}
+
+
+@router.get("/admin/knowledge/grants")
+def list_grants(target_type: str, target_id: uuid.UUID, db: Session = Depends(get_db),
+                _actor: Employee = Depends(require_role("admin"))):
+    if target_type not in ("folder", "article"):
+        raise HTTPException(422, "Invalid target type")
+    if target_type == "folder":
+        require_active_folder(db, target_id)
+    else:
+        require_active_article(db, target_id)
+    grants = db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.target_type == target_type,
+        KnowledgeGrant.target_id == target_id).order_by(KnowledgeGrant.subject_type, KnowledgeGrant.subject_id)).all()
+    return [{"id": str(grant.id), "subject_type": grant.subject_type,
+             "subject_id": grant.subject_id} for grant in grants]
+
+
+@router.delete("/admin/knowledge/grants/{grant_id}")
+def remove_grant(grant_id: uuid.UUID, db: Session = Depends(get_db),
+                 _actor: Employee = Depends(require_role("admin"))):
+    grant = db.get(KnowledgeGrant, grant_id)
+    if grant is None:
+        raise HTTPException(404)
+    db.delete(grant)
+    db.commit()
+    return {"id": str(grant_id)}

@@ -2,11 +2,14 @@ import BackButton from './BackButton'
 import { appConfirm } from './AppDialog'
 import { useEffect, useState } from 'react'
 import { BookOpen, CalendarDays, CheckCircle2, Clock3, FileText, HelpCircle, History, Layers3, ShieldCheck, Users } from 'lucide-react'
+import AttemptAnswers from './AttemptAnswers'
 
 type Attempt = { id: string; attempt_no: number; course_item_id: string | null; status: string;
   correct_count: number | null; auto_count: number | null; reward_points?: number;
   started_at: string; review_id: string | null }
 type History = { id: string; action: string; reason: string; occurred_at: string; details: Record<string, unknown> }
+type TimelineEvent = { kind: string; title: string; at: string; actor?: string; reason?: string; method?: string;
+  attempt_no?: number; status?: string; correct_count?: number | null; auto_count?: number | null }
 type Section = { id: string; title: string; items: { id: string; title: string; kind: string;
   required: boolean; completed_at: string | null; status: string; attempt_count: number }[] }
 type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_title: string;
@@ -18,7 +21,7 @@ type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_t
   revision_number: number | null; revision_date: string | null;
   course_updated_at?: string | null;
   required_total: number; required_done: number; progress_total: number; progress_done: number; sections: Section[];
-  attempts: Attempt[]; history: History[] }
+  attempts: Attempt[]; history: History[]; events?: TimelineEvent[] }
 
 type Action = 'due' | 'exempt' | 'confirm' | 'attempt' | 'remind'
 const root = '/education-next/api/admin'
@@ -53,6 +56,7 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
   const [allowanceItemId, setAllowanceItemId] = useState<string | null>(null)
   const [reminderId, setReminderId] = useState('')
   const [busy, setBusy] = useState(false)
+  const [answersAttemptId, setAnswersAttemptId] = useState<string | null>(null)
   const pendingReview = detail?.status === 'pending_review'
     ? detail.attempts.find(row => row.review_id)?.review_id : null
   const isClosed = detail ? ['completed', 'exempted', 'cancelled'].includes(detail.status) : false
@@ -144,10 +148,13 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
           <button disabled={busy} onClick={() => setAction(null)}>Отмена</button></div></div>}
       <section id="review-attempt-history"><h3><HelpCircle size={20} /> Попытки и ответы</h3>{detail.attempts.length ? detail.attempts.map(row =>
         <div className="review-attempt-row" key={row.id}><span className="review-attempt-icon" data-status={row.status} aria-hidden="true">{row.status === 'passed' ? <CheckCircle2 size={20} /> : <HelpCircle size={20} />}</span><div className="review-attempt-content"><div className="review-attempt-main"><b>Попытка № {row.attempt_no}</b><span className="review-attempt-status" data-status={row.status}>{attemptNames[row.status] || row.status}</span></div><span>{row.correct_count !== null && row.auto_count !== null ? `Верных ответов: ${row.correct_count} из ${row.auto_count}` : 'Результат ожидается'}{row.reward_points ? ` · +${row.reward_points} баллов` : ''}</span>
-          <span className="review-attempt-date"><Clock3 size={14} aria-hidden="true" />Начата: {when(row.started_at)}</span></div>{row.review_id && <button className="review-open-action" onClick={() => onOpenReview(row.review_id!)}>Открыть ответы</button>}
+          <span className="review-attempt-date"><Clock3 size={14} aria-hidden="true" />Начата: {when(row.started_at)}</span></div><button className="review-open-action" onClick={() => setAnswersAttemptId(row.id)}>Посмотреть ответы</button>
           {!isClosed && <button onClick={() => choose('attempt', row)}>Выдать попытку</button>}</div>) : <div className="review-empty-state"><HelpCircle size={34} /><p>Попыток пока нет.</p></div>}</section>
-      <section id="review-assignment-history"><h3><History size={20} /> История действий</h3>{detail.history.length ? detail.history.map(row =>
-        <div className="review-history-row" key={row.id}><b>{row.action}</b><span>{when(row.occurred_at)}</span><p>{row.reason}</p></div>) : <div className="review-empty-state"><FileText size={34} /><p>Дополнительных действий пока нет.</p></div>}</section>
+      <section id="review-assignment-history"><h3><History size={20} /> История прохождения и действий</h3>{detail.events?.length ? <div className="review-event-timeline">{detail.events.map((row, index) => {
+        const label = ({ assigned: 'Назначено', view_material: 'Открыт материал', material_completed: 'Материал завершён', revision_acknowledged: 'Редакция подтверждена', test_started: 'Начат тест', test_submitted: row.status === 'passed' ? 'Тест сдан' : row.status === 'failed' ? 'Тест не сдан' : 'Ответы отправлены', completed: 'Назначение завершено', change_due: 'Изменён срок', remind: 'Отправлено напоминание', exempt: 'Освобождён от прохождения', confirm_complete: 'Подтверждено вручную', add_recipient: 'Добавлен в назначение' } as Record<string, string>)[row.kind] || row.kind
+        return <div className="review-event" key={`${row.at}:${index}`}><span className="review-event-dot" aria-hidden="true"><History size={15} /></span><div><b>{label}</b>{row.title && row.title !== label && <p>{row.title}</p>}{row.attempt_no && <small>Попытка № {row.attempt_no}{row.correct_count != null && row.auto_count != null ? ` · ${row.correct_count} из ${row.auto_count} верно` : ''}</small>}{row.actor && row.kind !== 'view_material' && <small>Действие: {row.actor}</small>}{row.reason && <small>{row.reason}</small>}</div><time dateTime={row.at}>{when(row.at)}</time></div>
+      })}</div> : <div className="review-empty-state"><FileText size={34} /><p>Действий пока нет.</p></div>}</section>
+      {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} onClose={() => setAnswersAttemptId(null)} />}
     </>}
   </section>
 }

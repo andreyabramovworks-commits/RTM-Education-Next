@@ -124,6 +124,16 @@ def test_document_keeps_inline_image_position_without_exposing_google_uri():
     assert "contentUri" not in str(block)
 
 
+def test_image_only_paragraph_is_preserved():
+    blocks = google_documents.structural_blocks([{"paragraph": {"elements": [
+        {"inlineObjectElement": {"inlineObjectId": "image-1"}}
+    ]}}], {"image-1": {"inlineObjectProperties": {"embeddedObject": {
+        "imageProperties": {"contentUri": "https://docs.google.com/images/private"}
+    }}}})
+    assert len(blocks) == 1
+    assert blocks[0]["runs"][0]["image_object_id"] == "image-1"
+
+
 def test_table_keeps_cell_structure_and_formatting():
     blocks = google_documents.structural_blocks([{"table": {"tableRows": [{"tableCells": [{
         "rowSpan": 2, "columnSpan": 2, "tableCellStyle": {"backgroundColor": {

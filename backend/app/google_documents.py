@@ -324,7 +324,7 @@ def structural_blocks(elements: list[dict], inline_objects: dict | None = None,
                              "color": css_color(style.get("foregroundColor")),
                              "highlight": css_color(style.get("backgroundColor"))})
             text = "".join(run["text"] for run in runs).strip()
-            if text:
+            if text or any(run.get("image_object_id") for run in runs):
                 block = {"type": "paragraph", "style": style_type, "text": text, "runs": runs,
                     "alignment": paragraph_style.get("alignment", "START"),
                     "line_spacing": paragraph_style.get("lineSpacing"),
@@ -383,7 +383,7 @@ def snapshot_google_nodes(body: dict) -> dict:
                 if not isinstance(attrs, dict) or not isinstance(attrs.get("fileId"), str):
                     raise GoogleReadError("INVALID_DOCUMENT_ID")
                 data = read_document(attrs["fileId"])
-                attrs["snapshot"] = {key: data[key] for key in ("file_id", "revision_id", "text", "fetched_at", "sha256")}
+                attrs["snapshot"] = {key: data[key] for key in ("file_id", "revision_id", "text", "blocks", "title", "fetched_at", "sha256")}
             elif value.get("type") == "google_spreadsheet":
                 attrs = value.get("attrs")
                 if not isinstance(attrs, dict) or not isinstance(attrs.get("fileId"), str):

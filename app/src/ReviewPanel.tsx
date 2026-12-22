@@ -59,6 +59,7 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
   const [allowanceReason, setAllowanceReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [reviewRevision, setReviewRevision] = useState(0)
 
   useEffect(() => {
     if (context === 'actions') return
@@ -94,6 +95,8 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
       const result = await call<Review>(`/reviews/${selected.id}/complete`, { method: 'POST', body: JSON.stringify({ row_version: selected.row_version, return_mode: returnMode, confirmed: true }) })
       setSelected(result)
       setRows(current => current.filter(row => row.id !== result.id))
+      setReviewRevision(value => value + 1)
+      setSelected(null)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -119,7 +122,7 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
     {error && <div className="error" role="alert">{error}</div>}
     <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов</button></div>
     {context === 'actions' ? <div className="panel"><h2>Требует действий</h2><p>В будущих версиях здесь будет персональный список действий преподавателя: проверка ответов, напоминания, дополнительные попытки и быстрый переход к сотруднику или курсу.</p></div> : <>
-      <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} onOpenReview={id => void open(id)} /></div>
+      <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} reviewRevision={reviewRevision} onOpenReview={id => void open(id)} /></div>
       {!selected ? <>
       <section className="review-pending"><h2>Свободные ответы на проверке</h2>
         <div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначение</th><th>Тест</th><th>Статус</th><th>Поступило</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} tabIndex={0} onClick={() => open(row.id)} onKeyDown={e => { if (e.key === 'Enter') open(row.id) }}><td>{row.learner_name}</td><td>{row.campaign_title}</td><td>{row.test_title}</td><td>{row.status === 'claimed' ? 'В работе' : 'Ожидает'}</td><td>{new Date(row.created_at).toLocaleString('ru-RU')}</td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty">Новых ответов нет.</div>}</div>

@@ -94,7 +94,7 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
       <span className="test-outcome-icon" aria-hidden="true">{outcome === 'Тест сдан.' ? <CircleCheckBig size={30} /> : outcome.startsWith('Ответы отправлены') ? <Clock3 size={30} /> : <RotateCcw size={30} />}</span>
       <div><h3>{outcome === 'Тест сдан.' ? 'Отлично, тест сдан!' : outcome === 'Тест не сдан.' ? 'Тест пока не сдан' : 'Ответы отправлены'}</h3><p>{outcome === 'Тест сдан.' ? 'Результат сохранён. Вы можете вернуться к обучению.' : outcome === 'Тест не сдан.' ? 'Проверьте доступные попытки и попробуйте ещё раз.' : 'Преподаватель проверит ответы. Результат появится в назначении.'}</p>{outcome === 'Тест не сдан.' && <button className="primary" onClick={begin}>Начать новую попытку</button>}</div>
     </section>}
-    {!attempt && !outcome && <div className="panel test-attempt-intro"><p>Вопросы и время попытки фиксируются в момент начала. Закрытие вкладки не сбрасывает таймер.</p><button className="primary" data-onboarding="start-test" disabled={busy} onClick={begin}>Начать тест</button></div>}
+    {!attempt && !outcome && <div className="panel test-attempt-intro"><button className="primary" data-onboarding="start-test" disabled={busy} onClick={begin}>Начать тест</button></div>}
     {attempt && <>
       {deadline && <p className="test-attempt-progress" role="timer"><Clock3 size={16} aria-hidden="true" />{remaining === 0 ? 'Время истекло. Отправьте ответы сейчас: есть короткий запас на передачу.' : `Осталось ${Math.floor((remaining ?? 0) / 60)}:${String((remaining ?? 0) % 60).padStart(2, '0')}`}</p>}
       {attempt.questions.map((question, index) => <section className="panel test-attempt-question" key={question.id}>

@@ -83,8 +83,8 @@ function MetricsStrip({ summary, context }: { summary: Summary; context: Domain 
   </div>
 }
 
-export default function ReviewOverview({ context, onOpenReview }: {
-  context: Domain; onOpenReview: (id: string) => void
+export default function ReviewOverview({ context, onOpenReview, reviewRevision = 0 }: {
+  context: Domain; onOpenReview: (id: string) => void; reviewRevision?: number
 }) {
   const [saved] = useState(() => savedFilters(context))
   const [group, setGroup] = useState<Group>(saved.group === 'employees' ? 'employees' : 'targets')
@@ -113,6 +113,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
   const [assignments, setAssignments] = useState<AssignmentPage | null>(null)
   const [assignmentOffset, setAssignmentOffset] = useState(0)
   const [refresh, setRefresh] = useState(0)
+  useEffect(() => { if (reviewRevision) { setSelectedAssignment(null); setRefresh(value => value + 1) } }, [reviewRevision])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -156,7 +157,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
         .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     }, search ? 250 : 0)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [context, scope, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, offset])
+  }, [context, scope, group, search, departmentId, status, targetType, dueFrom, dueTo, progressBand, reviewerId, revisionNumber, confirmationMethod, offset, refresh])
 
   useEffect(() => {
     if (!selection || scope === 'statistics') return
@@ -193,7 +194,7 @@ export default function ReviewOverview({ context, onOpenReview }: {
   function reset() { setSearch(''); setDepartmentId(''); setStatus(''); setTargetType(''); setDueFrom(''); setDueTo(''); setProgressBand(''); setReviewerId(''); setRevisionNumber(''); setConfirmationMethod(''); setOffset(0); setAssignmentOffset(0); setSelection(null); setSelectedAssignment(null) }
   function resetPages() { setOffset(0); setAssignmentOffset(0); setAssignments(null) }
 
-  if (scope === 'statistics') return <ReviewStatistics context={context} onActive={() => setScope('active')} onOpenReview={onOpenReview} />
+  if (scope === 'statistics') return <ReviewStatistics context={context} revision={reviewRevision} onActive={() => setScope('active')} />
   return <div className="review-overview">
     <div className="review-view-switches"><div className="review-campaign-scope" aria-label="Состояние кампаний">
       <button className="active" aria-current="page">Активные</button>

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import (Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign,
-    Course, CourseItem, CourseSection, Department, Employee, ItemCompletion, ReviewTask,
+    AnswerSubmission, AttemptQuestion, Course, CourseItem, CourseSection, Department, Employee, ItemCompletion, RevisionAcknowledgement, ReviewTask,
     TestAttempt, TestCompletionReward, TestDefinition)
 from app.permissions import require_role
 
@@ -408,6 +408,31 @@ def review_assignments(context: str = Query(pattern="^(materials|courses)$"),
     return {"rows": result, "total": total, "offset": offset, "limit": limit}
 
 
+@router.get("/attempts/{attempt_id}/answers")
+def review_attempt_answers(attempt_id: uuid.UUID, db: Session = Depends(get_db),
+                           _actor: Employee = Depends(require_role("teacher"))):
+    attempt = db.get(TestAttempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(404)
+    assignment = db.get(Assignment, attempt.assignment_id)
+    campaign = db.get(AssignmentCampaign, assignment.campaign_id) if assignment else None
+    if campaign is None or campaign.status != "active":
+        raise HTTPException(404)
+    questions = db.scalars(select(AttemptQuestion).where(AttemptQuestion.attempt_id == attempt_id)
+        .order_by(AttemptQuestion.position)).all()
+    submissions = db.scalars(select(AnswerSubmission).where(AnswerSubmission.attempt_question_id.in_(
+        [question.id for question in questions])).order_by(AnswerSubmission.version)).all() if questions else []
+    latest = {row.attempt_question_id: row for row in submissions}
+    return {"attempt_no": attempt.attempt_no, "status": attempt.status,
+            "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
+            "correct_count": attempt.correct_count, "auto_count": attempt.auto_count,
+            "questions": [{"id": str(question.id), "prompt": question.prompt, "kind": question.kind,
+                "options": question.options_snapshot, "correct_option_ids": question.correct_option_ids,
+                "answer": latest[question.id].value if question.id in latest else None,
+                "is_correct": latest[question.id].is_correct if question.id in latest else None}
+                for question in questions]}
+
+
 @router.get("/assignments/{assignment_id}")
 def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get_db),
                              _actor: Employee = Depends(require_role("teacher"))):
@@ -422,6 +447,12 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
         .order_by(AssignmentAction.occurred_at.desc())).all()
     attempts = db.scalars(select(TestAttempt).where(TestAttempt.assignment_id == assignment.id)
         .order_by(TestAttempt.started_at.desc())).all()
+    completions = db.scalars(select(ItemCompletion).where(ItemCompletion.assignment_id == assignment.id)).all()
+    acknowledgements = db.scalars(select(RevisionAcknowledgement).where(
+        RevisionAcknowledgement.assignment_id == assignment.id)).all()
+    actor_ids = {action.actor_id for action in actions}
+    actor_names = {person.id: f"{person.first_name} {person.last_name}".strip() for person in
+        db.scalars(select(Employee).where(Employee.id.in_(actor_ids))).all()} if actor_ids else {}
     rewards = {row.attempt_id: row.points for row in db.scalars(select(TestCompletionReward).where(
         TestCompletionReward.assignment_id == assignment.id)).all()}
     reviews = {row.attempt_id: row for row in db.scalars(select(ReviewTask).where(
@@ -488,6 +519,27 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
     has_standalone_test = campaign.target_type == "course_test" or (
         campaign.target_type == "article_revision" and db.scalar(select(TestDefinition.id).where(
             TestDefinition.article_revision_id == campaign.target_id)) is not None)
+    item_titles = {item["id"]: item["title"] for section in sections for item in section["items"]}
+    events = [{"kind": "assigned", "title": "Назначено", "at": assignment.assigned_at.isoformat()}]
+    for action in actions:
+        events.append({"kind": action.action, "title": (action.details or {}).get("title") if action.action == "view_material" else action.action,
+            "at": action.occurred_at.isoformat(), "actor": actor_names.get(action.actor_id), "reason": action.reason})
+    for completion in completions:
+        events.append({"kind": "material_completed", "title": item_titles.get(str(completion.course_item_id), "Материал"),
+            "at": completion.completed_at.isoformat(), "method": completion.method})
+    for acknowledgement in acknowledgements:
+        events.append({"kind": "revision_acknowledged", "title": target_title,
+            "at": acknowledgement.completed_at.isoformat(), "method": acknowledgement.method})
+    for attempt in attempts:
+        events.append({"kind": "test_started", "title": item_titles.get(str(attempt.course_item_id), "Тест"),
+            "at": attempt.started_at.isoformat(), "attempt_no": attempt.attempt_no})
+        if attempt.submitted_at:
+            events.append({"kind": "test_submitted", "title": item_titles.get(str(attempt.course_item_id), "Тест"),
+                "at": attempt.submitted_at.isoformat(), "attempt_no": attempt.attempt_no,
+                "status": attempt.status, "correct_count": attempt.correct_count, "auto_count": attempt.auto_count})
+    if assignment.completed_at:
+        events.append({"kind": "completed", "title": "Назначение завершено", "at": assignment.completed_at.isoformat()})
+    events.sort(key=lambda event: event["at"], reverse=True)
     return {
         "id": str(assignment.id), "campaign_id": str(campaign.id), "campaign_title": campaign.title,
         "has_standalone_test": has_standalone_test,
@@ -521,4 +573,5 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
         "history": [{"id": str(action.id), "action": action.action, "reason": action.reason,
             "details": action.details, "occurred_at": action.occurred_at.isoformat()}
             for action in actions],
+        "events": events,
     }
