@@ -2,6 +2,7 @@ import BackButton from './BackButton'
 import { appConfirm } from './AppDialog'
 import { useEffect, useState } from 'react'
 import ReviewOverview from './ReviewOverview'
+import { CheckCircle2, CircleX, MessageSquareText } from 'lucide-react'
 
 type QueueRow = { id: string; status: string; learner_name: string; campaign_title: string; test_title: string; created_at: string }
 type Question = { id: string; kind: string; prompt: string; image_asset_id: string | null; options: { id: string; text: string; image_asset_id: string | null }[]; correct_option_ids: string[]; submissions: { id: string; version: number; value: { text?: string; option_ids?: string[] }; is_correct: boolean | null; reviews: { decision: string; comment: string; created_at: string }[] }[] }
@@ -16,26 +17,26 @@ function QuestionReview({ question, number, editable, decision, onDecision }: {
   const selected = new Set(latest?.value.option_ids ?? [])
   const correct = new Set(question.correct_option_ids)
   return <section className="panel review-question">
-    <h2>{number}. {question.prompt}</h2>
+    <h2><span className="review-question-number">{number}</span>{question.prompt}</h2>
     {question.image_asset_id && <img className="test-image" src={`/education-next/api/media/${question.image_asset_id}`} alt={`Изображение вопроса ${number}`} />}
     {question.kind !== 'free_text' ? <>
-      <div className="review-options">{question.options.map(option => <div key={option.id}>
-        <span>{selected.has(option.id) ? 'Выбран · ' : ''}{correct.has(option.id) ? 'Верный ответ · ' : ''}{option.text}</span>
+      <div className="review-options">{question.options.map(option => <div key={option.id} className="review-option" data-selected={selected.has(option.id)} data-correct={correct.has(option.id)}>
+        <span className="review-option-icon" aria-hidden="true">{correct.has(option.id) ? <CheckCircle2 size={17} /> : selected.has(option.id) ? <CircleX size={17} /> : null}</span><span className="review-option-text">{option.text}</span>{correct.has(option.id) && <small>Правильный</small>}{selected.has(option.id) && <small>Выбран</small>}
         {option.image_asset_id && <img className="test-image" src={`/education-next/api/media/${option.image_asset_id}`} alt="Изображение варианта ответа" />}
       </div>)}</div>
-      <p>{latest?.is_correct ? 'Ответ верный' : 'Ответ неверный'}</p>
+      {latest?.is_correct !== null && <p className={`review-result ${latest?.is_correct ? 'is-correct' : 'is-incorrect'}`}>{latest?.is_correct ? 'Ответ верный' : 'Ответ неверный'}</p>}
     </> : <>
       {question.submissions.map(submission => <div className="review-answer-version" key={submission.id}>
-        <small>Ответ · версия {submission.version}</small>
+        <small><MessageSquareText size={14} aria-hidden="true" />{question.submissions.length > 1 ? `Ответ · версия ${submission.version}` : 'Ответ сотрудника'}</small>
         <p>{submission.value.text || 'Ответ не заполнен'}</p>
-        {submission.reviews.map((review, index) => <p key={index}>
+        {submission.reviews.map((review, index) => <p className={`review-answer-history ${review.decision === 'accepted' ? 'is-accepted' : 'is-rejected'}`} key={index}>
           {review.decision === 'accepted' ? 'Принят' : 'Возвращён'} · {new Date(review.created_at).toLocaleString('ru-RU')}
           {review.comment && ` · ${review.comment}`}
         </p>)}
       </div>)}
       {editable && <><div className="review-decisions">
-        <button className={decision?.decision === 'accepted' ? 'chosen' : ''} onClick={() => onDecision({ decision: 'accepted', comment: decision?.comment || '' })}>Принять</button>
-        <button className={decision?.decision === 'rejected' ? 'chosen' : ''} onClick={() => onDecision({ decision: 'rejected', comment: decision?.comment || '' })}>Вернуть</button>
+        <button className={decision?.decision === 'accepted' ? 'chosen' : ''} data-decision="accepted" aria-pressed={decision?.decision === 'accepted'} onClick={() => onDecision({ decision: 'accepted', comment: decision?.comment || '' })}><CheckCircle2 size={16} aria-hidden="true" />Принять ответ</button>
+        <button className={decision?.decision === 'rejected' ? 'chosen' : ''} data-decision="rejected" aria-pressed={decision?.decision === 'rejected'} onClick={() => onDecision({ decision: 'rejected', comment: decision?.comment || '' })}><CircleX size={16} aria-hidden="true" />Вернуть на исправление</button>
       </div>{decision?.decision === 'rejected' && <label>Комментарий сотруднику<textarea value={decision.comment} onChange={e => onDecision({ ...decision, comment: e.target.value })} /></label>}</>}
     </>}
   </section>
