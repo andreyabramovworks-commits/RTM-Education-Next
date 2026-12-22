@@ -157,6 +157,12 @@ def test_course_activation_campaign_launch_and_individual_visibility():
         exempt = client.post(f"/admin/assignments/{second_assignment['id']}/exempt", headers=headers["teacher"], json={
             "reason": "Employee is excused", "confirmed": True})
         assert exempt.status_code == 200 and exempt.json()["status"] == "exempted"
+        invalid_restore = client.post(f"/admin/assignments/{second_assignment['id']}/restore", headers=headers["teacher"], json={
+            "reason": "short", "confirmed": True})
+        assert invalid_restore.status_code == 422
+        restored = client.post(f"/admin/assignments/{second_assignment['id']}/restore", headers=headers["teacher"], json={
+            "reason": "Employee is available again", "confirmed": True})
+        assert restored.status_code == 200 and restored.json()["status"] == "not_started"
         add = client.post(f"/admin/campaigns/{campaign_id}/recipients", headers=headers["teacher"], json={
             "recipient_bitrix_ids": [bitrix_ids["learner"], bitrix_ids["learner2"]],
             "reason": "New employee joined the course", "confirmed": True})

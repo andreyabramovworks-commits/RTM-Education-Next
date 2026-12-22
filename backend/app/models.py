@@ -55,6 +55,7 @@ class Department(Base):
 
     bitrix_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     parent_id: Mapped[int | None] = mapped_column(Integer)
+    head_bitrix_id: Mapped[int | None] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 

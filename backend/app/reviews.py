@@ -231,7 +231,9 @@ def complete_review(task_id: uuid.UUID, payload: CompleteReview, db: Session = D
     db.add(ReviewAction(review_task_id=task.id, actor_id=actor.id,
         action=("return_answer_correction" if payload.return_mode == "answer_correction" else "return_full_retake")
         if rejected else "complete_passed",
-        details={"question_ids": [str(question.id) for question in questions]}, occurred_at=now))
+        details={"question_ids": [str(question.id) for question in questions],
+                 "decisions": {str(question.id): decisions[str(question.id)] for question in questions if str(question.id) in decisions}},
+        occurred_at=now))
     db.commit()
     return review_detail(db, task)
 

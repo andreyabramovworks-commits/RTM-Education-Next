@@ -50,7 +50,7 @@ async function call<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export default function ReviewPanel({ initialReviewId, onClose }: { initialReviewId?: string; onClose?: () => void } = {}) {
+export default function ReviewPanel({ initialReviewId, onClose, onCompleted, embedded = false }: { initialReviewId?: string; onClose?: () => void; onCompleted?: () => void; embedded?: boolean } = {}) {
   const [context, setContext] = useState<'actions' | 'courses' | 'materials'>('courses')
   const [rows, setRows] = useState<QueueRow[]>([])
   const [selected, setSelected] = useState<Review | null>(null)
@@ -68,7 +68,7 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
 
   async function open(id: string) {
     setError('')
-    try { const value = await call<Review>(`/reviews/${id}`); setSelected(value); setDraft(value.draft || {}) }
+    try { const value = await call<Review>(`/reviews/${id}`); setSelected(embedded && value.status === 'pending' ? await call<Review>(`/reviews/${id}/claim`, { method: 'POST' }) : value); setDraft(value.draft || {}) }
     catch (e) { setError((e as Error).message) }
   }
 
@@ -97,6 +97,7 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
       setRows(current => current.filter(row => row.id !== result.id))
       setReviewRevision(value => value + 1)
       setSelected(null)
+      onCompleted?.()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -116,19 +117,19 @@ export default function ReviewPanel({ initialReviewId, onClose }: { initialRevie
 
   const free = selected?.questions.filter(q => q.kind === 'free_text') || []
   const rejected = free.some(q => draft[q.id]?.decision === 'rejected')
-  return <div className={`review-panel${selected ? ' review-panel-detail' : ''}`}>
-    <div className="crumb">Рабочее пространство / Центр проверок</div>
-    <div className="heading"><div><h1>Центр проверок</h1><p>Активные назначения и ответы сотрудников.</p></div></div>
+  return <div className={`review-panel${selected ? ' review-panel-detail' : ''}${embedded ? ' review-panel-embedded' : ''}`}>
+    {!embedded && <><div className="crumb">Рабочее пространство / Центр проверок</div>
+    <div className="heading"><div><h1>Центр проверок</h1><p>Активные назначения и ответы сотрудников.</p></div></div></>}
     {error && <div className="error" role="alert">{error}</div>}
-    <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов</button></div>
+    {!embedded && <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов</button></div>}
     {context === 'actions' ? <div className="panel"><h2>Требует действий</h2><p>В будущих версиях здесь будет персональный список действий преподавателя: проверка ответов, напоминания, дополнительные попытки и быстрый переход к сотруднику или курсу.</p></div> : <>
-      <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} reviewRevision={reviewRevision} onOpenReview={id => void open(id)} /></div>
-      {!selected ? <>
+      {!embedded && <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} reviewRevision={reviewRevision} onOpenReview={id => void open(id)} /></div>}
+      {!selected ? embedded ? <p role="status">Открываем проверку…</p> : <>
       <section className="review-pending"><h2>Свободные ответы на проверке</h2>
         <div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначение</th><th>Тест</th><th>Статус</th><th>Поступило</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} tabIndex={0} onClick={() => open(row.id)} onKeyDown={e => { if (e.key === 'Enter') open(row.id) }}><td>{row.learner_name}</td><td>{row.campaign_title}</td><td>{row.test_title}</td><td>{row.status === 'claimed' ? 'В работе' : 'Ожидает'}</td><td>{new Date(row.created_at).toLocaleString('ru-RU')}</td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty">Новых ответов нет.</div>}</div>
       </section>
     </> : <>
-      <BackButton label={onClose ? 'К карточке сотрудника' : 'К списку'} onClick={() => { if (onClose) onClose(); else setSelected(null) }} />
+      <BackButton label={embedded ? 'К ответам' : onClose ? 'К карточке сотрудника' : 'К списку'} onClick={() => { if (onClose) onClose(); else setSelected(null) }} />
       <div className="heading"><div><h1>{selected.learner_name}</h1><p>{selected.campaign_title} · {selected.test_title}</p></div>{selected.status === 'pending' && <button className="primary" disabled={busy} onClick={claim}>Взять в работу</button>}</div>
       {selected.status === 'claimed' && <div className="review-questions">{selected.questions.map((question, index) => <QuestionReview key={question.id} question={question} number={index + 1} editable={question.kind === 'free_text'} decision={draft[question.id]} onDecision={value => setDraft(current => ({ ...current, [question.id]: value }))} />)}
         {rejected && <div className="panel"><h2>Что вернуть сотруднику</h2><label><input type="radio" checked={returnMode === 'answer_correction'} onChange={() => setReturnMode('answer_correction')} /> Исправить только отклонённые ответы в этой попытке</label><label><input type="radio" checked={returnMode === 'full_retake'} onChange={() => setReturnMode('full_retake')} /> Пройти тест заново</label>{returnMode === 'full_retake' && <div className="allowance"><p>Если лимит попыток исчерпан, укажите причину и выдайте одну дополнительную попытку перед возвратом.</p><input aria-label="Причина дополнительной попытки" value={allowanceReason} onChange={e => setAllowanceReason(e.target.value)} placeholder="Причина дополнительной попытки" /><button disabled={busy || allowanceReason.trim().length < 10} onClick={grantAttempt}>Выдать попытку</button></div>}</div>}

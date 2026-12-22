@@ -81,6 +81,10 @@ function renderDocumentBlock(block: Block, index: number, articleId: string, fil
         {structured ? structured.blocks.map((nested, nestedIndex) => renderDocumentBlock(nested, nestedIndex, articleId, fileId)) : cell}
       </td>
     })}</tr>)}</tbody></table>
+  const imageRuns = (block.runs || []).filter(run => run.image_object_id)
+  if (imageRuns.length > 1 && (block.runs || []).every(run => run.image_object_id || !run.text.trim()))
+    return <div key={index} className="google-image-row" style={paragraphStyle(block)}>{imageRuns.map((run, imageIndex) =>
+      <GoogleDocumentImage key={run.image_object_id || imageIndex} articleId={articleId} fileId={fileId} run={run} />)}</div>
   if (block.list_marker !== undefined) return <p key={index} className="google-list-item"
     style={{ ...paragraphStyle(block), marginLeft: block.indent_start_pt != null
       ? `${block.indent_start_pt}pt` : `${Math.min(8, block.list_level || 0) * 20}px`, textIndent: undefined }}>

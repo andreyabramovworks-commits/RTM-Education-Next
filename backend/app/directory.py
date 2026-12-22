@@ -85,15 +85,17 @@ def sync_structure(db: Session, access_token: str) -> int:
         try:
             bitrix_id = int(row["ID"])
             parent_id = int(row.get("PARENT") or 0) or None
+            head_bitrix_id = int(row.get("UF_HEAD") or 0) or None
         except (KeyError, ValueError, TypeError):
             logger.warning("Skipping invalid Bitrix department")
             continue
         if bitrix_id <= 0:
             continue
         values = {"bitrix_id": bitrix_id, "parent_id": parent_id,
+                  "head_bitrix_id": head_bitrix_id,
                   "title": str(row.get("NAME") or "")[:240], "updated_at": now}
         db.execute(insert(Department).values(**values).on_conflict_do_update(
-            index_elements=[Department.bitrix_id], set_={key: values[key] for key in ("parent_id", "title", "updated_at")}))
+            index_elements=[Department.bitrix_id], set_={key: values[key] for key in ("parent_id", "head_bitrix_id", "title", "updated_at")}))
         count += 1
     db.commit()
     return count

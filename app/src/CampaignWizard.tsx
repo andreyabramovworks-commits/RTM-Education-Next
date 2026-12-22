@@ -82,6 +82,9 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
   const [delivery, setDelivery] = useState<Delivery | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [addReason, setAddReason] = useState('')
+  const [addError, setAddError] = useState('')
+  const [addNotice, setAddNotice] = useState('')
 
   useEffect(() => {
     if (initialCampaign?.status !== 'draft') return
@@ -89,7 +92,7 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     request<SavedDraft>(`/admin/campaigns/${initialCampaign.id}/draft`)
       .then(saved => {
         if (!active) return
-        setDraft(saved); setSelected(saved.selected_people); setReviewers(saved.reviewer_people)
+        setDraft(saved); setSelected(saved.status === 'active' ? [] : saved.selected_people); setReviewers(saved.reviewer_people)
         setSelectedDepartments(saved.department_ids); setIncludeSubdepartments(saved.include_subdepartments)
         setIncludeNewEmployees(Boolean(saved.include_new_employees)); setNotify(saved.notify_enabled); setTask(saved.task_enabled)
         setTaskTitle(saved.task_title); setTaskDescription(saved.task_description)
@@ -168,6 +171,17 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
+  async function restoreRecipient(row: Assignment) {
+    const reason = (await appPrompt(`Почему возвращаем ${row.employee_name} к изучению?`))?.trim()
+    if (!reason) return
+    if (reason.length < 10) { setError('Укажите причину не короче 10 символов.'); return }
+    if (!await appConfirm(`Вернуть ${row.employee_name} к изучению? История сохранится.`)) return
+    setBusy(true); setError('')
+    try { await request(`/admin/assignments/${row.id}/restore`, { method: 'POST', body: JSON.stringify({ reason, confirmed: true }) }); await loadAssignments() }
+    catch (cause) { setError((cause as Error).message) }
+    finally { setBusy(false) }
+  }
+
   async function exemptRecipient(row: Assignment) {
     const reason = (await appPrompt(`Почему освобождаем ${row.employee_name} от прохождения?`))?.trim()
     if (!reason) return
@@ -181,11 +195,10 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
 
   async function addRecipients() {
     if (!draft || !selected.length) return
-    const reason = (await appPrompt('Почему добавляем сотрудников в запущенную кампанию?'))?.trim()
-    if (!reason) return
-    if (reason.length < 10) { setError('Причина должна быть не короче 10 символов.'); return }
+    const reason = addReason.trim()
+    if (reason.length < 10) { setAddError('Напишите причину добавления: не менее 10 символов.'); return }
     if (!await appConfirm(`Добавить ${selected.length} сотрудников? Уже назначенные повторно добавлены не будут.`)) return
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setAddError(''); setAddNotice('')
     try {
       const result = await request<{ added_ids: number[]; already_assigned_ids: number[]; recipient_count: number }>(
         `/admin/campaigns/${draft.id}/recipients`, { method: 'POST', body: JSON.stringify({
@@ -193,9 +206,11 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
         }) })
       setDraft({ ...draft, recipient_count: result.recipient_count })
       setSelected([])
+      setAddReason('')
+      setAddNotice(result.added_ids.length ? `Добавлено сотрудников: ${result.added_ids.length}. Они уже появились в списке назначений.` : 'Все выбранные сотрудники уже были назначены.')
       setAssignments(await request<Assignment[]>(`/admin/campaigns/${draft.id}/assignments`))
       setDelivery(await request<Delivery>(`/admin/campaigns/${draft.id}/delivery`))
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+    } catch (e) { setAddError((e as Error).message) } finally { setBusy(false) }
   }
 
   async function changeNewEmployees() {
@@ -234,9 +249,9 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
     {error && <div className="error" role="alert">{error}</div>}
     {draft?.status === 'draft' && !draftLoaded ? <div className="panel" role="status">Загружаем сохранённый черновик…</div> : draft?.status === 'active' ? <div className="panel campaign-active-summary">
       <div className="campaign-active-heading"><span className="campaign-active-icon">✓</span><div><h2>Кампания запущена</h2><p>Назначений: {draft.recipient_count}. Доставка уведомлений и задач обрабатывается отдельно.</p></div></div>
-      <div className="course-actions"><button disabled={busy} onClick={loadAssignments}>Показать назначения</button><button onClick={onBack}>{targetType === 'course' ? 'Вернуться к курсу' : 'Вернуться к материалам'}</button></div>
+      <div className="course-actions"><button type="button" disabled={busy} aria-expanded={assignments !== null} onClick={() => assignments ? setAssignments(null) : void loadAssignments()}>{assignments ? 'Скрыть назначения' : 'Показать назначения'}</button></div>
       {delivery && delivery.jobs.some(job => job.status === 'failed' || job.status === 'uncertain') && <details className="delivery-status"><summary>Есть ошибки доставки</summary><div className="table"><table><thead><tr><th>Сотрудник</th><th>Тип</th><th>Статус</th><th>Попытки</th><th>Действие</th></tr></thead><tbody>{delivery.jobs.map(job => <tr key={job.id}><td>{job.employee_name}</td><td>{job.kind === 'bitrix_task' ? 'Задача' : 'Уведомление'}</td><td>{job.status}{job.last_error ? ` · ${job.last_error}` : ''}</td><td>{job.attempts}</td><td>{job.status === 'failed' && <button disabled={busy} onClick={() => retryJob(job.id)}>Повторить</button>}</td></tr>)}</tbody></table></div></details>}
-      {assignments && <div className="table campaign-assignment-table"><table><thead><tr><th>Сотрудник</th><th>Статус</th><th>Срок</th><th>Действия</th></tr></thead><tbody>{assignments.map(row => <tr key={row.id}><td><span className="campaign-assignee"><PersonAvatar person={{ bitrix_id: row.employee_bitrix_id, name: row.employee_name, can_review: false, photo_url: row.photo_url }} />{row.employee_name}</span></td><td>{assignmentStatus[row.status] || row.status}{row.is_overdue ? ' · Просрочено' : ''}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString('ru-RU') : 'Без срока'}</td><td><button type="button" onClick={() => setSelectedAssignment(row.id)}>Карточка</button>{!['completed', 'exempted', 'cancelled'].includes(row.status) && <button type="button" disabled={busy} onClick={() => void exemptRecipient(row)}>Освободить</button>}</td></tr>)}</tbody></table></div>}
+      {assignments && <div className="table campaign-assignment-table"><table><thead><tr><th>Сотрудник</th><th>Статус</th><th>Срок</th><th>Действия</th></tr></thead><tbody>{assignments.map(row => <tr key={row.id}><td><span className="campaign-assignee"><PersonAvatar person={{ bitrix_id: row.employee_bitrix_id, name: row.employee_name, can_review: false, photo_url: row.photo_url }} />{row.employee_name}</span></td><td>{assignmentStatus[row.status] || row.status}{row.is_overdue ? ' · Просрочено' : ''}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString('ru-RU') : 'Без срока'}</td><td><span className="campaign-assignment-actions"><button type="button" onClick={() => setSelectedAssignment(row.id)}>Карточка</button>{row.status === 'exempted' ? <button type="button" disabled={busy} onClick={() => void restoreRecipient(row)}>Вернуть к изучению</button> : !['completed', 'cancelled'].includes(row.status) && <button type="button" disabled={busy} onClick={() => void exemptRecipient(row)}>Освободить</button>}</span></td></tr>)}</tbody></table></div>}
     </div> : <div className="campaign-form campaign-design">
       {draft?.status === 'draft' && <div className="campaign-draft-inline" role="status"><strong>Черновик сохранён</strong><span>Настройки ниже сохранены в кампании. При запуске будут использованы именно они.</span>{preview && <details><summary>Показать получателей и задачи ({preview.recipient_count})</summary><RecipientPreview preview={preview} />{preview.task_title && <p>Задача: {preview.task_title}</p>}</details>}</div>}
       <fieldset className="campaign-saved-fields" disabled={draft?.status === 'draft'}>
@@ -248,7 +263,7 @@ export default function CampaignWizard({ targetType = 'course', targetId, target
       </fieldset>
       <div className="campaign-footer"><p>Сотрудников: {selected.length} · подразделений: {selectedDepartments.length}</p><button className="primary" disabled={busy || (!selected.length && !selectedDepartments.length)} onClick={() => { if (draft?.status === 'draft') void launch(); else void saveDraft() }}>{draft?.status === 'draft' ? 'Запустить сохранённую кампанию' : 'Сохранить и запустить'}</button></div>
     </div>}
-    {draft?.status === 'active' && <section className="panel campaign-active-people"><h2>Добавить сотрудников</h2><p>Новое назначение создаётся только для тех, кто ещё не участвует в этой кампании. Действие сохраняется с причиной.</p><div className="campaign-search"><Search size={18} aria-hidden="true" /><input aria-label="Найти сотрудника для кампании" placeholder="Поиск по имени или ID Битрикс24" value={search} onChange={e => setSearch(e.target.value)} /></div><div className="campaign-people">{people.map(person => <label key={person.bitrix_id}><input type="checkbox" checked={selected.some(row => row.bitrix_id === person.bitrix_id)} onChange={() => toggle(person, selected, setSelected)} /><PersonAvatar person={person} /><span>{person.name}<small>#{person.bitrix_id}</small></span>{selected.some(row => row.bitrix_id === person.bitrix_id) && <Check size={17} aria-hidden="true" />}</label>)}</div>{selected.length > 0 && <div className="campaign-chip-list">{selected.map(person => <button type="button" className="campaign-person-chip" key={person.bitrix_id} onClick={() => toggle(person, selected, setSelected)}><PersonAvatar person={person} />{person.name}<X size={14} aria-hidden="true" /></button>)}</div>}<button className="primary" disabled={busy || selected.length === 0} onClick={addRecipients}>Добавить выбранных ({selected.length})</button></section>}
+    {draft?.status === 'active' && <section className="panel campaign-active-people"><h2>Добавить сотрудников</h2><p>Выберите сотрудников и укажите причину добавления. Новые назначения сразу появятся в списке выше.</p><div className="campaign-search"><Search size={18} aria-hidden="true" /><input aria-label="Найти сотрудника для кампании" placeholder="Поиск по имени или ID Битрикс24" value={search} onChange={e => setSearch(e.target.value)} /></div><div className="campaign-people">{people.map(person => <label key={person.bitrix_id}><input type="checkbox" checked={selected.some(row => row.bitrix_id === person.bitrix_id)} onChange={() => toggle(person, selected, setSelected)} /><PersonAvatar person={person} /><span>{person.name}<small>#{person.bitrix_id}</small></span>{selected.some(row => row.bitrix_id === person.bitrix_id) && <Check size={17} aria-hidden="true" />}</label>)}</div>{selected.length > 0 && <div className="campaign-chip-list">{selected.map(person => <button type="button" className="campaign-person-chip" key={person.bitrix_id} onClick={() => toggle(person, selected, setSelected)}><PersonAvatar person={person} /><span>{person.name}</span><X size={14} aria-hidden="true" /></button>)}</div>}<label className="campaign-add-reason">Причина добавления<input value={addReason} maxLength={1000} aria-invalid={Boolean(addError)} placeholder="Например: сотрудник присоединился к команде" onChange={event => { setAddReason(event.target.value); setAddError('') }} /></label>{addError && <p className="error" role="alert">{addError}</p>}{addNotice && <p className="campaign-add-notice" role="status">{addNotice}</p>}<button className="primary" disabled={busy || selected.length === 0} onClick={addRecipients}>{busy ? 'Добавляем…' : `Добавить выбранных (${selected.length})`}</button></section>}
     {draft?.status === 'active' && draft.has_department_rule && <section className="panel"><h2>Новые сотрудники</h2><p>Сейчас автоматическое назначение {draft.include_new_employees ? 'включено' : 'выключено'}. При следующей синхронизации Битрикс24 новое назначение получит сотрудник, впервые замеченный после включения правила и попавший в выбранное подразделение.</p><button disabled={busy} onClick={changeNewEmployees}>{draft.include_new_employees ? 'Отключить' : 'Включить'} назначения новым сотрудникам</button></section>}
     {selectedAssignment && <div className="review-card-overlay" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelectedAssignment(null) }}><section className="review-card-dialog" role="dialog" aria-modal="true" aria-label="Карточка сотрудника"><ReviewAssignment id={selectedAssignment} onBack={() => { setSelectedAssignment(null); void loadAssignments() }} onOpenReview={setSelectedReview} /></section></div>}
     {selectedReview && <div className="review-card-overlay" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelectedReview(null) }}><section className="review-card-dialog" role="dialog" aria-modal="true" aria-label="Проверка ответа"><ReviewPanel initialReviewId={selectedReview} onClose={() => setSelectedReview(null)} /></section></div>}

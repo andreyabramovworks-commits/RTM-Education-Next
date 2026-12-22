@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import (Article, ArticleRevision, Assignment, AssignmentAction, AssignmentCampaign,
-    AnswerSubmission, AttemptQuestion, Course, CourseItem, CourseSection, Department, Employee, ItemCompletion, RevisionAcknowledgement, ReviewTask,
+    AnswerReview, AnswerSubmission, AttemptQuestion, Course, CourseItem, CourseSection, Department, Employee, ItemCompletion, RevisionAcknowledgement, ReviewAction, ReviewTask,
     TestAttempt, TestCompletionReward, TestDefinition)
 from app.permissions import require_role
 
@@ -423,7 +423,9 @@ def review_attempt_answers(attempt_id: uuid.UUID, db: Session = Depends(get_db),
     submissions = db.scalars(select(AnswerSubmission).where(AnswerSubmission.attempt_question_id.in_(
         [question.id for question in questions])).order_by(AnswerSubmission.version)).all() if questions else []
     latest = {row.attempt_question_id: row for row in submissions}
+    review = db.scalar(select(ReviewTask).where(ReviewTask.attempt_id == attempt_id))
     return {"attempt_no": attempt.attempt_no, "status": attempt.status,
+            "review_status": review.status if review else None,
             "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
             "correct_count": attempt.correct_count, "auto_count": attempt.auto_count,
             "questions": [{"id": str(question.id), "prompt": question.prompt, "kind": question.kind,
@@ -450,13 +452,22 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
     completions = db.scalars(select(ItemCompletion).where(ItemCompletion.assignment_id == assignment.id)).all()
     acknowledgements = db.scalars(select(RevisionAcknowledgement).where(
         RevisionAcknowledgement.assignment_id == assignment.id)).all()
-    actor_ids = {action.actor_id for action in actions}
+    review_tasks = db.scalars(select(ReviewTask).where(
+        ReviewTask.attempt_id.in_([attempt.id for attempt in attempts]))).all() if attempts else []
+    review_actions = db.scalars(select(ReviewAction).where(
+        ReviewAction.review_task_id.in_([task.id for task in review_tasks]))
+        .order_by(ReviewAction.occurred_at)).all() if review_tasks else []
+    answer_reviews = db.scalars(select(AnswerReview).join(AnswerSubmission,
+        AnswerSubmission.id == AnswerReview.submission_id).join(AttemptQuestion,
+        AttemptQuestion.id == AnswerSubmission.attempt_question_id).where(
+        AttemptQuestion.attempt_id.in_([attempt.id for attempt in attempts]))).all() if attempts else []
+    actor_ids = ({action.actor_id for action in actions} | {action.actor_id for action in review_actions}
+        | {review.reviewer_id for review in answer_reviews})
     actor_names = {person.id: f"{person.first_name} {person.last_name}".strip() for person in
         db.scalars(select(Employee).where(Employee.id.in_(actor_ids))).all()} if actor_ids else {}
     rewards = {row.attempt_id: row.points for row in db.scalars(select(TestCompletionReward).where(
         TestCompletionReward.assignment_id == assignment.id)).all()}
-    reviews = {row.attempt_id: row for row in db.scalars(select(ReviewTask).where(
-        ReviewTask.attempt_id.in_([attempt.id for attempt in attempts]))).all()} if attempts else {}
+    reviews = {row.attempt_id: row for row in review_tasks}
     reviewers = {person.bitrix_id: f"{person.first_name} {person.last_name}".strip()
         for person in db.scalars(select(Employee).where(Employee.bitrix_id.in_(
             [int(value) for value in campaign.reviewer_ids if str(value).isdigit()]))).all()}
@@ -524,6 +535,13 @@ def review_assignment_detail(assignment_id: uuid.UUID, db: Session = Depends(get
     for action in actions:
         events.append({"kind": action.action, "title": (action.details or {}).get("title") if action.action == "view_material" else action.action,
             "at": action.occurred_at.isoformat(), "actor": actor_names.get(action.actor_id), "reason": action.reason})
+    for action in review_actions:
+        events.append({"kind": "review_" + action.action, "title": "Проверка ответа",
+            "at": action.occurred_at.isoformat(), "actor": actor_names.get(action.actor_id)})
+    for review in answer_reviews:
+        events.append({"kind": "review_decision_" + review.decision, "title": "Свободный ответ",
+            "at": review.created_at.isoformat(), "actor": actor_names.get(review.reviewer_id),
+            "comment": review.comment or None})
     for completion in completions:
         events.append({"kind": "material_completed", "title": item_titles.get(str(completion.course_item_id), "Материал"),
             "at": completion.completed_at.isoformat(), "method": completion.method})

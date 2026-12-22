@@ -29,7 +29,7 @@ def employee_data(employee: Employee) -> dict:
 @router.get("/departments")
 def list_departments(db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     rows = db.scalars(select(Department).order_by(Department.title, Department.bitrix_id)).all()
-    return [{"id": row.bitrix_id, "parent_id": row.parent_id, "title": row.title} for row in rows]
+    return [{"id": row.bitrix_id, "parent_id": row.parent_id, "head_bitrix_id": row.head_bitrix_id, "title": row.title} for row in rows]
 
 
 @router.get("/recipients")

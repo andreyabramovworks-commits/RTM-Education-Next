@@ -68,6 +68,7 @@ export default function ReviewStatistics({ context, onActive, revision = 0 }: {
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState('')
+  const [localRevision, setLocalRevision] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -81,7 +82,7 @@ export default function ReviewStatistics({ context, onActive, revision = 0 }: {
         .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     }, search ? 220 : 0)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [context, group, search, status, from, to, offset, revision])
+  }, [context, group, search, status, from, to, offset, revision, localRevision])
 
   useEffect(() => {
     if (!selected) return
@@ -93,7 +94,7 @@ export default function ReviewStatistics({ context, onActive, revision = 0 }: {
       .then(data => { setAssignments(data); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [context, group, selected, assignmentOffset, revision])
+  }, [context, group, selected, assignmentOffset, revision, localRevision])
 
   useEffect(() => {
     if (!detailId) return
@@ -102,7 +103,7 @@ export default function ReviewStatistics({ context, onActive, revision = 0 }: {
       .then(data => { setDetail(data); setError('') })
       .catch(cause => { if (!controller.signal.aborted) setError((cause as Error).message) })
     return () => controller.abort()
-  }, [detailId, revision])
+  }, [detailId, revision, localRevision])
 
   function chooseGroup(value: Group) { setGroup(value); setSelected(null); setAssignments(null); setDetailId(null); setDetail(null); setOffset(0) }
   function reset() { setSearch(''); setStatus(''); setFrom(''); setTo(''); setOffset(0); setSelected(null); setAssignments(null); setDetailId(null); setDetail(null) }
@@ -174,6 +175,6 @@ export default function ReviewStatistics({ context, onActive, revision = 0 }: {
         {overview.rows.length === 0 && <div className="empty">По заданным условиям записей нет.</div>}</div>
         {overview.total > 30 && <div className="review-stat-pages"><button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 30))}>Назад</button><span>{offset + 1}–{Math.min(offset + 30, overview.total)} из {overview.total}</span><button disabled={offset + 30 >= overview.total} onClick={() => setOffset(offset + 30)}>Далее</button></div>}</> : <p role="status">Загружаем историю…</p>}
     </section>}
-    {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} onClose={() => setAnswersAttemptId(null)} />}
+    {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} reviewId={detail?.attempts.find(row => row.id === answersAttemptId)?.review_id} onClose={() => setAnswersAttemptId(null)} onCompleted={() => setLocalRevision(value => value + 1)} />}
   </div>
 }

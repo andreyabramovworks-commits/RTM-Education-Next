@@ -9,7 +9,7 @@ type Attempt = { id: string; attempt_no: number; course_item_id: string | null; 
   started_at: string; review_id: string | null }
 type History = { id: string; action: string; reason: string; occurred_at: string; details: Record<string, unknown> }
 type TimelineEvent = { kind: string; title: string; at: string; actor?: string; reason?: string; method?: string;
-  attempt_no?: number; status?: string; correct_count?: number | null; auto_count?: number | null }
+  attempt_no?: number; status?: string; correct_count?: number | null; auto_count?: number | null; comment?: string | null }
 type Section = { id: string; title: string; items: { id: string; title: string; kind: string;
   required: boolean; completed_at: string | null; status: string; attempt_count: number }[] }
 type Detail = { id: string; employee_name: string; bitrix_id: number; campaign_title: string;
@@ -133,8 +133,6 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
           {isClosed && <p className="review-actions-note">Назначение завершено. Доступны история и ответы.</p>}
           <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('due')}>Изменить срок назначения</button>
           <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('remind')}>Напомнить о прохождении</button>
-          {detail.attempts.filter(row => row.review_id).map(row => <button key={row.id}
-            onClick={() => onOpenReview(row.review_id!)}>Ответы попытки № {row.attempt_no}</button>)}
           <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('confirm')}>Подтвердить прохождение вручную</button>
           <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('exempt')}>Освободить от прохождения</button>
           {detail.has_standalone_test && <button disabled={isClosed} title={isClosed ? 'Назначение завершено' : undefined} onClick={() => choose('attempt')}>Выдать дополнительную попытку теста</button>}
@@ -151,10 +149,10 @@ export default function ReviewAssignment({ id, onBack, onOpenReview }: {
           <span className="review-attempt-date"><Clock3 size={14} aria-hidden="true" />Начата: {when(row.started_at)}</span></div><button className="review-open-action" onClick={() => setAnswersAttemptId(row.id)}>Посмотреть ответы</button>
           {!isClosed && <button onClick={() => choose('attempt', row)}>Выдать попытку</button>}</div>) : <div className="review-empty-state"><HelpCircle size={34} /><p>Попыток пока нет.</p></div>}</section>
       <section id="review-assignment-history"><h3><History size={20} /> История прохождения и действий</h3>{detail.events?.length ? <div className="review-event-timeline">{detail.events.map((row, index) => {
-        const label = ({ assigned: 'Назначено', view_material: 'Открыт материал', material_completed: 'Материал завершён', revision_acknowledged: 'Редакция подтверждена', test_started: 'Начат тест', test_submitted: row.status === 'passed' ? 'Тест сдан' : row.status === 'failed' ? 'Тест не сдан' : 'Ответы отправлены', completed: 'Назначение завершено', change_due: 'Изменён срок', remind: 'Отправлено напоминание', exempt: 'Освобождён от прохождения', confirm_complete: 'Подтверждено вручную', add_recipient: 'Добавлен в назначение' } as Record<string, string>)[row.kind] || row.kind
-        return <div className="review-event" key={`${row.at}:${index}`}><span className="review-event-dot" aria-hidden="true"><History size={15} /></span><div><b>{label}</b>{row.title && row.title !== label && <p>{row.title}</p>}{row.attempt_no && <small>Попытка № {row.attempt_no}{row.correct_count != null && row.auto_count != null ? ` · ${row.correct_count} из ${row.auto_count} верно` : ''}</small>}{row.actor && row.kind !== 'view_material' && <small>Действие: {row.actor}</small>}{row.reason && <small>{row.reason}</small>}</div><time dateTime={row.at}>{when(row.at)}</time></div>
+        const label = ({ assigned: 'Назначено', view_material: 'Открыт материал', material_completed: 'Материал завершён', revision_acknowledged: 'Редакция подтверждена', test_started: 'Начат тест', test_submitted: row.status === 'passed' ? 'Тест сдан' : row.status === 'failed' ? 'Тест не сдан' : 'Ответы отправлены', completed: 'Назначение завершено', change_due: 'Изменён срок', remind: 'Отправлено напоминание', exempt: 'Освобождён от прохождения', restore: 'Возвращён к изучению', confirm_complete: 'Подтверждено вручную', add_recipient: 'Добавлен в назначение', review_claim: 'Проверяющий взял тест в работу', review_complete_passed: 'Проверка завершена: ответ принят', review_return_answer_correction: 'Тест возвращён на исправление', review_return_full_retake: 'Тест возвращён на повторное прохождение', review_decision_accepted: 'Свободный ответ принят', review_decision_rejected: 'Свободный ответ возвращён' } as Record<string, string>)[row.kind] || row.kind
+        return <div className="review-event" key={`${row.at}:${index}`}><span className="review-event-dot" aria-hidden="true"><History size={15} /></span><div><b>{label}</b>{row.title && row.title !== label && !row.kind.startsWith('review_') && <p>{row.title}</p>}{row.attempt_no && <small>Попытка № {row.attempt_no}{row.correct_count != null && row.auto_count != null ? ` · ${row.correct_count} из ${row.auto_count} верно` : ''}</small>}{row.actor && row.kind !== 'view_material' && <small>{row.actor}</small>}{row.comment && <p>Комментарий: {row.comment}</p>}{row.reason && <small>{row.reason}</small>}</div><time dateTime={row.at}>{when(row.at)}</time></div>
       })}</div> : <div className="review-empty-state"><FileText size={34} /><p>Действий пока нет.</p></div>}</section>
-      {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} onClose={() => setAnswersAttemptId(null)} />}
+      {answersAttemptId && <AttemptAnswers attemptId={answersAttemptId} reviewId={detail.attempts.find(row => row.id === answersAttemptId)?.review_id} onClose={() => setAnswersAttemptId(null)} onCompleted={() => { void fetch(`${root}/review-center/assignments/${id}`, { credentials: 'include' }).then(response => response.json() as Promise<Detail>).then(setDetail).catch(() => {}) }} />}
     </>}
   </section>
 }

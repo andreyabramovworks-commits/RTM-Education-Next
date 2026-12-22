@@ -572,6 +572,31 @@ def exempt_assignment(assignment_id: uuid.UUID, payload: IndividualDecision,
     return {"id": str(assignment.id), "status": assignment.status}
 
 
+@router.post("/admin/assignments/{assignment_id}/restore")
+def restore_assignment(assignment_id: uuid.UUID, payload: IndividualDecision,
+                       db: Session = Depends(get_db), actor: Employee = Depends(require_role("teacher"))):
+    if not payload.confirmed or len(payload.reason.strip()) < 10:
+        raise HTTPException(422, "Confirmed reason is required")
+    assignment = db.scalar(select(Assignment).where(Assignment.id == assignment_id).with_for_update())
+    if assignment is None:
+        raise HTTPException(404)
+    if assignment.status != "exempted":
+        raise HTTPException(409, "Assignment is not exempted")
+    if assignment.employee_id == actor.id:
+        raise HTTPException(403, "You cannot restore your own assignment")
+    campaign = db.get(AssignmentCampaign, assignment.campaign_id)
+    if campaign is None or campaign.status != "active":
+        raise HTTPException(409, "Campaign is not active")
+    exempt_action = db.scalar(select(AssignmentAction).where(
+        AssignmentAction.assignment_id == assignment.id, AssignmentAction.action == "exempt")
+        .order_by(AssignmentAction.occurred_at.desc()).limit(1))
+    previous = (exempt_action.details or {}).get("previous_status") if exempt_action else None
+    assignment.status = previous if previous in {"not_started", "in_progress", "pending_review", "returned"} else "not_started"
+    audit_assignment(db, assignment, actor, "restore", payload.reason.strip(), {"restored_status": assignment.status})
+    db.commit()
+    return {"id": str(assignment.id), "status": assignment.status}
+
+
 @router.post("/admin/assignments/{assignment_id}/confirm-complete")
 def confirm_assignment_complete(assignment_id: uuid.UUID, payload: IndividualDecision,
                                 db: Session = Depends(get_db), actor: Employee = Depends(require_role("teacher"))):

@@ -25,7 +25,7 @@ const RevisionPanel = lazy(() => import('./RevisionPanel'))
 type Folder = { id: string; parent_id: string | null; title: string; description: string; sort_order?: number; cover_asset_id?: string | null; workflow_status?: string }
 export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number; workflow_status?: string }
 type Catalog = { folders: Folder[]; articles: Article[]; has_more?: boolean }
-type Department = { id: number; parent_id: number | null; title: string }
+type Department = { id: number; parent_id: number | null; head_bitrix_id?: number | null; title: string }
 type GrantEmployee = { bitrix_id: number; name: string; photo_url: string | null; department_ids: number[] }
 type MovePreview = { gained: { bitrix_id: number; name: string; article_count: number }[]; lost: { bitrix_id: number; name: string; article_count: number }[]; affected_article_count: number }
 type CopyPreview = { title: string; folder_count: number; article_count: number; access: string }
@@ -62,6 +62,7 @@ function GrantSelect({ label, value, options, onChange, searchable = false, valu
     return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); window.removeEventListener('resize', scroll); window.removeEventListener('scroll', scroll, true) }
   }, [open])
   const visible = searchable ? options.filter(option => option.label.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru'))) : options
+  const selectedOptions = values?.length ? options.filter(option => values.includes(option.value)) : []
   function toggleOpen() {
     if (!open && root.current) {
       const box = root.current.getBoundingClientRect()
@@ -76,11 +77,23 @@ function GrantSelect({ label, value, options, onChange, searchable = false, valu
     }
     setOpen(!open)
   }
-  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={toggleOpen}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
+  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={toggleOpen}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{selectedOptions.length > 0 && <div className="grant-selected-previews">{selectedOptions.map(option => <div key={option.value}><strong>{option.label}</strong>{option.extra}</div>)}</div>}{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
 }
 
 function EmployeeAvatar({ person }: { person: GrantEmployee }) {
   return <span className="grant-avatar" title={person.name}>{person.photo_url ? <img src={person.photo_url} alt="" referrerPolicy="no-referrer" /> : person.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span>
+}
+
+function DepartmentAccessPreview({ department, children, employees, includeChildren }: {
+  department: Department; children: Department[]; employees: GrantEmployee[]; includeChildren: boolean
+}) {
+  const departmentIds = new Set([department.id, ...(includeChildren ? children.map(child => child.id) : [])])
+  const members = employees.filter(person => person.bitrix_id === department.head_bitrix_id || person.department_ids.some(id => departmentIds.has(id)))
+    .sort((a, b) => Number(b.bitrix_id === department.head_bitrix_id) - Number(a.bitrix_id === department.head_bitrix_id) || a.name.localeCompare(b.name, 'ru'))
+  return <div className="grant-department-preview">
+    <span className="grant-department-avatars" aria-label={`Сотрудников: ${members.length}`}>{members.slice(0, 10).map(person => <EmployeeAvatar key={person.bitrix_id} person={person} />)}{members.length > 10 && <span className="grant-avatar grant-overflow">+{members.length - 10}</span>}</span>
+    {includeChildren && <span className="grant-department-children">{children.length ? `${children.length} подотделов: ${children.map(child => child.title).join(', ')}` : 'Подотделов нет'}</span>}
+  </div>
 }
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
@@ -393,6 +406,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [grantSelections, setGrantSelections] = useState<Record<'employee' | 'department' | 'subdepartment', string[]>>({ employee: [], department: [], subdepartment: [] })
   const [grantBusy, setGrantBusy] = useState(false)
   const [existingGrants, setExistingGrants] = useState<{ id: string; subject_type: string; subject_id: string }[]>([])
+  const [grantsExpanded, setGrantsExpanded] = useState(true)
   useEffect(() => { setGrantSelections({ employee: [], department: [], subdepartment: [] }) }, [grantTarget?.type, grantTarget?.id])
   useEffect(() => {
     if (!grantTarget) { setExistingGrants([]); return }
@@ -1081,13 +1095,13 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       <section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title">
         <div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div>
         <p>Выберите сотрудников и отделы. Доступ к папке распространяется на её содержимое.</p>
-        <div className="knowledge-existing-grants"><h3>Действующий доступ</h3>{existingGrants.length ? existingGrants.map(grant => <div key={grant.id}>
-          <span>{grant.subject_type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === grant.subject_id)?.name || `Сотрудник #${grant.subject_id}` : `${departments.find(row => String(row.id) === grant.subject_id)?.title || `Отдел #${grant.subject_id}`}${grant.subject_type === 'subdepartment' ? ' · с подотделами' : ''}`}</span>
-          <button type="button" disabled={grantBusy} onClick={() => void removeGrant(grant.id)}>Отозвать</button></div>) : <p>Индивидуальных назначений пока нет.</p>}</div>
+        <div className="knowledge-existing-grants"><div className="knowledge-grants-heading"><h3>Действующий доступ <span>{existingGrants.length}</span></h3><button type="button" aria-expanded={grantsExpanded} onClick={() => setGrantsExpanded(value => !value)}>{grantsExpanded ? 'Скрыть доступ' : 'Показать доступ'}<ChevronDown size={16} aria-hidden="true" /></button></div>{grantsExpanded && (existingGrants.length ? existingGrants.map(grant => { const person = grantEmployees.find(item => String(item.bitrix_id) === grant.subject_id); const department = departments.find(row => String(row.id) === grant.subject_id); return <div className="knowledge-existing-grant" key={grant.id}>
+          <div className="knowledge-existing-grant-info">{grant.subject_type === 'employee' && person && <EmployeeAvatar person={person} />}<strong>{grant.subject_type === 'employee' ? person?.name || `Сотрудник #${grant.subject_id}` : department?.title || `Отдел #${grant.subject_id}`}</strong>{department && <DepartmentAccessPreview department={department} children={subdepartments(department.id)} employees={grantEmployees} includeChildren={grant.subject_type === 'subdepartment'} />}</div>
+          <button type="button" disabled={grantBusy} onClick={() => void removeGrant(grant.id)}>Отозвать</button></div> }) : <p>Индивидуальных назначений пока нет.</p>)}</div>
         <div className="knowledge-grant-groups">
           <GrantSelect label="Сотрудники" value="" onChange={() => {}} values={grantSelections.employee} onToggle={id => toggleGrantSelection('employee', id)} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} />
-          <GrantSelect label="Только сотрудники отделов" value="" onChange={() => {}} values={grantSelections.department} onToggle={id => toggleGrantSelection('department', id)} searchable options={departments.map(department => { const members = grantEmployees.filter(person => person.department_ids.includes(department.id)); return { value: String(department.id), label: department.title, extra: <span className="grant-department-avatars" aria-label={`Сотрудников: ${members.length}`}>{members.slice(0, 10).map(person => <EmployeeAvatar key={person.bitrix_id} person={person} />)}{members.length > 10 && <span className="grant-avatar grant-overflow">+{members.length - 10}</span>}</span> } })} />
-          <GrantSelect label="Отделы со всеми подотделами" value="" onChange={() => {}} values={grantSelections.subdepartment} onToggle={id => toggleGrantSelection('subdepartment', id)} searchable options={departments.map(department => { const children = subdepartments(department.id); return { value: String(department.id), label: department.title, extra: <span className="grant-subdepartments">{children.slice(0, 5).map(child => <span className="grant-subdept-chip" key={child.id}>{child.title}</span>)}{children.length > 5 && <span className="grant-subdept-more" tabIndex={0}>…<span className="grant-subdept-tooltip" role="tooltip">{children.map(child => child.title).join(' · ')}</span></span>}</span> } })} />
+          <GrantSelect label="Только сотрудники отделов" value="" onChange={() => {}} values={grantSelections.department} onToggle={id => toggleGrantSelection('department', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={[]} employees={grantEmployees} includeChildren={false} /> }))} />
+          <GrantSelect label="Отделы со всеми подотделами" value="" onChange={() => {}} values={grantSelections.subdepartment} onToggle={id => toggleGrantSelection('subdepartment', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={subdepartments(department.id)} employees={grantEmployees} includeChildren /> }))} />
         </div>
         <div className="grant-selected-list">{(Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][]).flatMap(([type, ids]) => ids.map(id => <button type="button" key={`${type}:${id}`} onClick={() => toggleGrantSelection(type, id)}>{type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title}{type === 'subdepartment' ? ' · с подотделами' : ''}<X size={13} aria-hidden="true" /></button>))}</div>
         {error && <p className="error" role="alert">{error}</p>}
