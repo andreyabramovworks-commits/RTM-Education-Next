@@ -139,7 +139,8 @@ def launch(
     db.add(BrowserSession(token_hash=hashlib.sha256(token.encode()).hexdigest(), employee_id=employee.id, expires_at=expires))
     db.commit()
     response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="none", max_age=8 * 3600, path="/education-next")
-    return {"id": str(employee.id), "name": f"{employee.first_name} {employee.last_name}".strip(), "role": employee.effective_role}
+    return {"id": str(employee.id), "name": f"{employee.first_name} {employee.last_name}".strip(),
+            "role": employee.effective_role, "onboarding_seen": employee.onboarding_seen_at is not None}
 
 
 @router.post("/app")

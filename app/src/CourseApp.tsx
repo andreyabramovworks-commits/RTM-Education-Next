@@ -18,7 +18,7 @@ const CopyMaterialDialog = lazy(() => import('./CopyMaterialDialog'))
 const CoursePreview = lazy(() => import('./CoursePreview'))
 const MobileOnboarding = lazy(() => import('./MobileOnboarding'))
 
-type User = { id: string; name: string; role: string }
+type User = { id: string; name: string; role: string; onboarding_seen?: boolean }
 type CourseItem = { id: string; kind: 'article' | 'test'; article_id: string | null; test_id: string | null; title: string; position: number; required: boolean }
 type Section = { id: string; title: string; position: number; items?: CourseItem[] }
 type Course = { id: string; title: string; description: string; mode: 'free' | 'sequential'; status: string; row_version: number; updated_at: string; sections?: Section[] }
@@ -107,6 +107,7 @@ export default function CourseApp() {
   const [staffSearch, setStaffSearch] = useState('')
   const [userTab, setUserTab] = useState<'learning' | 'knowledge' | 'profile'>('learning')
   const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const autoOnboardingAttempted = useRef(false)
   const [onboardingScene, setOnboardingScene] = useState<string | null>(null)
   const [learningTab, setLearningTab] = useState<'courses' | 'updates'>('courses')
   const [search, setSearch] = useState('')
@@ -397,6 +398,12 @@ export default function CourseApp() {
     }
     setOnboardingOpen(true)
   }
+  useEffect(() => {
+    if (loading || !user || view !== 'user' || revisionLink || user.onboarding_seen !== false || autoOnboardingAttempted.current ||
+      !window.matchMedia('(max-width:760px)').matches) return
+    autoOnboardingAttempted.current = true
+    void startOnboarding()
+  }, [loading, user, view, revisionLink])
   return <>
     <header><div className="learner-brandline">{user && view === 'user' && <button className="onboarding-header-button" type="button" aria-label="Как пользоваться приложением" title="Как пользоваться приложением" disabled={onboardingOpen} onClick={() => void startOnboarding()}>?</button>}<b className="brand">RTM<span>Education</span></b></div>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main className={view === 'user' ? 'learner-main' : 'admin-main'}>

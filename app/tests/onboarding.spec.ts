@@ -60,9 +60,7 @@ test('employee opens the course and article personally during phone onboarding',
   await expect(page.getByRole('region', { name: 'Подсказка по приложению' }).getByRole('heading', { name: 'Вернёмся к обучению' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Обучение' }).click()
   await expect(page.getByRole('heading', { name: 'Курсы и обновления' })).toBeVisible()
-  await page.getByRole('button', { name: 'Обновления' }).click()
-  await expect(page.getByRole('region', { name: 'Подсказка по приложению' }).getByRole('heading', { name: 'Обновления' })).toBeVisible()
-  await page.getByRole('button', { name: 'Курсы' }).click()
+  await page.getByRole('button', { name: 'Далее' }).click()
   await expect(page.getByRole('heading', { name: 'Ваше обучение' })).toBeVisible()
   await page.waitForTimeout(700)
   await expect(page.getByRole('heading', { name: 'Ваше обучение' })).toBeVisible()
@@ -153,6 +151,10 @@ test('employee opens the course and article personally during phone onboarding',
   await page.getByRole('button', { name: 'Папка Рабочие документы' }).click()
   await expect(page.getByRole('heading', { name: 'Ваши результаты' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Профиль' }).click()
+  await expect(page.getByRole('heading', { name: 'Ваш прогресс' })).toBeVisible()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await expect(page.getByRole('region', { name: 'Подсказка по приложению' }).getByRole('heading', { name: 'Последние награды' })).toBeVisible()
+  await page.getByRole('button', { name: 'Далее' }).click()
   await expect(page.getByRole('heading', { name: 'Теперь вы знаете главное' })).toBeVisible()
   await page.getByRole('button', { name: 'Готово' }).click()
   await expect(page.getByRole('region', { name: 'Подсказка по приложению' })).toHaveCount(0)
@@ -169,4 +171,17 @@ test('desktop entry explains phone availability', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Профиль' }).click()
   await page.getByRole('button', { name: /Как пользоваться приложением/ }).click()
   await expect(page.getByText('Пошаговое знакомство доступно на телефоне.')).toBeVisible()
+})
+
+test('first phone launch opens the guide once for this employee', async ({ page }) => {
+  let restarts = 0
+  await page.route('**/education-next/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'new-employee', name: 'Новый сотрудник', role: 'employee', onboarding_seen: false } })
+    if (path.endsWith('/my/onboarding/restart')) { restarts += 1; return route.fulfill({ json: { ready: true } }) }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Рабочие знания — под рукой' })).toBeVisible()
+  expect(restarts).toBe(1)
 })

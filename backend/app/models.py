@@ -27,6 +27,7 @@ class Employee(Base):
     department_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc), nullable=False)
+    onboarding_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
     @property

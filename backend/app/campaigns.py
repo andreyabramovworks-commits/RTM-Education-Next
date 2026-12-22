@@ -644,6 +644,8 @@ def restart_my_onboarding(db: Session = Depends(get_db), employee: Employee = De
     ).order_by(AssignmentCampaign.id).with_for_update()).all()
     from app.prepare_mobile_onboarding import reset_assignment
     now = datetime.now(timezone.utc)
+    if employee.onboarding_seen_at is None:
+        employee.onboarding_seen_at = now
     example_article = db.scalar(select(Article).join(FolderArticle,
         FolderArticle.article_id == Article.id).join(KnowledgeFolder,
         KnowledgeFolder.id == FolderArticle.folder_id).where(
