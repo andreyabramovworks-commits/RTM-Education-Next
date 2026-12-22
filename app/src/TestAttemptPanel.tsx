@@ -62,7 +62,16 @@ export default function TestAttemptPanel({ assignmentId, itemId, standaloneTest 
   }
 
   async function submit() {
-    if (!attempt || !await appConfirm(attempt.status === 'returned' ? 'Отправить исправленные ответы преподавателю?' : 'Отправить ответы на проверку?')) return
+    if (!attempt) return
+    const missing = attempt.questions.find(question => question.required && (question.kind === 'free_text'
+      ? !answers[question.id]?.text?.trim()
+      : !(answers[question.id]?.option_ids?.length)))
+    if (missing) {
+      setError(`Заполните ответ на вопрос ${attempt.questions.indexOf(missing) + 1}, затем отправьте тест.`)
+      document.querySelectorAll('.test-attempt-question')[attempt.questions.indexOf(missing)]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    if (!await appConfirm(attempt.status === 'returned' ? 'Отправить исправленные ответы преподавателю?' : 'Отправить ответы на проверку?')) return
     setBusy(true); setError('')
     try {
       const correcting = attempt.status === 'returned'

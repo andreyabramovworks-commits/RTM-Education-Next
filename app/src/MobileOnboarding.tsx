@@ -18,17 +18,19 @@ const steps: Step[] = [
   { title: 'Перейдите к проверке', body: 'Теперь сами откройте следующий материал — короткий тест.', target: '[data-onboarding="course-test-item"]', mode: 'tap' },
   { title: 'Начните тест', body: 'Нажмите «Начать тест». В нём есть вопросы с одним ответом, несколькими ответами и коротким ответом своими словами.', target: '[data-onboarding="start-test"]', mode: 'tap' },
   { title: 'Ваш первый тест', body: 'Ответьте на вопросы в своём темпе и отправьте ответы. Здесь можно пробовать снова — это учебная проверка.', mode: 'answer' },
-  { title: 'Вернитесь к программе', body: 'После отправки появится результат или сообщение о проверке ответа. Нажмите «К программе».', target: '.learning-topline button', mode: 'tap' },
-  { title: 'Вернитесь к обучению', body: 'Нажмите «К обучению», чтобы увидеть другие задания.', target: '.learning-topline button', mode: 'tap' },
+  { title: 'Вернитесь к программе', body: 'После результата нажмите «Назад», чтобы увидеть программу курса.', target: '.learning-topline button', mode: 'tap' },
+  { title: 'Вернитесь к обучению', body: 'Нажмите «Назад», чтобы увидеть другие задания.', target: '.learning-topline button', mode: 'tap' },
   { title: 'Что такое обновления', body: 'Курс помогает изучить новое. А здесь показывают изменения в документах, с которыми вы уже знакомы. Нажмите «Обновления».', target: '.learner-main .tabs button:nth-child(2)', mode: 'tap' },
   { title: 'Первое изменение', body: 'Откройте первое учебное обновление. В нём чтение подтверждается одной кнопкой.', target: '[data-onboarding="revision-one-row"]', mode: 'tap' },
   { title: 'Начните ознакомление', body: 'Нажмите «Начать обучение», чтобы открыть новую редакцию документа.', target: '[data-onboarding="start-assignment"]', mode: 'tap' },
-  { title: 'Что поменялось', body: 'Вверху коротко написано, что изменилось. Бегло посмотрите текст ниже и нажмите «Далее».', mode: 'read' },
+  { title: 'Что поменялось', body: 'Эта плашка коротко объясняет, что изменилось в документе. Посмотрите на неё и нажмите «Далее».', target: '.learning-revision-description', mode: 'read' },
+  { title: 'Посмотрите новую редакцию', body: 'Теперь бегло пролистайте сам документ. В обычной работе его стоит прочитать внимательно.', mode: 'read' },
   { title: 'Подтвердите изменение', body: 'Нажмите «Ознакомился». Приложение сохранит подтверждение именно для этой редакции.', target: '[data-onboarding="acknowledge-revision"]', mode: 'tap' },
-  { title: 'Вернитесь к списку', body: 'Нажмите «К обучению». Посмотрим другой способ подтверждения.', target: '.learning-topline button', mode: 'tap' },
+  { title: 'Вернитесь к списку', body: 'Нажмите «Назад». Посмотрим другой способ подтверждения.', target: '.learning-topline button', mode: 'tap' },
   { title: 'Следующее изменение', body: 'Откройте второе учебное обновление. Здесь после чтения будет один вопрос.', target: '[data-onboarding="revision-two-row"]', mode: 'tap' },
   { title: 'Откройте редакцию', body: 'Нажмите «Начать обучение».', target: '[data-onboarding="start-assignment"]', mode: 'tap' },
-  { title: 'Посмотрите изменения', body: 'Бегло пролистайте текст. Сейчас важно увидеть, где объясняют изменения. Затем нажмите «Далее».', mode: 'read' },
+  { title: 'Что изменилось на этот раз', body: 'В этой плашке описаны изменения второй редакции. Посмотрите на неё и нажмите «Далее».', target: '.learning-revision-description', mode: 'read' },
+  { title: 'Пролистайте документ', body: 'Бегло посмотрите новую редакцию документа. Затем подтвердите чтение.', mode: 'read' },
   { title: 'Подтвердите чтение', body: 'Нажмите «Ознакомился». После этого откроется короткий тест по изменению.', target: '[data-onboarding="acknowledge-revision"]', mode: 'tap' },
   { title: 'Начните проверку', body: 'Нажмите «Начать тест».', target: '[data-onboarding="start-test"]', mode: 'tap' },
   { title: 'Ответьте на вопрос', body: 'Выберите ответ и отправьте его. Результат появится здесь же.', mode: 'answer' },
@@ -38,7 +40,7 @@ const steps: Step[] = [
   { title: 'Введите название', body: 'В строке поиска напишите «Инструкция Монтажника и Бригадира». Результаты появятся ниже.', target: '[data-onboarding="knowledge-search-input"]', mode: 'input' },
   { title: 'Откройте статью', body: 'Нажмите на найденную статью. Так можно открыть любой доступный вам материал.', target: '[data-onboarding="knowledge-target-article"]', mode: 'tap' },
   { title: 'Посмотрите документ', body: 'В этой статье встроен Google документ: его можно читать прямо здесь. Бегло пролистайте страницу — сейчас не нужно вчитываться. Затем нажмите «Далее».', mode: 'read' },
-  { title: 'Вернитесь к поиску', body: 'Нажмите «К папке». Вы можете снова искать по всей базе или переключить поиск на текущую папку.', target: '.knowledge-article-topbar button', mode: 'tap' },
+  { title: 'Вернитесь к поиску', body: 'Нажмите «Назад». Вы можете снова искать по всей базе или переключить поиск на текущую папку.', target: '.knowledge-article-topbar button', mode: 'tap' },
   { title: 'Поиск в папке', body: 'Нажмите «Вся база», чтобы искать только в этой папке.', target: '[data-onboarding="knowledge-search-scope"]', mode: 'tap' },
   { title: 'Очистите поиск', body: 'Удалите название из строки поиска. Тогда снова появятся папки.', target: '[data-onboarding="knowledge-search-input"]', inputValue: '', mode: 'input' },
   { title: 'Папки тоже открываются', body: 'Нажмите на любую папку, чтобы посмотреть её материалы. Для поиска по всем папкам переключатель всегда рядом со строкой поиска.', target: '.knowledge-object[data-knowledge-type="folder"]', mode: 'tap' },
@@ -51,9 +53,11 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [ready, setReady] = useState(false)
   const [pressing, setPressing] = useState(false)
+  const [furthest, setFurthest] = useState(0)
   const mobile = window.matchMedia('(max-width:760px)').matches
   const current = steps[step]
-  const advance = () => { setReady(false); setPressing(false); setStep(value => Math.min(steps.length - 1, value + 1)) }
+  const advance = () => { setReady(false); setPressing(false); setStep(value => { const next = Math.min(steps.length - 1, value + 1); setFurthest(old => Math.max(old, next)); return next }) }
+  const back = () => { setPressing(false); setStep(value => Math.max(0, value - 1)) }
   useEffect(() => {
     if (!mobile) return
     let scrolled = false
@@ -110,17 +114,17 @@ export default function MobileOnboarding({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   if (!mobile) return <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Знакомство с приложением"><div className="onboarding-desktop"><BookOpenCheck size={28} /><h2>Знакомство с приложением</h2><p>Пошаговое знакомство доступно на телефоне.</p><button onClick={onClose}>Закрыть</button></div></div>
-  const spotlight = rect && rect.width > 0 && rect.height > 0 && (current.mode === 'tap' || current.mode === 'observe')
+  const spotlight = rect && rect.width > 0 && rect.height > 0 && (current.mode === 'tap' || current.mode === 'observe' || current.mode === 'input' || current.mode === 'read')
   const below = spotlight && rect.bottom + 225 < window.innerHeight
-  const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - 210) : undefined
+  const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - 265) : undefined
   return <div className={`onboarding-overlay${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}`} role="region" aria-label="Подсказка по приложению">
     <div className={`onboarding-dim${spotlight ? ' has-spotlight' : ''}`} />
     {spotlight && <div className={`onboarding-spotlight${pressing ? ' is-pressing' : ''}`} style={{ left: Math.max(7, rect.left - 5), top: Math.max(7, rect.top - 5), width: Math.min(window.innerWidth - 14, rect.width + 10), height: Math.min(window.innerHeight - 14, rect.height + 10) }} />}
-    <section key={step} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
+    <section key={step} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}${spotlight ? ' is-highlighted' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
       <button className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
       {step === 0 && <span className="onboarding-welcome-mark" aria-hidden="true"><BookOpenCheck size={24} /></span>}
       <span className="onboarding-progress">Шаг {step + 1} из {steps.length}</span><span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${(step + 1) / steps.length * 100}%` }} /></span><h2>{current.mode === 'answer' && ready ? 'Ответы отправлены' : current.title}</h2><p>{current.mode === 'answer' && ready ? 'Результат уже на экране. Посмотрите его и продолжайте знакомство с приложением.' : current.body}</p>
-      <div className="onboarding-actions"><button type="button" onClick={onClose}>Закрыть</button>{current.mode !== 'tap' && <button className="primary" type="button" disabled={(current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'answer' ? 'Далее' : current.mode === 'input' ? current.inputValue === '' ? 'Далее' : 'Искать' : 'Далее'}</button>}</div>
+      <div className="onboarding-actions"><button type="button" disabled={step === 0} onClick={back}>Назад</button>{(current.mode !== 'tap' || step < furthest) && <button className="primary" type="button" disabled={step >= furthest && (current.mode === 'answer' || current.mode === 'input') && !ready} onClick={current.mode === 'done' ? onClose : advance}>{current.mode === 'done' ? 'Готово' : current.mode === 'input' && current.inputValue !== '' ? 'Искать' : 'Далее'}</button>}</div>
     </section>
   </div>
 }
