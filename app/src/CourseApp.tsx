@@ -110,6 +110,7 @@ export default function CourseApp() {
   const autoOnboardingAttempted = useRef(false)
   const [onboardingScene, setOnboardingScene] = useState<string | null>(null)
   const [learningTab, setLearningTab] = useState<'courses' | 'updates'>('courses')
+  const [learnerPanelVersion, setLearnerPanelVersion] = useState(0)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -398,6 +399,15 @@ export default function CourseApp() {
     }
     setOnboardingOpen(true)
   }
+  const selectOnboardingSection = async (section: 'learning' | 'knowledge' | 'profile') => {
+    if (section === 'learning') {
+      const response = await fetch('/education-next/api/my/onboarding/restart', { method: 'POST', credentials: 'include' })
+      if (!response.ok) throw new Error('Не удалось подготовить учебный курс. Попробуйте ещё раз.')
+    }
+    setUserTab(section)
+    if (section === 'learning') setLearningTab('courses')
+    setLearnerPanelVersion(value => value + 1)
+  }
   useEffect(() => {
     if (loading || !user || view !== 'user' || revisionLink || user.onboarding_seen !== false || autoOnboardingAttempted.current ||
       !window.matchMedia('(max-width:760px)').matches) return
@@ -415,8 +425,8 @@ export default function CourseApp() {
         <label>Название<input autoFocus maxLength={240} value={titleValue} onChange={event => setTitleValue(event.target.value)} /></label>
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
       </form></div>}
-      {!loading && user && view === 'user' && <div className="learner-screen" key={userTab}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} onboardingScene={onboardingScene} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => void startOnboarding()} />}</div>}
-      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} />}
+      {!loading && user && view === 'user' && <div className="learner-screen" key={`${userTab}:${learnerPanelVersion}`}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} onboardingScene={onboardingScene} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => void startOnboarding()} />}</div>}
+      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} onSelectSection={selectOnboardingSection} />}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}

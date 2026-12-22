@@ -1334,3 +1334,14 @@ body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 .onboarding-copy{animation:onboarding-copy-in .28s cubic-bezier(.22,.74,.28,1) both}
 @keyframes onboarding-copy-in{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.onboarding-card{transition:none!important}.onboarding-copy{animation:none!important}}
+.onboarding-menu-card{top:50%;transform:translateY(-50%);max-width:390px}
+.onboarding-menu-overlay .onboarding-dim{pointer-events:auto}
+.onboarding-menu-card h2{margin-top:12px}
+.onboarding-menu-options{display:grid;gap:8px;margin-top:18px}
+.onboarding-menu-options button{display:grid;gap:3px;width:100%;padding:12px 14px;border:1px solid #e8d2bf;border-radius:16px;background:linear-gradient(145deg,#fffdfa,#f8eee5);box-shadow:inset 0 1px #fff,0 4px 11px #603c2410;text-align:left;color:#352b25;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.onboarding-menu-options button:active{transform:scale(.985)}
+.onboarding-menu-options button:focus-visible,.onboarding-menu-skip:focus-visible{outline:2px solid #a55334;outline-offset:2px}
+.onboarding-menu-options strong{font-size:14px}.onboarding-menu-options span{font-size:12px;color:#846f60}
+.onboarding-menu-skip{width:100%;margin-top:14px;padding:9px;border:0;background:transparent;color:#925038;font-size:13px;font-weight:700}
+@media(hover:hover){.onboarding-menu-options button:hover{transform:translateY(-2px);border-color:#d6aa8a;box-shadow:inset 0 1px #fff,0 8px 18px #603c2420}}
+@media(prefers-reduced-motion:reduce){.onboarding-menu-options button{transition:none!important}}
