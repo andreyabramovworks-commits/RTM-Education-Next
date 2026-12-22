@@ -19,7 +19,7 @@ router = APIRouter(prefix="/admin", tags=["reviews"])
 
 def forbid_self_review(db: Session, attempt: TestAttempt, actor: Employee) -> None:
     assignment = db.get(Assignment, attempt.assignment_id)
-    if assignment is not None and assignment.employee_id == actor.id:
+    if assignment is not None and assignment.employee_id == actor.id and actor.effective_role != "developer":
         raise HTTPException(403, "You cannot review your own assignment")
 
 

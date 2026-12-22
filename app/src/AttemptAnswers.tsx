@@ -22,7 +22,6 @@ export default function AttemptAnswers({ attemptId, reviewId = null, onClose, on
     <section className="attempt-answers-dialog" role="dialog" aria-modal="true" aria-label="Ответы на тест">
       <header><div><h2>{reviewing ? 'Проверка свободного ответа' : `Ответы · попытка № ${data?.attempt_no ?? '…'}`}</h2>{!reviewing && data?.submitted_at && <p>{new Date(data.submitted_at).toLocaleString('ru-RU')} · {data.correct_count ?? '—'} из {data.auto_count ?? '—'} верно</p>}</div><button type="button" aria-label="Закрыть ответы" onClick={onClose}><X size={20} /></button></header>
       {reviewing && reviewId ? <Suspense fallback={<p role="status">Открываем проверку…</p>}><ReviewPanel embedded initialReviewId={reviewId} onClose={() => setReviewing(false)} onCompleted={() => { onCompleted?.(); onClose() }} /></Suspense> : <>
-      {reviewId && data?.status === 'pending_review' && <button type="button" className="primary attempt-claim-button" onClick={() => setReviewing(true)}>{data.review_status === 'claimed' ? 'Продолжить проверку' : 'Взять в работу'}</button>}
       {error && <p role="alert" className="error">{error}</p>}
       {!data && !error && <p role="status">Загружаем ответы…</p>}
       {data?.questions.map((question, index) => <article key={question.id} className="attempt-answer-question">
@@ -32,6 +31,7 @@ export default function AttemptAnswers({ attemptId, reviewId = null, onClose, on
             <span>{selected ? correct ? <CheckCircle2 size={17} /> : <CircleX size={17} /> : correct ? <CheckCircle2 size={17} /> : null}</span><b>{option.text}</b>{selected && <small>Выбран сотрудником</small>}{correct && !selected && <small>Правильный ответ</small>}</li> })}</ul>}
         {question.is_correct !== null && <p className={question.is_correct ? 'answer-correct' : 'answer-incorrect'}>{question.is_correct ? 'Верно' : 'Неверно'}</p>}
       </article>)}
+      {reviewId && data?.status === 'pending_review' && <button type="button" className="primary attempt-claim-button" onClick={() => setReviewing(true)}>{data.review_status === 'claimed' ? 'Продолжить проверку' : 'Взять в работу'}</button>}
       </>}
     </section>
   </div>
