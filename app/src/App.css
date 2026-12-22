@@ -1330,3 +1330,7 @@ body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.onboarding-card,.onboarding-card::after{animation:none!important}.onboarding-spotlight,.onboarding-progress-track>span{transition:none!important}}
 .onboarding-card.is-answer .onboarding-actions button:first-child{display:inline-flex}
 .onboarding-actions button:disabled{opacity:.42;cursor:default}
+.onboarding-card{transition:top .34s cubic-bezier(.22,.74,.28,1),box-shadow .34s ease,background-color .34s ease}
+.onboarding-copy{animation:onboarding-copy-in .28s cubic-bezier(.22,.74,.28,1) both}
+@keyframes onboarding-copy-in{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.onboarding-card{transition:none!important}.onboarding-copy{animation:none!important}}
