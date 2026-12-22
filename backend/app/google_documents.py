@@ -132,9 +132,16 @@ def read_document_image(file_id: str, object_id: str) -> tuple[bytes, str]:
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     try:
-        with build_opener(SafeRedirect).open(Request(uri, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as response:
-            media_type = response.headers.get_content_type()
-            data = response.read(MAX_IMAGE_BYTES + 1)
+        for attempt in range(3):
+            try:
+                with build_opener(SafeRedirect).open(Request(uri, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as response:
+                    media_type = response.headers.get_content_type()
+                    data = response.read(MAX_IMAGE_BYTES + 1)
+                break
+            except (OSError, HTTPError, URLError, TimeoutError):
+                if attempt == 2:
+                    raise
+                time.sleep(0.25 * (attempt + 1))
         if len(data) > MAX_IMAGE_BYTES:
             raise GoogleReadError("GOOGLE_IMAGE_TOO_LARGE")
         if data.startswith(b"\x89PNG\r\n\x1a\n"):

@@ -166,6 +166,33 @@ def test_image_proxy_accepts_google_docs_content_uri(monkeypatch):
     assert media_type == "image/png"
 
 
+def test_image_proxy_retries_transient_network_failure(monkeypatch):
+    monkeypatch.setattr(google_documents, "request_google_json", lambda *_args: {
+        "inlineObjects": {"image-1": {"inlineObjectProperties": {"embeddedObject": {
+            "imageProperties": {"contentUri": "https://docs.google.com/images/private"}}}}}})
+    calls = []
+
+    class ImageResponse:
+        headers = type("Headers", (), {"get_content_type": lambda self: "image/png"})()
+        def __enter__(self): return self
+        def __exit__(self, *_args): pass
+        def read(self, _size): return b"\x89PNG\r\n\x1a\nimage"
+
+    class ImageOpener:
+        def open(self, _request, timeout):
+            calls.append(timeout)
+            if len(calls) == 1:
+                raise OSError("temporary network failure")
+            return ImageResponse()
+
+    monkeypatch.setattr(google_documents, "build_opener", lambda *_args: ImageOpener())
+    monkeypatch.setattr(google_documents.time, "sleep", lambda _delay: None)
+    data, media_type = google_documents.read_document_image("source12345", "image-1")
+    assert len(calls) == 2
+    assert data.startswith(b"\x89PNG")
+    assert media_type == "image/png"
+
+
 def test_reads_all_sheet_tabs_without_truncating(monkeypatch):
     calls = []
 

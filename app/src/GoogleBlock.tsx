@@ -14,13 +14,31 @@ type Block = Paragraph | { type: 'table'; rows: string[][]; cells?: TableCell[][
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
 type Snapshot = { text: string; fetched_at: string; revision_id: string }
 
+function GoogleDocumentImage({ articleId, fileId, run }: { articleId: string; fileId: string; run: TextRun }) {
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setAttempt(0)
+    setFailed(false)
+  }, [articleId, fileId, run.image_object_id])
+  const source = `/education-next/api/google/articles/${encodeURIComponent(articleId)}/documents/${encodeURIComponent(fileId)}/images/${encodeURIComponent(run.image_object_id || '')}`
+  if (failed) return <button type="button" className="google-image-retry" onClick={() => { setFailed(false); setAttempt(value => value + 1) }}>
+    <RefreshCw size={16} aria-hidden="true" /> Загрузить изображение повторно
+  </button>
+  return <img alt={run.alt || 'Изображение документа'} role="button" tabIndex={0} loading="lazy" decoding="async"
+    aria-label="Открыть изображение во весь экран" src={`${source}?attempt=${attempt}`}
+    onError={() => {
+      if (attempt >= 3) { setFailed(true); return }
+      window.setTimeout(() => setAttempt(value => value + 1), 600 * (attempt + 1))
+    }}
+    style={{ maxWidth: '100%', width: run.width_pt ? `${run.width_pt}pt` : undefined,
+      height: run.height_pt ? `${run.height_pt}pt` : undefined, objectFit: 'contain' }} />
+}
+
 function paragraphContent(block: Paragraph, articleId: string, fileId: string) {
   if (!block.runs) return block.text
   return block.runs.map((run, index) => {
-    if (run.image_object_id) return <img key={index} alt={run.alt || 'Изображение документа'} role="button" tabIndex={0} loading="lazy" decoding="async" aria-label="Открыть изображение во весь экран"
-      src={`/education-next/api/google/articles/${encodeURIComponent(articleId)}/documents/${encodeURIComponent(fileId)}/images/${encodeURIComponent(run.image_object_id)}`}
-      style={{ maxWidth: '100%', width: run.width_pt ? `${run.width_pt}pt` : undefined,
-        height: run.height_pt ? `${run.height_pt}pt` : undefined, objectFit: 'contain' }} />
+    if (run.image_object_id) return <GoogleDocumentImage key={run.image_object_id || index} articleId={articleId} fileId={fileId} run={run} />
     let content: ReactNode = run.text
     if (run.bold) content = <strong>{content}</strong>
     if (run.italic) content = <em>{content}</em>
