@@ -40,7 +40,14 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
   const [preview, setPreview] = useState(false)
   const editSeq = useRef(0)
   const titleInput = useRef<HTMLInputElement>(null)
+  const descriptionInput = useRef<HTMLTextAreaElement>(null)
   const thresholdEdited = useRef(false)
+  useEffect(() => {
+    const field = descriptionInput.current
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = `${Math.min(field.scrollHeight, 240)}px`
+  }, [test?.summary, preview])
 
   useEffect(() => {
     let active = true
@@ -138,7 +145,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
         </div>)}</section> : <>
         <section className="panel test-editor-panel test-description-panel">
           <h2><FileText size={20} /> Описание</h2>
-          <textarea aria-label="Описание теста" placeholder="Введите описание" value={test.summary} onChange={event => update({ summary: event.target.value })} />
+          <textarea ref={descriptionInput} aria-label="Описание теста" placeholder="Введите описание" value={test.summary} onChange={event => update({ summary: event.target.value })} />
         </section>
         <section className="panel test-editor-panel test-settings-panel">
           <h2><Settings2 size={20} /> Настройки теста</h2>
@@ -154,9 +161,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
           </div></div>
         </section>
         <section className="panel test-editor-panel test-questions-panel">
-          <div className="test-panel-head"><h2><HelpCircle size={20} /> Вопросы <span className="test-count">{test.questions.length}</span></h2>
-            <button type="button" className="primary" onClick={() => update({ questions: [...test.questions, { kind: 'single', prompt: '', required: true, options: [{ text: '', correct: true }, { text: '', correct: false }] }] })}><Plus size={17} /> Добавить вопрос</button>
-          </div>
+          <div className="test-panel-head"><h2><HelpCircle size={20} /> Вопросы <span className="test-count">{test.questions.length}</span></h2></div>
           {test.questions.map((question, index) => <section className="test-question-card" key={question.id ?? index}>
             <div className="test-question-head"><h3><GripVertical size={17} /> Вопрос {index + 1}</h3>
               <div className="test-question-actions">
@@ -182,6 +187,7 @@ export default function TestEditor({ testId, onBack, backLabel = 'К прогр�
             </div>}
           </section>)}
           {test.questions.length === 0 && <p className="test-empty">Добавьте первый вопрос.</p>}
+          <div className="test-add-question-row"><button type="button" className="primary" onClick={() => update({ questions: [...test.questions, { kind: 'single', prompt: '', required: true, options: [{ text: '', correct: true }, { text: '', correct: false }] }] })}><Plus size={17} /> Добавить вопрос</button></div>
         </section>
       </>}
     </div>}
