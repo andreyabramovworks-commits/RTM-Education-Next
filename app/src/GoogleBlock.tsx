@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { AlertCircle, RefreshCw } from 'lucide-react'
-import { ListTree, X } from 'lucide-react'
+import { ListTree, Maximize2, Minus, Plus, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
@@ -86,17 +86,31 @@ function paragraphStyle(block: Paragraph): CSSProperties {
   }
 }
 
+function DocumentTable({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  return <div className="google-table-block">
+    <div className="google-table-inline">{children}</div>
+    <button type="button" className="google-table-open" onClick={() => { setZoom(1); setOpen(true) }}><Maximize2 size={16} /> Читать таблицу</button>
+    {open && createPortal(<div className="google-table-overlay" role="presentation"><section className="google-table-sheet" role="dialog" aria-modal="true" aria-label="Просмотр таблицы">
+      <header><strong>Таблица документа</strong><button type="button" aria-label="Закрыть таблицу" onClick={() => setOpen(false)}><X size={20} /></button></header>
+      <div className="google-table-viewport"><div className="google-table-zoom" style={{ zoom }}>{children}</div></div>
+      <footer><span>Двигайте таблицу внутри окна</span><div><button type="button" aria-label="Уменьшить" disabled={zoom <= .7} onClick={() => setZoom(value => Math.max(.7, +(value - .15).toFixed(2)))}><Minus size={17} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label="Увеличить" disabled={zoom >= 2} onClick={() => setZoom(value => Math.min(2, +(value + .15).toFixed(2)))}><Plus size={17} /></button></div></footer>
+    </section></div>, window.document.body)}
+  </div>
+}
+
 function renderDocumentBlock(block: Block, index: number, articleId: string, fileId: string): ReactNode {
-  if (block.type === 'sheet') return <div key={index}><h3>{block.title}</h3><table><tbody>{block.rows.map((row, rowIndex) =>
-    <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
-  if (block.type === 'table') return <table key={index}><tbody>{block.rows.map((row, rowIndex) =>
+  if (block.type === 'sheet') return <div key={index}><h3>{block.title}</h3><DocumentTable><table><tbody>{block.rows.map((row, rowIndex) =>
+    <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></DocumentTable></div>
+  if (block.type === 'table') return <DocumentTable key={index}><table><tbody>{block.rows.map((row, rowIndex) =>
     <tr key={rowIndex}>{row.map((cell, cellIndex) => {
       const structured = block.cells?.[rowIndex]?.[cellIndex]
       return <td key={cellIndex} rowSpan={structured?.row_span || 1} colSpan={structured?.column_span || 1}
         style={{ backgroundColor: /^#[0-9a-f]{6}$/i.test(structured?.background || '') ? structured?.background : undefined }}>
         {structured ? structured.blocks.map((nested, nestedIndex) => renderDocumentBlock(nested, nestedIndex, articleId, fileId)) : cell}
       </td>
-    })}</tr>)}</tbody></table>
+    })}</tr>)}</tbody></table></DocumentTable>
   const imageRuns = (block.runs || []).filter(run => run.image_object_id)
   if (imageRuns.length > 1 && (block.runs || []).every(run => run.image_object_id || !run.text.trim()))
     return <div key={index} className="google-image-row" style={paragraphStyle(block)}>{imageRuns.map((run, imageIndex) =>
