@@ -731,7 +731,10 @@ def my_assignments(include_onboarding: bool = False, db: Session = Depends(get_d
             assignment.due_at = None
         db.commit()
     query = select(Assignment, AssignmentCampaign).join(AssignmentCampaign,
-        AssignmentCampaign.id == Assignment.campaign_id).where(Assignment.employee_id == employee.id)
+        AssignmentCampaign.id == Assignment.campaign_id).where(
+            Assignment.employee_id == employee.id,
+            Assignment.status.not_in(("exempted", "cancelled")),
+            AssignmentCampaign.status == "active")
     if not include_onboarding:
         query = query.where(AssignmentCampaign.recipient_policy["onboarding_public"].as_boolean().is_not(True))
     rows = db.execute(query

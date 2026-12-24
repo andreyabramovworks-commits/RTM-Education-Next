@@ -1018,7 +1018,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
         event.preventDefault(); setSelectedObjects(visibleKeys)
       }
     }}>
-      {!selected && <><div className="knowledge-location"><BackButton label="Назад" disabled={!folderId} onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} /><nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
+      {!selected && <><div className="knowledge-location">{folderId && <BackButton label="Назад" onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} />}<nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
       </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Структура</button><button className={viewMode === 'flat' ? 'selected' : ''} onClick={() => { setViewMode('flat'); setPageOffset(0) }}>Список</button></div></div>

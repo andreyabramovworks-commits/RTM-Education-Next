@@ -1,6 +1,8 @@
 import { createElement, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { AlertCircle, RefreshCw } from 'lucide-react'
+import { ListTree, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 type TextRun = { text: string; bold: boolean; italic: boolean; underline: boolean; link: string;
   font_family?: string; font_size_pt?: number | null; color?: string; highlight?: string;
@@ -13,6 +15,20 @@ type TableCell = { blocks: Block[]; row_span?: number; column_span?: number; bac
 type Block = Paragraph | { type: 'table'; rows: string[][]; cells?: TableCell[][] } | { type: 'sheet'; title: string; rows: string[][] }
 type LiveDocument = { title: string; revision_id: string; blocks: Block[]; fetched_at: string }
 type Snapshot = { text: string; fetched_at: string; revision_id: string; title?: string; blocks?: Block[] }
+
+function DocumentOutline({ headings, fileId }: { headings: { index: number; level: number; title: string }[]; fileId: string }) {
+  const [open, setOpen] = useState(false)
+  const jump = (index: number) => {
+    setOpen(false)
+    window.setTimeout(() => window.document.getElementById(`google-heading-${fileId}-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
+  const entries = headings.map(heading => <button key={heading.index} type="button" style={{ paddingLeft: `${14 + (heading.level - 1) * 13}px` }} onClick={() => jump(heading.index)}>{heading.title}</button>)
+  return <>
+    <nav className="google-document-outline" aria-label="Заголовки документа"><strong>В документе</strong>{entries}</nav>
+    <button type="button" className="google-outline-trigger" aria-expanded={open} onClick={() => setOpen(value => !value)}><ListTree size={17} aria-hidden="true" />{open ? 'Скрыть оглавление' : 'Открыть оглавление'}</button>
+    {open && createPortal(<div className="google-outline-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}><section className="google-outline-sheet" role="dialog" aria-modal="true" aria-label="Оглавление документа"><header><h2>Оглавление</h2><button type="button" aria-label="Скрыть оглавление" onClick={() => setOpen(false)}><X size={19} /></button></header><nav aria-label="Заголовки документа">{entries}</nav></section></div>, window.document.body)}
+  </>
+}
 
 function GoogleDocumentImage({ articleId, fileId, run }: { articleId: string; fileId: string; run: TextRun }) {
   const [attempt, setAttempt] = useState(0)
@@ -140,12 +156,12 @@ export default function GoogleBlock({ node, editor, deleteNode, articleId }: Nod
   return <NodeViewWrapper className="google-embed" contentEditable={false}>
     <div className="media-embed-head"><strong>{snapshot?.title || document?.title || (kind === 'google_spreadsheet' ? 'Google Таблица' : 'Google Документ')}</strong><div className="course-actions">{editor.isEditable && safeSource && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Редактировать в Google</a>}{editor.isEditable && <button type="button" onClick={deleteNode}>Удалить</button>}</div></div>
     {snapshot?.blocks ? <div className={`google-document-layout ${headings.length ? 'has-outline' : ''}`}>
-      {headings.length > 0 && <nav className="google-document-outline" aria-label="Заголовки документа"><strong>В документе</strong>{headings.map(heading => <button key={heading.index} type="button" style={{ paddingLeft: `${10 + (heading.level - 1) * 11}px` }} onClick={() => window.document.getElementById(`google-heading-${fileId}-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.title}</button>)}</nav>}
+      {headings.length > 0 && <DocumentOutline headings={headings} fileId={fileId} />}
       <div className="google-document-text">{snapshot.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div></div>
       : error ? <div className="google-document-error" role="alert"><AlertCircle size={20} aria-hidden="true" /><div><strong>Документ пока не загрузился</strong><p>{error}</p><button type="button" className="google-document-retry" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} aria-hidden="true" /> Загрузить снова</button></div></div>
       : loading || !document ? <p role="status">Загружаем актуальный документ…</p>
       : <div className={`google-document-layout ${headings.length ? 'has-outline' : ''}`}>
-        {headings.length > 0 && <nav className="google-document-outline" aria-label="Заголовки документа"><strong>В документе</strong>{headings.map(heading => <button key={heading.index} type="button" style={{ paddingLeft: `${10 + (heading.level - 1) * 11}px` }} onClick={() => window.document.getElementById(`google-heading-${fileId}-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.title}</button>)}</nav>}
+        {headings.length > 0 && <DocumentOutline headings={headings} fileId={fileId} />}
         <div className="google-document-text"><p className="google-document-updated">Получено из Google: {new Date(document.fetched_at).toLocaleString('ru-RU')}</p>{document.blocks.map((block, index) => renderDocumentBlock(block, index, articleId, fileId))}</div></div>}
   </NodeViewWrapper>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpenCheck, X } from 'lucide-react'
 
 type Step = { title: string; body: string; target?: string; inputValue?: string; mode?: 'intro' | 'observe' | 'tap' | 'read' | 'answer' | 'input' | 'done' }
@@ -31,13 +31,13 @@ const steps: Step[] = [
   { title: 'Ответьте на вопрос', body: 'Выберите ответ и отправьте его. Результат появится здесь же.', mode: 'answer' },
   { title: 'К списку заданий', body: 'Посмотрите результат и вернитесь к обучению.', target: '.learning-topline button', mode: 'tap' },
   { title: 'Где искать', body: 'Поиск работает по всей доступной вам Базе знаний. Если понадобится искать только в открытой папке, переключатель находится рядом со строкой.', target: '[data-onboarding="knowledge-search-scope"]', mode: 'observe' },
-  { title: 'Введите название', body: 'В строке поиска напишите «Инструкция Монтажника и Бригадира». Результаты появятся ниже.', target: '[data-onboarding="knowledge-search-input"]', mode: 'input' },
+  { title: 'Начните поиск', body: 'Напишите в поиске «монтаж». Этого достаточно: подходящие статьи появятся ниже.', target: '[data-onboarding="knowledge-search-input"]', mode: 'input' },
   { title: 'Откройте статью', body: 'Нажмите на найденную статью. Так можно открыть любой доступный вам материал.', target: '[data-onboarding="knowledge-target-article"]', mode: 'tap' },
   { title: 'Посмотрите документ', body: 'В этой статье встроен Google документ: его можно читать прямо здесь. Бегло пролистайте страницу — сейчас не нужно вчитываться. Затем нажмите «Далее».', mode: 'read' },
   { title: 'Вернитесь к поиску', body: 'Нажмите «Назад». Можно искать по всей базе или только в открытой папке.', target: '.knowledge-article-topbar button', mode: 'tap' },
-  { title: 'Поиск в папке', body: 'Нажмите «Вся база», чтобы искать только в этой папке.', target: '[data-onboarding="knowledge-search-scope"]', mode: 'tap' },
-  { title: 'Очистите поиск', body: 'Удалите название из строки поиска. Тогда снова появятся папки.', target: '[data-onboarding="knowledge-search-input"]', inputValue: '', mode: 'input' },
-  { title: 'Папки тоже открываются', body: 'Нажмите на любую папку, чтобы посмотреть её материалы. Для поиска по всем папкам переключатель всегда рядом со строкой поиска.', target: '.knowledge-object[data-knowledge-type="folder"]', mode: 'tap' },
+  { title: 'Поиск в папке', body: 'Сейчас выбран поиск «Вся база». Нажмите эту кнопку: она переключится на «Эта папка».', target: '[data-onboarding="knowledge-search-scope"]', mode: 'tap' },
+  { title: 'Очистите поиск', body: 'Сотрите «монтаж» из строки поиска и нажмите «Далее». Снова появятся папки.', target: '[data-onboarding="knowledge-search-input"]', inputValue: '', mode: 'input' },
+  { title: 'Откройте папку', body: 'Нажмите на любую папку и посмотрите, как устроены материалы внутри.', target: '.knowledge-object[data-knowledge-type="folder"]', mode: 'tap' },
   { title: 'Ваш прогресс', body: 'Эти карточки показывают баллы за тесты, завершённые задания и то, что ещё в работе.', target: '.profile-metrics', mode: 'observe' },
   { title: 'Последние награды', body: 'Ниже — результаты конкретных тестов и начисленные за них баллы. Сюда можно вернуться в любой момент.', target: '.profile-rewards', mode: 'observe' },
 ]
@@ -45,7 +45,7 @@ const steps: Step[] = [
 type Section = 'learning' | 'knowledge' | 'profile'
 const route: Record<Section, { start: number; end: number }> = {
   learning: { start: steps.findIndex(item => item.title === 'Курсы и обновления'), end: steps.findIndex(item => item.title === 'К списку заданий') },
-  knowledge: { start: steps.findIndex(item => item.title === 'Где искать'), end: steps.findIndex(item => item.title === 'Папки тоже открываются') },
+  knowledge: { start: steps.findIndex(item => item.title === 'Где искать'), end: steps.findIndex(item => item.title === 'Откройте папку') },
   profile: { start: steps.findIndex(item => item.title === 'Ваш прогресс'), end: steps.findIndex(item => item.title === 'Последние награды') },
 }
 
@@ -58,6 +58,7 @@ export default function MobileOnboarding({ onClose, onSelectSection }: { onClose
   const [ready, setReady] = useState(false)
   const [pressing, setPressing] = useState(false)
   const [furthest, setFurthest] = useState(0)
+  const cardRef = useRef<HTMLElement>(null)
   const mobile = window.matchMedia('(max-width:760px)').matches
   const current = steps[step]
   const advance = () => {
@@ -98,7 +99,7 @@ export default function MobileOnboarding({ onClose, onSelectSection }: { onClose
       if (current.mode === 'answer') setReady(!!document.querySelector('.test-outcome'))
       if (current.mode === 'input') {
         const value = (document.querySelector(current.target ?? '') as HTMLInputElement | null)?.value ?? null
-        setReady(value !== null && (current.inputValue === '' ? value === '' : value.toLocaleLowerCase('ru').includes('монтажника')))
+        setReady(value !== null && (current.inputValue === '' ? value === '' : value.toLocaleLowerCase('ru').includes('монтаж')))
       }
     }
     update()
@@ -175,18 +176,20 @@ export default function MobileOnboarding({ onClose, onSelectSection }: { onClose
     </section>
   </div>
   const spotlight = rect && rect.width > 0 && rect.height > 0 && (current.mode === 'tap' || current.mode === 'observe' || current.mode === 'input' || current.mode === 'read')
-  const below = spotlight && rect.bottom + 225 < window.innerHeight
-  const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - 265) : undefined
+  const cardHeight = cardRef.current?.offsetHeight ?? 180
+  const below = spotlight && rect.bottom + cardHeight + 24 < window.innerHeight - 70
+  const cardTop = spotlight ? below ? rect.bottom + 12 : Math.max(12, rect.top - cardHeight - 12) : undefined
+  const answerComplete = current.mode === 'answer' && ready
   const sectionStep = section ? step - route[section].start + 1 : 1
   const sectionLength = section ? route[section].end - route[section].start + 1 : 1
   return <div className={`onboarding-overlay${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}`} role="region" aria-label="Подсказка по приложению">
     <div className={`onboarding-dim${spotlight ? ' has-spotlight' : ''}`} />
     {spotlight && <div className={`onboarding-spotlight${pressing ? ' is-pressing' : ''}`} style={{ left: Math.max(7, rect.left - 5), top: Math.max(7, rect.top - 5), width: Math.min(window.innerWidth - 14, rect.width + 10), height: Math.min(window.innerHeight - 14, rect.height + 10) }} />}
-    <section className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}${spotlight ? ' is-highlighted' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
+    <section ref={cardRef} className={`onboarding-card${current.mode === 'intro' || current.mode === 'done' ? ' is-welcome' : ''}${current.mode === 'read' || current.mode === 'answer' ? ' is-practice' : ''}${current.mode === 'answer' ? ' is-answer' : ''}${answerComplete ? ' is-answer-complete' : ''}${spotlight ? ' is-highlighted' : ''}`} style={cardTop === undefined ? undefined : { top: cardTop }}>
       <button className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
       {step === 0 && <span className="onboarding-welcome-mark" aria-hidden="true"><BookOpenCheck size={24} /></span>}
       <span className="onboarding-progress">{section ? `Шаг ${sectionStep} из ${sectionLength}` : 'Знакомство с приложением'}</span><span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${sectionStep / sectionLength * 100}%` }} /></span><div key={step} className="onboarding-copy"><h2>{current.mode === 'answer' && ready ? 'Ответы отправлены' : current.title}</h2><p>{current.mode === 'answer' && ready ? 'Результат уже на экране. Посмотрите его и продолжайте знакомство с приложением.' : current.body}</p></div>
-      <div className="onboarding-actions"><button type="button" disabled={step === 0} onClick={back}>Назад</button>{(current.mode !== 'tap' || step < furthest) && <button className="primary" type="button" disabled={step >= furthest && (current.mode === 'answer' || current.mode === 'input') && !ready} onClick={advance}>{section && step === route[section].end ? 'К разделам' : current.mode === 'input' && current.inputValue !== '' ? 'Искать' : 'Далее'}</button>}</div>
+      <div className="onboarding-actions">{step > 0 && <button type="button" onClick={back}>Назад</button>}{(current.mode !== 'tap' || step < furthest) && <button className="primary" type="button" disabled={step >= furthest && (current.mode === 'answer' || current.mode === 'input') && !ready} onClick={advance}>{section && step === route[section].end ? 'К разделам' : current.mode === 'input' && current.inputValue !== '' ? 'Искать' : 'Далее'}</button>}</div>
     </section>
   </div>
 }
