@@ -33,14 +33,17 @@ def test_thumbnail_uses_player_metadata_when_video_api_is_blocked(monkeypatch):
         def json(self):
             return {"thumbnail_url": "https://pic.rtbcdn.ru/video/cover.jpg"}
 
-    def fake_get(url, *, params, timeout):
-        calls.append((url, params))
+    def fake_get(url, *, params, headers, timeout):
+        calls.append((url, params, headers))
         return Response()
 
     monkeypatch.setattr("app.media.requests.get", fake_get)
     cover = rutube_thumbnail("https://rutube.ru/play/embed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/?p=sampleKey123456789")
     assert cover == "https://pic.rtbcdn.ru/video/cover.jpg"
-    assert calls == [("https://rutube.ru/api/play/options/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/", {"p": "sampleKey123456789"})]
+    assert calls[0][0] == "https://rutube.ru/api/play/options/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+    assert calls[0][1]["p"] == "sampleKey123456789"
+    assert isinstance(calls[0][1]["_"], int)
+    assert calls[0][2]["Cache-Control"] == "no-cache"
 
 
 def test_thumbnail_is_served_from_app_for_an_authorized_reader(monkeypatch):

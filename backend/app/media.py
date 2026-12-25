@@ -59,7 +59,7 @@ def rutube_embed_url(value: str) -> str:
 
 
 def rutube_thumbnail(embed_url: str) -> str | None:
-    return _cached_rutube_thumbnail(embed_url, int(time.time() // 300))
+    return _cached_rutube_thumbnail(embed_url, int(time.time() // 30))
 
 
 @lru_cache(maxsize=512)
@@ -70,7 +70,9 @@ def _cached_rutube_thumbnail(embed_url: str, _time_bucket: int) -> str | None:
         return None
     for endpoint in (f'https://rutube.ru/api/play/options/{video_id}/', f'https://rutube.ru/api/video/{video_id}/'):
         try:
-            response = requests.get(endpoint, params=dict(parse_qsl(parsed.query)), timeout=5)
+            response = requests.get(endpoint, params={**dict(parse_qsl(parsed.query)), "_": _time_bucket},
+                                    headers={"Accept": "application/json", "Cache-Control": "no-cache",
+                                             "User-Agent": "Mozilla/5.0 (compatible; RTMEducation/1.0)"}, timeout=5)
             response.raise_for_status()
             thumbnail = response.json().get('thumbnail_url')
             url = urlparse(thumbnail or '')
