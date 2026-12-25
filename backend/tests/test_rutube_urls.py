@@ -1,6 +1,8 @@
+import uuid
 import pytest
 
-from app.media import rutube_embed_url, rutube_thumbnail
+from app.media import media_thumbnail, rutube_embed_url, rutube_thumbnail
+from app.models import MediaAsset
 
 
 def test_private_rutube_link_keeps_access_key_in_embed():
@@ -39,3 +41,26 @@ def test_thumbnail_uses_player_metadata_when_video_api_is_blocked(monkeypatch):
     cover = rutube_thumbnail("https://rutube.ru/play/embed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/?p=sampleKey123456789")
     assert cover == "https://pic.rtbcdn.ru/video/cover.jpg"
     assert calls == [("https://rutube.ru/api/play/options/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/", {"p": "sampleKey123456789"})]
+
+
+def test_thumbnail_is_served_from_app_for_an_authorized_reader(monkeypatch):
+    asset = MediaAsset(id=uuid.uuid4(), kind="video", source_type="rutube",
+                       rutube_url="https://rutube.ru/play/embed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/")
+    class Db:
+        def get(self, model, key):
+            return asset if key == asset.id else None
+    class Image:
+        headers = {"Content-Type": "image/jpeg"}
+        def raise_for_status(self):
+            pass
+        def iter_content(self, size):
+            yield b"\xff\xd8\xffcover"
+        def close(self):
+            pass
+    monkeypatch.setattr("app.media.can_read_asset", lambda *args: True)
+    monkeypatch.setattr("app.media.rutube_thumbnail", lambda url: "https://pic.rtbcdn.ru/video/cover.jpg")
+    monkeypatch.setattr("app.media.requests.get", lambda *args, **kwargs: Image())
+    response = media_thumbnail(asset.id, db=Db(), employee=object())
+    assert response.body == b"\xff\xd8\xffcover"
+    assert response.media_type == "image/jpeg"
+    assert response.headers["cache-control"] == "private, no-store"

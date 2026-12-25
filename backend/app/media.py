@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlparse
 import requests
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONPATH
@@ -59,7 +59,7 @@ def rutube_embed_url(value: str) -> str:
 
 
 def rutube_thumbnail(embed_url: str) -> str | None:
-    return _cached_rutube_thumbnail(embed_url, int(time.time() // 900))
+    return _cached_rutube_thumbnail(embed_url, int(time.time() // 300))
 
 
 @lru_cache(maxsize=512)
@@ -247,8 +247,38 @@ def media_info(asset_id: uuid.UUID, db: Session = Depends(get_db), employee: Emp
             "title": asset.original_filename, "mime_type": asset.mime_type,
             "duration_seconds": asset.duration_seconds,
             "embed_url": asset.rutube_url if asset.source_type == "rutube" else None,
-            "thumbnail_url": rutube_thumbnail(asset.rutube_url) if asset.source_type == "rutube" and asset.rutube_url else None,
+            "thumbnail_url": f"/education-next/api/media/{asset.id}/thumbnail" if asset.source_type == "rutube" and asset.rutube_url else None,
             "file_url": f"/education-next/api/media/{asset.id}" if asset.source_type == "upload" else None}
+
+
+@router.get("/media/{asset_id}/thumbnail")
+def media_thumbnail(asset_id: uuid.UUID, db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    asset = db.get(MediaAsset, asset_id)
+    if asset is None or asset.source_type != "rutube" or not asset.rutube_url or not can_read_asset(db, employee, asset):
+        raise HTTPException(404)
+    cover = rutube_thumbnail(asset.rutube_url)
+    if not cover:
+        raise HTTPException(404, "RUTUBE cover is unavailable")
+    try:
+        image = requests.get(cover, timeout=8, stream=True, allow_redirects=False)
+        image.raise_for_status()
+        media_type = image.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        if media_type not in ("image/jpeg", "image/png", "image/webp"):
+            raise HTTPException(502, "Invalid RUTUBE cover format")
+        chunks = []
+        size = 0
+        for chunk in image.iter_content(64 * 1024):
+            size += len(chunk)
+            if size > 3 * 1024 * 1024:
+                raise HTTPException(502, "RUTUBE cover is too large")
+            chunks.append(chunk)
+        return Response(b"".join(chunks), media_type=media_type,
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    except requests.RequestException as exc:
+        raise HTTPException(502, "RUTUBE cover could not be loaded") from exc
+    finally:
+        if "image" in locals():
+            image.close()
 
 
 @router.get("/media/{asset_id}")

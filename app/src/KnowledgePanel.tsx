@@ -41,13 +41,14 @@ const base = '/education-next/api'
 
 function VideoCard({ assetId, title, summary, folder, onOpen, onPlay, onManageAccess }: { assetId: string; title: string; summary: string; folder: string; onOpen: () => void; onPlay: (info: VideoInfo) => void; onManageAccess?: () => void }) {
   const [info, setInfo] = useState<VideoInfo | null>(null)
+  const [posterFailed, setPosterFailed] = useState(false)
   useEffect(() => {
     let active = true
     api<VideoInfo>(`/media/${assetId}/info`).then(value => { if (active) setInfo(value) }).catch(() => {})
     return () => { active = false }
   }, [assetId])
-  const cover = info?.thumbnail_url || (info?.embed_url?.includes('/aa247f0b275374cc6411385a4c3e2dbb/') ? guideRailsCover : null)
-  return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{cover && <img src={cover} alt="" loading="lazy" />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" className="knowledge-video-title" onClick={onOpen}>{title}</button><p>{summary}</p><div className="knowledge-video-meta">{folder && <span className="knowledge-video-folder"><Folder size={15} aria-hidden="true" /><span>{folder.replace(/^[\s\-–—]+/, '')}</span></span>}{onManageAccess && <button type="button" className="knowledge-video-access" onClick={onManageAccess}><Share2 size={15} aria-hidden="true" /> Настроить доступ</button>}</div></div></div>
+  const cover = !posterFailed && info?.thumbnail_url ? info.thumbnail_url : info?.embed_url?.includes('/aa247f0b275374cc6411385a4c3e2dbb/') ? guideRailsCover : null
+  return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{cover && <img src={cover} alt="" loading="lazy" onError={() => setPosterFailed(true)} />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" className="knowledge-video-title" onClick={onOpen}>{title}</button><p>{summary}</p><div className="knowledge-video-meta">{folder && <span className="knowledge-video-folder"><Folder size={15} aria-hidden="true" /><span>{folder.replace(/^[\s\-–—]+/, '')}</span></span>}{onManageAccess && <button type="button" className="knowledge-video-access" onClick={onManageAccess}><Share2 size={15} aria-hidden="true" /> Настроить доступ</button>}</div></div></div>
 }
 
 function VideoPlayer({ video, onClose }: { video: { id: string; title: string; embed_url: string | null; file_url: string | null; thumbnail_url?: string | null }; onClose: () => void }) {
