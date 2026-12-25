@@ -1,6 +1,7 @@
 import re
 import math
 import subprocess
+import time
 import uuid
 from functools import lru_cache
 from datetime import datetime, timezone
@@ -57,20 +58,27 @@ def rutube_embed_url(value: str) -> str:
     return f"https://rutube.ru/play/embed/{match.group(2)}/{suffix}"
 
 
-@lru_cache(maxsize=256)
 def rutube_thumbnail(embed_url: str) -> str | None:
+    return _cached_rutube_thumbnail(embed_url, int(time.time() // 900))
+
+
+@lru_cache(maxsize=512)
+def _cached_rutube_thumbnail(embed_url: str, _time_bucket: int) -> str | None:
     parsed = urlparse(embed_url)
     video_id = parsed.path.rstrip('/').split('/')[-1]
     if parsed.hostname != 'rutube.ru' or not re.fullmatch(r'[A-Za-z0-9]{32}', video_id):
         return None
-    try:
-        response = requests.get(f'https://rutube.ru/api/video/{video_id}/', params=dict(parse_qsl(parsed.query)), timeout=5)
-        response.raise_for_status()
-        thumbnail = response.json().get('thumbnail_url')
-        url = urlparse(thumbnail or '')
-        return thumbnail if url.scheme == 'https' and url.hostname in ('pic.rtbcdn.ru', 'pic.rutube.ru') else None
-    except (requests.RequestException, ValueError, TypeError):
-        return None
+    for endpoint in (f'https://rutube.ru/api/play/options/{video_id}/', f'https://rutube.ru/api/video/{video_id}/'):
+        try:
+            response = requests.get(endpoint, params=dict(parse_qsl(parsed.query)), timeout=5)
+            response.raise_for_status()
+            thumbnail = response.json().get('thumbnail_url')
+            url = urlparse(thumbnail or '')
+            if url.scheme == 'https' and url.hostname in ('pic.rtbcdn.ru', 'pic.rutube.ru'):
+                return thumbnail
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+    return None
 
 
 def valid_signature(extension: str, header: bytes) -> bool:

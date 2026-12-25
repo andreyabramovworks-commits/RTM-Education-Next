@@ -19,6 +19,7 @@ import { appAlert, appConfirm } from './AppDialog'
 import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, Share2, X, FileText, PlaySquare, Play, Maximize2, Minimize2, RotateCw } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 import ArticleImageViewer from './ArticleImageViewer'
+import guideRailsCover from '../assets/video-covers/ustanovka-napravlyayushchih.png'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
@@ -44,7 +45,8 @@ function VideoCard({ assetId, title, summary, folder, onOpen, onPlay, onManageAc
     api<VideoInfo>(`/media/${assetId}/info`).then(value => { if (active) setInfo(value) }).catch(() => {})
     return () => { active = false }
   }, [assetId])
-  return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{info?.thumbnail_url && <img src={info.thumbnail_url} alt="" loading="lazy" />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" className="knowledge-video-title" onClick={onOpen}>{title}</button><p>{summary}</p><div className="knowledge-video-meta">{folder && <span className="knowledge-video-folder"><Folder size={15} aria-hidden="true" /><span>{folder.replace(/^[\s\-–—]+/, '')}</span></span>}{onManageAccess && <button type="button" className="knowledge-video-access" onClick={onManageAccess}><Share2 size={15} aria-hidden="true" /> Настроить доступ</button>}</div></div></div>
+  const cover = info?.thumbnail_url || (info?.embed_url?.includes('/aa247f0b275374cc6411385a4c3e2dbb/') ? guideRailsCover : null)
+  return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{cover && <img src={cover} alt="" loading="lazy" />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" className="knowledge-video-title" onClick={onOpen}>{title}</button><p>{summary}</p><div className="knowledge-video-meta">{folder && <span className="knowledge-video-folder"><Folder size={15} aria-hidden="true" /><span>{folder.replace(/^[\s\-–—]+/, '')}</span></span>}{onManageAccess && <button type="button" className="knowledge-video-access" onClick={onManageAccess}><Share2 size={15} aria-hidden="true" /> Настроить доступ</button>}</div></div></div>
 }
 
 function VideoPlayer({ video, onClose }: { video: { id: string; title: string; embed_url: string | null; file_url: string | null }; onClose: () => void }) {
