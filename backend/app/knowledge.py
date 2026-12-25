@@ -124,7 +124,7 @@ class EditArticle(BaseModel):
 class AccessGrant(BaseModel):
     target_type: str = Field(pattern="^(folder|article)$")
     target_id: uuid.UUID
-    subject_type: str = Field(pattern="^(employee|department|subdepartment)$")
+    subject_type: str = Field(pattern="^(employee|department|subdepartment|department_head)$")
     subject_id: str = Field(min_length=1, max_length=64)
 
 
@@ -198,7 +198,7 @@ class BulkKnowledge(BaseModel):
     action: str = Field(pattern="^(move|copy|trash|grant)$")
     items: list[BulkItem] = Field(min_length=1, max_length=200)
     destination_id: uuid.UUID | None = None
-    subject_type: str | None = Field(default=None, pattern="^(employee|department|subdepartment)$")
+    subject_type: str | None = Field(default=None, pattern="^(employee|department|subdepartment|department_head)$")
     subject_id: str | None = None
     confirmed: bool = False
 
@@ -700,10 +700,12 @@ def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFol
             cursor = node.parent_id if node else None
     direct_department_ids = {str(value) for value in employee.department_ids}
     ancestor_ids = {str(value) for value in ancestors}
+    headed_ids = {str(row.bitrix_id) for row in departments.values() if row.head_bitrix_id == employee.bitrix_id}
     grants = [grant for grant in all_grants
               if (grant.subject_type == "employee" and grant.subject_id == str(employee.bitrix_id))
               or (grant.subject_type == "department" and grant.subject_id in direct_department_ids)
-              or (grant.subject_type == "subdepartment" and grant.subject_id in ancestor_ids)]
+              or (grant.subject_type == "subdepartment" and grant.subject_id in ancestor_ids)
+              or (grant.subject_type == "department_head" and grant.subject_id in headed_ids)]
     folder_map = {folder.id: folder for folder in folders}
     granted_folders = {grant.target_id for grant in grants if grant.target_type == "folder"}
     direct_articles = {grant.target_id for grant in grants if grant.target_type == "article"}
@@ -844,6 +846,10 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
         if ancestors:
             subjects.append(and_(KnowledgeGrant.subject_type == "subdepartment",
                                  KnowledgeGrant.subject_id.in_([str(value) for value in ancestors])))
+        headed_ids = [str(row.bitrix_id) for row in departments.values() if row.head_bitrix_id == employee.bitrix_id]
+        if headed_ids:
+            subjects.append(and_(KnowledgeGrant.subject_type == "department_head",
+                                 KnowledgeGrant.subject_id.in_(headed_ids)))
         matched_grants = or_(*subjects)
         folder_grants = set(db.scalars(select(KnowledgeGrant.target_id).where(
             KnowledgeGrant.target_type == "folder", matched_grants)).all())

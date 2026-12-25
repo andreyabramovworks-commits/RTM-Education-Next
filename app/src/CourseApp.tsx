@@ -1,5 +1,5 @@
-import GlassSelect from './GlassSelect'
 import BackButton from './BackButton'
+import EmployeesPanel from './EmployeesPanel'
 import LearnerLoading from './LearnerLoading'
 import { appConfirm, appPrompt } from './AppDialog'
 import { ChevronDown, GripVertical, MoreHorizontal, Plus, Eye, Copy, Pencil, FileText, ClipboardList, Users } from 'lucide-react'
@@ -102,9 +102,9 @@ export default function CourseApp() {
   const [courseCampaigns, setCourseCampaigns] = useState<Campaign[]>([])
   const [view, setView] = useState<'user' | 'admin'>('user')
   const [adminTab, setAdminTab] = useState<'courses' | 'reviews' | 'knowledge' | 'employees' | 'settings'>('courses')
-  const [staff, setStaff] = useState<Staff[]>([])
-  const [staffHasMore, setStaffHasMore] = useState(false)
-  const [staffSearch, setStaffSearch] = useState('')
+  const [employeeMaterial, setEmployeeMaterial] = useState<{ id: string; type: string } | null>(null)
+  const [employeeAssignmentId, setEmployeeAssignmentId] = useState<string | null>(null)
+  const [employeesVersion, setEmployeesVersion] = useState(0)
   const [userTab, setUserTab] = useState<'learning' | 'knowledge' | 'profile'>('learning')
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const autoOnboardingAttempted = useRef(false)
@@ -152,25 +152,6 @@ export default function CourseApp() {
     if (!user || rank[user.role] < rank.teacher) return
     request<Course[]>(`/admin/courses?search=${encodeURIComponent(search)}`).then(setCourses).catch(e => setError(e.message))
   }, [user, search])
-  useEffect(() => {
-    if (!user || view !== 'admin' || adminTab !== 'employees' || rank[user.role] < rank.admin) return
-    let active = true
-    const timer = window.setTimeout(() => {
-      request<Staff[]>(`/admin/employees?limit=100&search=${encodeURIComponent(staffSearch)}`)
-        .then(rows => { if (active) { setStaff(rows); setStaffHasMore(rows.length === 100) } })
-        .catch(e => { if (active) setError(e.message) })
-    }, 250)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [user, view, adminTab, staffSearch])
-
-  async function loadMoreStaff() {
-    setSaving(true); setError('')
-    try {
-      const rows = await request<Staff[]>(`/admin/employees?limit=100&offset=${staff.length}&search=${encodeURIComponent(staffSearch)}`)
-      setStaff(current => [...current, ...rows]); setStaffHasMore(rows.length === 100)
-    } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
-  }
-
   async function changeRole(person: Staff, role: string) {
     if (role === person.local_role) return
     const reason = (await appPrompt(`Причина изменения роли сотрудника ${person.name}`))?.trim()
@@ -180,7 +161,7 @@ export default function CourseApp() {
     setSaving(true); setError('')
     try {
       const updated = await request<Staff>(`/admin/employees/${person.id}/role`, { method: 'PUT', body: JSON.stringify({ role, reason }) })
-      setStaff(rows => rows.map(row => row.id === updated.id ? updated : row))
+      if (updated.id) setEmployeesVersion(value => value + 1)
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
   }
 
@@ -415,7 +396,7 @@ export default function CourseApp() {
     void startOnboarding()
   }, [loading, user, view, revisionLink])
   return <>
-    <header><div className="learner-brandline">{user && view === 'user' && <button className="onboarding-header-button" type="button" aria-label="Как пользоваться приложением" title="Как пользоваться приложением" disabled={onboardingOpen} onClick={() => void startOnboarding()}>?</button>}<b className="brand">RTM<span>Education</span></b></div>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
+    <header><div className="learner-brandline">{user && view === 'user' && <button className="onboarding-header-button" type="button" aria-label="Как пользоваться приложением" title="Как пользоваться приложением" disabled={onboardingOpen} onClick={() => void startOnboarding()}>?</button>}<b className="brand">RTM<span>Education</span></b></div>{user && (view === 'admin' ? <nav aria-label="Разделы админки"><button className={adminTab === 'courses' ? 'active' : ''} onClick={() => { setAdminTab('courses'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false) }}>Курсы</button><button className={adminTab === 'reviews' ? 'active' : ''} onClick={() => { setAdminTab('reviews'); setCourse(null) }}>Центр проверок</button><button className={adminTab === 'knowledge' ? 'active' : ''} onClick={() => { setAdminTab('knowledge'); setCourse(null) }}>База знаний</button><button className={adminTab === 'employees' ? 'active' : ''} disabled={rank[user.role] < rank.editor} onClick={() => { setAdminTab('employees'); setCourse(null) }}>Сотрудники</button><button className={adminTab === 'settings' ? 'active' : ''} disabled={rank[user.role] < rank.admin} onClick={() => { setAdminTab('settings'); setCourse(null); setMaterialTarget(null) }}>Настройки</button></nav> : <nav aria-label="Разделы" data-current-tab={userTab}><button className={userTab === 'learning' ? 'active' : ''} onClick={() => navigateLearner('learning')}>Обучение</button><button className={userTab === 'knowledge' ? 'active' : ''} onClick={() => navigateLearner('knowledge')}>База знаний</button><button className={userTab === 'profile' ? 'active' : ''} onClick={() => navigateLearner('profile')}>Профиль</button></nav>)}<small>{user?.name ?? 'RTM Обучение Next'}</small>{user && rank[user.role] >= rank.teacher && <button className="switch-view" onClick={() => { setView(view === 'admin' ? 'user' : 'admin'); setCourse(null); setCourseArticleId(null); setCourseTestId(null); setCampaignOpen(false); setAdminTab('courses') }}>{view === 'admin' ? 'К обучению' : 'Админка'}</button>}</header>
     <main className={view === 'user' ? 'learner-main' : 'admin-main'}>
       <Suspense fallback={view === 'user' ? <LearnerLoading /> : <p role="status">Загружаем раздел…</p>}>
       {loading && <p role="status">Загружаем профиль…</p>}
@@ -428,14 +409,9 @@ export default function CourseApp() {
       {!loading && user && view === 'user' && <div className="learner-screen" key={`${userTab}:${learnerPanelVersion}`}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} onboardingScene={onboardingScene} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => void startOnboarding()} />}</div>}
       {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} onSelectSection={selectOnboardingSection} />}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
-      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel mode="admin" role={user.role} initialArticleId={revisionLink?.articleId} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
-      {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel />}
-      {!loading && user && view === 'admin' && adminTab === 'employees' && rank[user.role] >= rank.admin && <>
-        <div className="crumb">Рабочее пространство / Сотрудники</div>
-        <div className="heading"><div><h1>Сотрудники</h1><p>Роли определяют доступ к управлению обучением.</p></div></div>
-        <div className="search"><input aria-label="Поиск сотрудников" placeholder="Имя или ID Битрикс24" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} /><span>Показано сотрудников: {staff.length}</span></div>
-        <div className="table"><table><thead><tr><th>Сотрудник</th><th>ID Битрикс24</th><th>Роль</th><th>Статус</th></tr></thead><tbody>{staff.map(person => <tr key={person.id}><td><b>{person.name}</b></td><td>{person.bitrix_id}</td><td>{person.bitrix_id === 36 ? <span>Разработчик · защищено</span> : person.id === user.id ? <span>{roleNames[person.effective_role]} · ваша роль</span> : <GlassSelect aria-label={`Роль: ${person.name}`} value={person.local_role} disabled={!person.active || saving} onChange={e => changeRole(person, e.target.value)}><option value="employee">Пользователь</option><option value="teacher">Преподаватель</option><option value="editor">Редактор</option><option value="admin">Администратор</option></GlassSelect>}{person.bitrix_id !== 36 && person.effective_role !== person.local_role && <small className="role-note">Права администратора получены из Битрикс24</small>}</td><td>{person.active ? 'Активен' : 'Неактивен'}</td></tr>)}</tbody></table>{staff.length === 0 && <div className="empty">Сотрудники появятся после входа через Битрикс24.</div>}</div>{staffHasMore && <button className="load-more" disabled={saving} onClick={loadMoreStaff}>Показать ещё</button>}
-      </>}
+      {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel key={employeeMaterial?.id || 'knowledge'} mode="admin" role={user.role} initialArticleId={employeeMaterial?.type === 'article' ? employeeMaterial.id : revisionLink?.articleId} initialFolderId={employeeMaterial?.type === 'folder' ? employeeMaterial.id : ''} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
+      {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel key={employeeAssignmentId || 'reviews'} initialAssignmentId={employeeAssignmentId || undefined} />}
+      {!loading && user && view === 'admin' && adminTab === 'employees' && rank[user.role] >= rank.editor && <EmployeesPanel key={employeesVersion} canManageRoles={rank[user.role] >= rank.admin} currentUserId={user.id} onRoleChange={changeRole} onOpenKnowledge={(id, type) => { setEmployeeMaterial({ id, type }); setAdminTab('knowledge') }} onOpenCourse={id => { setEmployeeAssignmentId(id); setAdminTab('reviews') }} />}
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && course && courseArticleId && <CourseArticleEditor courseId={course.id} articleId={courseArticleId} canEdit={canEdit} onBack={returnFromArticle} />}
       {!loading && user && view === 'admin' && adminTab === 'courses' && rank[user.role] >= rank.teacher && course && courseTestId && <TestEditor testId={courseTestId} onBack={returnFromTest} />}
       {!loading && user && view === 'admin' && adminTab === 'courses' && canEdit && course && coursePreview && !courseArticleId && !courseTestId && <CoursePreview course={course} onBack={() => setCoursePreview(false)} onEditItem={item => { setCoursePreview(false); if (item.kind === 'article') setCourseArticleId(item.article_id); else setCourseTestId(item.test_id) }} />}

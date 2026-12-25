@@ -51,7 +51,7 @@ async function call<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export default function ReviewPanel({ initialReviewId, onClose, onCompleted, embedded = false }: { initialReviewId?: string; onClose?: () => void; onCompleted?: () => void; embedded?: boolean } = {}) {
+export default function ReviewPanel({ initialReviewId, initialAssignmentId, onClose, onCompleted, embedded = false }: { initialReviewId?: string; initialAssignmentId?: string; onClose?: () => void; onCompleted?: () => void; embedded?: boolean } = {}) {
   const [context, setContext] = useState<'actions' | 'courses' | 'materials'>('courses')
   const [rows, setRows] = useState<QueueRow[]>([])
   const [selected, setSelected] = useState<Review | null>(null)
@@ -124,7 +124,7 @@ export default function ReviewPanel({ initialReviewId, onClose, onCompleted, emb
     {error && <div className="error" role="alert">{error}</div>}
     {!embedded && <div className="tabs"><button className={context === 'actions' ? 'active' : ''} onClick={() => { setContext('actions'); setSelected(null) }}>Требует действий</button><button className={context === 'materials' ? 'active' : ''} onClick={() => { setContext('materials'); setSelected(null) }}>Проверка отдельных материалов</button><button className={context === 'courses' ? 'active' : ''} onClick={() => { setContext('courses'); setSelected(null) }}>Проверка курсов</button></div>}
     {context === 'actions' ? <div className="panel"><h2>Требует действий</h2><p>В будущих версиях здесь будет персональный список действий преподавателя: проверка ответов, напоминания, дополнительные попытки и быстрый переход к сотруднику или курсу.</p></div> : <>
-      {!embedded && <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} reviewRevision={reviewRevision} onOpenReview={id => void open(id)} /></div>}
+      {!embedded && <div hidden={Boolean(selected)}><ReviewOverview key={context} context={context} reviewRevision={reviewRevision} initialAssignmentId={initialAssignmentId} onOpenReview={id => void open(id)} /></div>}
       {!selected ? embedded ? <p role="status">Открываем проверку…</p> : <>
       <section className="review-pending"><h2>Свободные ответы на проверке</h2>
         <div className="table"><table><thead><tr><th>Сотрудник</th><th>Назначение</th><th>Тест</th><th>Статус</th><th>Поступило</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} tabIndex={0} onClick={() => open(row.id)} onKeyDown={e => { if (e.key === 'Enter') open(row.id) }}><td>{row.learner_name}</td><td>{row.campaign_title}</td><td>{row.test_title}</td><td>{row.status === 'claimed' ? 'В работе' : 'Ожидает'}</td><td>{new Date(row.created_at).toLocaleString('ru-RU')}</td></tr>)}</tbody></table>{rows.length === 0 && <div className="empty">Новых ответов нет.</div>}</div>

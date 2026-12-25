@@ -409,8 +409,8 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
   </div>
 }
 
-export default function KnowledgePanel({ mode, role, initialArticleId = '', initialRevisionId = '', legacyRevisionSearch = false }: {
-  mode: 'admin' | 'user'; role: string; initialArticleId?: string; initialRevisionId?: string; legacyRevisionSearch?: boolean
+export default function KnowledgePanel({ mode, role, initialArticleId = '', initialFolderId = '', initialRevisionId = '', legacyRevisionSearch = false }: {
+  mode: 'admin' | 'user'; role: string; initialArticleId?: string; initialFolderId?: string; initialRevisionId?: string; legacyRevisionSearch?: boolean
 }) {
   const [catalog, setCatalog] = useState<Catalog>({ folders: [], articles: [] })
   const [openedArticle, setOpenedArticle] = useState<Article | null>(null)
@@ -464,13 +464,13 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [departments, setDepartments] = useState<Department[]>([])
   const [grantEmployees, setGrantEmployees] = useState<GrantEmployee[]>([])
   const [grantTarget, setGrantTarget] = useState<{ type: 'folder' | 'article'; id: string } | null>(null)
-  const [subjectType, setSubjectType] = useState<'employee' | 'department' | 'subdepartment'>('employee')
+  const [subjectType, setSubjectType] = useState<'employee' | 'department' | 'subdepartment' | 'department_head'>('employee')
   const [subjectId, setSubjectId] = useState('')
-  const [grantSelections, setGrantSelections] = useState<Record<'employee' | 'department' | 'subdepartment', string[]>>({ employee: [], department: [], subdepartment: [] })
+  const [grantSelections, setGrantSelections] = useState<Record<'employee' | 'department' | 'subdepartment' | 'department_head', string[]>>({ employee: [], department: [], subdepartment: [], department_head: [] })
   const [grantBusy, setGrantBusy] = useState(false)
   const [existingGrants, setExistingGrants] = useState<{ id: string; subject_type: string; subject_id: string }[]>([])
   const [grantsExpanded, setGrantsExpanded] = useState(true)
-  useEffect(() => { setGrantSelections({ employee: [], department: [], subdepartment: [] }) }, [grantTarget?.type, grantTarget?.id])
+  useEffect(() => { setGrantSelections({ employee: [], department: [], subdepartment: [], department_head: [] }) }, [grantTarget?.type, grantTarget?.id])
   useEffect(() => {
     if (!grantTarget) { setExistingGrants([]); return }
     let active = true
@@ -547,7 +547,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     let mounted = true
     api<Catalog>(mode === 'admin' && legacyRevisionSearch ? '/admin/knowledge' : `${mode === 'admin' ? '/admin/knowledge' : '/knowledge'}?limit=0`).then(data => {
       if (!mounted) return
-      setCatalog(data); setCatalogLoaded(true); setFolderId('')
+      setCatalog(data); setCatalogLoaded(true); setFolderId(initialFolderId)
+      if (initialArticleId && !legacyRevisionSearch) setArticleId(initialArticleId)
       if (mode === 'admin' && legacyRevisionSearch) {
         const linkedArticle = data.articles.find(article => article.id === initialArticleId)
         if (linkedArticle) { setArticleId(linkedArticle.id); setFolderId(linkedArticle.folder_id ?? ''); setShowRevisions(true) }
@@ -557,7 +558,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       }
     }).catch(e => { if (mounted) setError((e as Error).message) }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [mode, legacyRevisionSearch, initialArticleId])
+  }, [mode, legacyRevisionSearch, initialArticleId, initialFolderId])
 
   useEffect(() => {
     if (!catalogLoaded) return
@@ -706,7 +707,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
 
   async function grantAccess() {
-    const recipients = (Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][])
+    const recipients = (Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment' | 'department_head', string[]][])
       .flatMap(([type, ids]) => ids.map(id => ({ type, id })))
     if (!grantTarget || !recipients.length || grantBusy) return
     if (!await appConfirm(`Открыть доступ: ${recipients.length} получателей?`)) return
@@ -730,7 +731,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     finally { setGrantBusy(false) }
   }
 
-  function toggleGrantSelection(type: 'employee' | 'department' | 'subdepartment', id: string) {
+  function toggleGrantSelection(type: 'employee' | 'department' | 'subdepartment' | 'department_head', id: string) {
     setGrantSelections(current => ({ ...current,
       [type]: current[type].includes(id) ? current[type].filter(value => value !== id) : [...current[type], id],
     }))
@@ -1170,8 +1171,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           <GrantSelect label="Сотрудники" value="" onChange={() => {}} values={grantSelections.employee} onToggle={id => toggleGrantSelection('employee', id)} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} />
           <GrantSelect label="Только сотрудники отделов" value="" onChange={() => {}} values={grantSelections.department} onToggle={id => toggleGrantSelection('department', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={[]} employees={grantEmployees} includeChildren={false} /> }))} />
           <GrantSelect label="Отделы со всеми подотделами" value="" onChange={() => {}} values={grantSelections.subdepartment} onToggle={id => toggleGrantSelection('subdepartment', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={subdepartments(department.id)} employees={grantEmployees} includeChildren /> }))} />
+          <GrantSelect label="Руководители отделов" value="" onChange={() => {}} values={grantSelections.department_head} onToggle={id => toggleGrantSelection('department_head', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <span className="grant-department-children">{department.head_bitrix_id ? `Сейчас: ${grantEmployees.find(person => person.bitrix_id === department.head_bitrix_id)?.name || 'руководитель отдела'}` : 'Руководитель не назначен'}</span> }))} />
         </div>
-        {Object.values(grantSelections).some(ids => ids.length > 0) && <div className="knowledge-grant-pending"><strong>Будет добавлен доступ</strong><div className="grant-selected-list">{(Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][]).flatMap(([type, ids]) => ids.map(id => <button type="button" key={`${type}:${id}`} onClick={() => toggleGrantSelection(type, id)}>{type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title}{type === 'subdepartment' ? ' · с подотделами' : ''}<X size={13} aria-hidden="true" /></button>))}</div></div>}
+        {Object.values(grantSelections).some(ids => ids.length > 0) && <div className="knowledge-grant-pending"><strong>Будет добавлен доступ</strong><div className="grant-selected-list">{(Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment' | 'department_head', string[]][]).flatMap(([type, ids]) => ids.map(id => <button type="button" key={`${type}:${id}`} onClick={() => toggleGrantSelection(type, id)}>{type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title}{type === 'subdepartment' ? ' · с подотделами' : type === 'department_head' ? ' · руководитель' : ''}<X size={13} aria-hidden="true" /></button>))}</div></div>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!Object.values(grantSelections).some(ids => ids.length) || grantBusy} onClick={grantAccess}>Открыть доступ</button></div>
       </section>

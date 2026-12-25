@@ -83,8 +83,8 @@ function MetricsStrip({ summary, context }: { summary: Summary; context: Domain 
   </div>
 }
 
-export default function ReviewOverview({ context, onOpenReview, reviewRevision = 0 }: {
-  context: Domain; onOpenReview: (id: string) => void; reviewRevision?: number
+export default function ReviewOverview({ context, onOpenReview, reviewRevision = 0, initialAssignmentId }: {
+  context: Domain; onOpenReview: (id: string) => void; reviewRevision?: number; initialAssignmentId?: string
 }) {
   const [saved] = useState(() => savedFilters(context))
   const [group, setGroup] = useState<Group>(saved.group === 'employees' ? 'employees' : 'targets')
@@ -109,7 +109,7 @@ export default function ReviewOverview({ context, onOpenReview, reviewRevision =
   const [departments, setDepartments] = useState<Department[]>([])
   const [reviewers, setReviewers] = useState<Reviewer[]>([])
   const [selection, setSelection] = useState<{ id: string; name: string; group: Group; person?: EmployeeRow } | null>(null)
-  const [selectedAssignment, setSelectedAssignment] = useState<string | null>(null)
+  const [selectedAssignment, setSelectedAssignment] = useState<string | null>(initialAssignmentId || null)
   const [assignments, setAssignments] = useState<AssignmentPage | null>(null)
   const [assignmentOffset, setAssignmentOffset] = useState(0)
   const [refresh, setRefresh] = useState(0)
