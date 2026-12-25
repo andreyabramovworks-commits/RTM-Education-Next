@@ -119,6 +119,7 @@ class Article(Base):
     copied_from_article_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("content.articles.id"))
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     workflow_status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
     body: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     row_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

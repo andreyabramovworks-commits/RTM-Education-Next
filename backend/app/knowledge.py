@@ -110,12 +110,14 @@ class NewArticle(BaseModel):
     folder_id: uuid.UUID
     title: str = Field(min_length=1, max_length=240)
     summary: str = Field(default="", max_length=20000)
+    is_video: bool = False
 
 
 class EditArticle(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     summary: str = Field(max_length=20000)
     body: dict
+    is_video: bool = False
     row_version: int = Field(ge=1)
 
 
@@ -621,6 +623,9 @@ def article_data(article: Article, folder_id: uuid.UUID | None = None,
                  revision_count: int | None = None, include_body: bool = True) -> dict:
     result = {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary,
+            "is_video": article.is_video,
+            "video_asset_ids": [str(node.get("attrs", {}).get("assetId")) for node in article.body.get("content", [])
+                if isinstance(node, dict) and node.get("type") == "mediaEmbed" and node.get("attrs", {}).get("assetId")] if article.is_video else [],
             "workflow_status": article.workflow_status,
             "row_version": article.row_version, "updated_at": article.updated_at.isoformat(),
             "revision_count": revision_count}
@@ -809,7 +814,7 @@ def preview_move(payload: PreviewMove, db: Session = Depends(get_db),
 
 @router.get("/knowledge")
 def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset: int = Query(default=0, ge=0),
-                   folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240),
+                   folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240), videos_only: bool = False,
                    db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
     from app.onboarding_access import active_article_id
     tutorial_article_id = active_article_id(db, employee)
@@ -876,13 +881,15 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
             cursor = folder.parent_id if folder else None
     if folder_id is not None:
         article_query = article_query.where(FolderArticle.folder_id == folder_id)
+    if videos_only:
+        article_query = article_query.where(Article.is_video.is_(True))
     if search.strip():
         term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
     article_query = article_query.order_by(Article.title, Article.id)
     if limit is not None:
         article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
-            Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
+            Article.is_video, Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
     rows = db.execute(article_query).all() if active_folder_ids else []
     has_more = limit is not None and len(rows) > limit
     if limit is not None:
@@ -895,7 +902,7 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
 
 @router.get("/admin/knowledge")
 def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), offset: int = Query(default=0, ge=0),
-                         folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240),
+                         folder_id: uuid.UUID | None = None, search: str = Query(default="", max_length=240), videos_only: bool = False,
                          db: Session = Depends(get_db), _actor: Employee = Depends(require_role("teacher"))):
     folders = sorted(active_folders(db), key=lambda folder: (str(folder.parent_id or ''), folder.sort_order, folder.title))
     active_folder_ids = {folder.id for folder in folders}
@@ -905,13 +912,15 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
         FolderArticle.folder_id.in_(active_folder_ids))
     if folder_id is not None:
         article_query = article_query.where(FolderArticle.folder_id == folder_id)
+    if videos_only:
+        article_query = article_query.where(Article.is_video.is_(True))
     if search.strip():
         term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
     article_query = article_query.order_by(Article.title, Article.id)
     if limit is not None:
         article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
-            Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
+            Article.is_video, Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
     rows = db.execute(article_query).all() if active_folder_ids else []
     has_more = limit is not None and len(rows) > limit
     if limit is not None:
@@ -1021,7 +1030,7 @@ def create_article(payload: NewArticle, db: Session = Depends(get_db), actor: Em
     if not title:
         raise HTTPException(422, "Title is required")
     ensure_name_available(db, payload.folder_id, title)
-    article = Article(title=title, summary=payload.summary, body={"type": "doc", "content": [{"type": "paragraph"}]}, created_by=actor.id)
+    article = Article(title=title, summary=payload.summary, is_video=payload.is_video, body={"type": "doc", "content": [{"type": "paragraph"}]}, created_by=actor.id)
     db.add(article)
     db.flush()
     db.add(FolderArticle(article_id=article.id, folder_id=payload.folder_id))
@@ -1105,6 +1114,7 @@ def update_article(article_id: uuid.UUID, payload: EditArticle, db: Session = De
     ensure_name_available(db, placement.folder_id, title, "article", article_id)
     article.title = title
     article.summary = payload.summary
+    article.is_video = payload.is_video
     article.body = payload.body
     article.row_version += 1
     article.updated_at = datetime.now(timezone.utc)

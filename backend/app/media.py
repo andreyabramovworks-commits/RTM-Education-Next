@@ -42,7 +42,7 @@ def rutube_embed_url(value: str) -> str:
     if (parsed.scheme != "https" or parsed.hostname not in ("rutube.ru", "www.rutube.ru")
             or parsed.username or parsed.password or parsed.port or parsed.fragment):
         raise ValueError("Use a RUTUBE video URL")
-    match = re.fullmatch(r"/(?:video/(private/)?|play/embed/)([A-Za-z0-9]+)/?", parsed.path)
+    match = re.fullmatch(r"/(?:video/(private/)?|play/embed/|shorts/)([A-Za-z0-9]+)/?", parsed.path)
     if not match:
         raise ValueError("Unsupported RUTUBE video URL")
     params = parse_qsl(parsed.query, keep_blank_values=True)

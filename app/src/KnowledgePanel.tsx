@@ -16,14 +16,14 @@ import { ParagraphIndent } from './ParagraphIndent'
 import BackButton from './BackButton'
 import LearnerLoading from './LearnerLoading'
 import { appAlert, appConfirm } from './AppDialog'
-import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, Share2, X, FileText } from 'lucide-react'
+import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, IndentDecrease, IndentIncrease, Eraser, Link2, Plus, ChevronDown, ChevronRight, Type, Highlighter, Folder, Search, Filter, Share2, X, FileText, PlaySquare, Play } from 'lucide-react'
 import { googleEmbedNodes } from './GoogleEmbedNode'
 import ArticleImageViewer from './ArticleImageViewer'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
 type Folder = { id: string; parent_id: string | null; title: string; description: string; sort_order?: number; cover_asset_id?: string | null; workflow_status?: string }
-export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; row_version: number; updated_at?: string; revision_count?: number; workflow_status?: string }
+export type Article = { id: string; folder_id?: string; title: string; summary: string; body: Record<string, unknown>; is_video?: boolean; video_asset_ids?: string[]; row_version: number; updated_at?: string; revision_count?: number; workflow_status?: string }
 type Catalog = { folders: Folder[]; articles: Article[]; has_more?: boolean }
 type Department = { id: number; parent_id: number | null; head_bitrix_id?: number | null; title: string }
 type GrantEmployee = { bitrix_id: number; name: string; photo_url: string | null; department_ids: number[] }
@@ -111,6 +111,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
 }) {
   const [title, setTitle] = useState(article.title)
   const [summary, setSummary] = useState(article.summary)
+  const [isVideo, setIsVideo] = useState(Boolean(article.is_video))
   const [busy, setBusy] = useState(false)
   const [mediaBusy, setMediaBusy] = useState(false)
   const [mediaError, setMediaError] = useState('')
@@ -185,11 +186,11 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     savingRef.current = true; setBusy(true); setSaveError('')
     const savingSeq = draftSeqRef.current
     try {
-      await onSave({ ...article, title, summary }, editor.getJSON())
+      await onSave({ ...article, title, summary, is_video: isVideo }, editor.getJSON())
       setSavedSeq(savingSeq)
     } catch (e) { setSaveError((e as Error).message || 'Не удалось сохранить черновик.') }
     finally { savingRef.current = false; setBusy(false) }
-  }, [editor, onSave, article, title, summary, savedSeq])
+  }, [editor, onSave, article, title, summary, isVideo, savedSeq])
   saveDraftRef.current = saveDraft
 
   useEffect(() => {
@@ -311,7 +312,7 @@ export function ArticleView({ article, editable, onSave, onDirtyChange, sourceMo
     </>
   }
   return <div className="article-page">
-    {editable ? <><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <>{!hideTitle && !googleOnly && <h1>{article.title}</h1>}{article.summary && <p>{article.summary}</p>}</>}
+    {editable ? <><label className="knowledge-video-toggle"><input type="checkbox" checked={isVideo} onChange={event => { setIsVideo(event.target.checked); markDirty() }} /><PlaySquare size={18} /> Пометить как видеостатью</label><div className="article-title-bar"><input aria-label="Название статьи" value={title} onChange={e => { setTitle(e.target.value); markDirty() }} /></div><label className="article-summary-field">Краткое описание<textarea value={summary} onChange={e => { setSummary(e.target.value); markDirty() }} /></label></> : <>{!hideTitle && !googleOnly && <h1>{article.title}</h1>}{article.summary && <p>{article.summary}</p>}</>}
     {editable && <div className="editor-toolbar" aria-label="Форматирование статьи">
       <div className="editor-tool-group"><button type="button" aria-label="Отменить" title="Отменить" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}><Undo2 /></button><button type="button" aria-label="Повторить" title="Повторить" disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}><Redo2 /></button></div>
       <div className="editor-tool-group"><GlassSelect aria-label="Стиль абзаца" value={editor?.isActive('heading', { level: 1 }) ? 'h1' : editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'} onChange={event => {
@@ -365,7 +366,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [showRevisions, setShowRevisions] = useState(false)
   const [search, setSearch] = useState('')
   const [searchAll, setSearchAll] = useState(true)
-  const [viewMode, setViewMode] = useState<'list' | 'flat'>('list')
+  const [viewMode, setViewMode] = useState<'list' | 'flat' | 'video'>('list')
+  const [playingVideo, setPlayingVideo] = useState<{ id: string; title: string; embed_url: string | null; file_url: string | null } | null>(null)
   const [selectedObjects, setSelectedObjects] = useState<string[]>([])
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
   const [reorderTarget, setReorderTarget] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
@@ -498,7 +500,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
 
   useEffect(() => {
     if (!catalogLoaded) return
-    if (viewMode !== 'flat' && !folderId && !(searchAll && search.trim())) {
+    if (viewMode === 'list' && !folderId && !(searchAll && search.trim())) {
       setCatalog(current => ({ ...current, articles: [] }))
       setHasMoreArticles(false)
       setPageLoading(false)
@@ -507,7 +509,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ limit: '60', offset: String(pageOffset) })
-      if (viewMode === 'flat' || searchAll && search.trim()) {
+      if (viewMode === 'video') params.set('videos_only', 'true')
+      if (viewMode !== 'list' || searchAll && search.trim()) {
         if (search.trim()) params.set('search', search.trim())
       }
       else {
@@ -631,7 +634,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   async function saveArticle(article: Article, body: Record<string, unknown>) {
     setError('')
     try {
-      const saved = await api<Article>(`/admin/knowledge/articles/${article.id}`, { method: 'PUT', body: JSON.stringify({ title: article.title, summary: article.summary, body, row_version: article.row_version }) })
+      const saved = await api<Article>(`/admin/knowledge/articles/${article.id}`, { method: 'PUT', body: JSON.stringify({ title: article.title, summary: article.summary, is_video: article.is_video, body, row_version: article.row_version }) })
       setOpenedArticle(saved)
       setCatalog(current => ({ ...current, articles: current.articles.map(row => row.id === saved.id ? saved : row) }))
     } catch (e) { setError((e as Error).message); throw e }
@@ -827,9 +830,9 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   }
   const query = search.trim().toLocaleLowerCase('ru-RU')
   const visibleObjects = [
-    ...catalog.folders.filter(folder => viewMode !== 'flat' && (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
+    ...catalog.folders.filter(folder => viewMode === 'list' && (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
       (!query || folder.title.toLocaleLowerCase('ru-RU').includes(query))).map(folder => ({ type: 'folder' as const, id: folder.id, title: folder.title, folder })),
-    ...catalog.articles.filter(article => (viewMode === 'flat' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
+    ...catalog.articles.filter(article => (viewMode !== 'list' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
       (!query || `${article.title} ${article.summary}`.toLocaleLowerCase('ru-RU').includes(query))).map(article => ({ type: 'article' as const, id: article.id, title: article.title, article })),
   ].sort((left, right) => left.type === right.type ? left.type === 'folder' && right.type === 'folder'
     ? (left.folder.sort_order ?? 0) - (right.folder.sort_order ?? 0) || left.title.localeCompare(right.title, 'ru-RU')
@@ -1021,7 +1024,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
       {!selected && <><div className="knowledge-location">{folderId && <BackButton label="Назад" onClick={() => enterFolder(selectedFolder?.parent_id ?? '')} />}<nav className="knowledge-breadcrumbs" aria-label="Путь по Базе знаний">
         <button type="button" onClick={() => enterFolder('')} onDragOver={event => { if (canManage && dragging.current?.type === 'folder') event.preventDefault() }} onDrop={event => dropInto(event, '')}>База знаний</button>
         {folderPath.map(folder => <span key={folder.id}><ChevronRight size={16} aria-hidden="true" /><button type="button" onClick={() => enterFolder(folder.id)} onDragOver={event => { if (canManage && dragging.current) event.preventDefault() }} onDrop={event => dropInto(event, folder.id)}>{folder.title}</button></span>)}
-      </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Структура</button><button className={viewMode === 'flat' ? 'selected' : ''} onClick={() => { setViewMode('flat'); setPageOffset(0) }}>Список</button></div></div>
+      </nav><div className="knowledge-view-switch"><button className={viewMode === 'list' ? 'selected' : ''} onClick={() => setViewMode('list')}>Структура</button><button className={viewMode === 'flat' ? 'selected' : ''} onClick={() => { setViewMode('flat'); setPageOffset(0) }}>Список</button><button className={viewMode === 'video' ? 'selected' : ''} onClick={() => { setViewMode('video'); setPageOffset(0) }}>Видеотека</button></div></div>
       <div className="knowledge-explorer-title"><span className="knowledge-folder-symbol"><Folder size={28} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} aria-hidden="true" /></span><div><h1>{selectedFolder?.title ?? 'База знаний'}</h1><p>{selectedFolder ? `Папка · ${visibleObjects.length} объектов` : `Папки и статьи компании · ${visibleObjects.length} объектов`}</p></div></div></>}
       {selectedFolder && !selected && <div className="knowledge-folder-header">{selectedFolder.cover_asset_id &&
         <img src={`${base}/media/${selectedFolder.cover_asset_id}`} alt={`Обложка папки «${selectedFolder.title}»`} />}
@@ -1036,7 +1039,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           <button type="button" data-onboarding="knowledge-search-scope" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'}</button></div>
         </div>
         {mode === 'admin' && canManage && selectedObjects.length > 1 && <div className="knowledge-selection" role="status">Выбрано: {selectedObjects.length}.<div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div></div>}
-        <div key={`${folderId}:${viewMode}`} className="knowledge-objects list" onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
+        {viewMode === 'video' ? <div className="knowledge-video-grid">{visibleObjects.filter(item => item.type === 'article').flatMap(item => (item.article.video_asset_ids || []).map((assetId, index) => <div className="knowledge-video-card" key={`${item.id}:${assetId}`}><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${item.title}`} onClick={() => { void api<{ id: string; embed_url: string | null; file_url: string | null }>(`/media/${assetId}/info`).then(info => setPlayingVideo({ ...info, title: item.title })).catch(cause => setError((cause as Error).message)) }}><Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" onClick={() => openObject('article', item.id)}>{item.title}{(item.article.video_asset_ids || []).length > 1 ? ` · Видео ${index + 1}` : ''}</button><p>{item.article.summary}</p><small>{catalog.folders.find(folder => folder.id === item.article.folder_id)?.title}</small></div></div>))}{!pageLoading && visibleObjects.filter(item => item.type === 'article').length === 0 && <div className="empty">Доступных видео пока нет.</div>}</div> : <div key={`${folderId}:${viewMode}`} className="knowledge-objects list" onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
           {<div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}
@@ -1065,8 +1068,8 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               }
               if (event.key === 'F10' && event.shiftKey && canManage) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); setContextMenuPosition({ left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202)), top: rect.bottom + 245 > window.innerHeight ? Math.max(12, rect.top - 245) : rect.bottom + 6 }); setContextObject({ type: item.type, id: item.id }) }
             }}>
-            <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span className={item.type === 'article' ? 'knowledge-article-icon' : 'knowledge-folder-icon'} aria-hidden="true">{item.type === 'folder' ? <Folder size={21} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} /> : <FileText size={20} strokeWidth={1.8} />}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <button type="button" className="knowledge-revision-count" onClick={event => { event.stopPropagation(); setArticleId(item.id); setShowRevisions(true); setContextObject(null) }} aria-label={`История редакций статьи «${item.title}»: ${item.article.revision_count ?? 0}`}>{item.article.revision_count ?? 0} ред.</button>}</span>
-            <span>{item.type === 'folder' ? 'Папка' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className={`knowledge-workflow status-${item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'}`} onClick={event => event.stopPropagation()}><GrantSelect label="Статус" value={item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'} options={workflowStatuses} onChange={status => { void changeWorkflowStatus(item.type, item.id, status) }} /></span>}
+            <span className="knowledge-object-title">{mode === 'admin' && <span className="knowledge-row-check" aria-hidden="true">{selectedObjects.includes(`${item.type}:${item.id}`) ? '✓' : ''}</span>}<span className={item.type === 'article' ? item.article.is_video ? 'knowledge-video-icon' : 'knowledge-article-icon' : 'knowledge-folder-icon'} aria-hidden="true">{item.type === 'folder' ? <Folder size={21} fill="#f2c976" stroke="#d69b58" strokeWidth={1.4} /> : item.article.is_video ? <PlaySquare size={20} strokeWidth={1.8} /> : <FileText size={20} strokeWidth={1.8} />}</span><b>{item.title}</b>{item.type === 'article' && mode === 'admin' && <button type="button" className="knowledge-revision-count" onClick={event => { event.stopPropagation(); setArticleId(item.id); setShowRevisions(true); setContextObject(null) }} aria-label={`История редакций статьи «${item.title}»: ${item.article.revision_count ?? 0}`}>{item.article.revision_count ?? 0} ред.</button>}</span>
+            <span>{item.type === 'folder' ? 'Папка' : item.article.is_video ? 'Видео' : 'Статья'}</span><span>{item.type === 'article' && item.article.updated_at ? new Date(item.article.updated_at).toLocaleDateString('ru-RU') : '—'}</span>{canManage && <span className={`knowledge-workflow status-${item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'}`} onClick={event => event.stopPropagation()}><GrantSelect label="Статус" value={item.type === 'folder' ? item.folder.workflow_status ?? 'active' : item.article.workflow_status ?? 'active'} options={workflowStatuses} onChange={status => { void changeWorkflowStatus(item.type, item.id, status) }} /></span>}
             {canManage && <div className="knowledge-object-actions"><button type="button" onClick={event => { event.stopPropagation(); setSelectedObjects([`${item.type}:${item.id}`]); const rect = event.currentTarget.getBoundingClientRect(); setContextMenuPosition({ left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202)), top: rect.bottom + 245 > window.innerHeight ? Math.max(12, rect.top - 245) : rect.bottom + 6 }); setContextObject(contextObject?.id === item.id ? null : { type: item.type, id: item.id }) }} aria-label={`Действия: ${item.title}`} aria-expanded={contextObject?.id === item.id}>⋯</button>
               {canManage && contextObject?.id === item.id && contextObject.type === item.type && contextMenuPosition && createPortal(<div className="knowledge-object-menu knowledge-object-menu-portal" role="menu" style={contextMenuPosition} onClick={event => event.stopPropagation()}>
                 <button role="menuitem" onClick={() => { openObject(item.type, item.id); setContextObject(null) }}>Открыть</button>
@@ -1077,7 +1080,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
               </div>, document.body)}</div>}
           </div>)}
           {visibleObjects.length === 0 && !pageLoading && <div className="empty">{query ? 'По вашему запросу ничего не найдено.' : 'В этой папке пока нет материалов.'}</div>}
-        </div>{(hasMoreArticles || pageLoading) && <div className="knowledge-page-control"><button type="button" disabled={pageLoading} onClick={() => setPageOffset(value => value + 60)}>{pageLoading ? 'Загружаем материалы…' : 'Показать ещё статьи'}</button></div>}{mode === 'admin' && <p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. {canManage && 'Удерживайте левую кнопку для перетаскивания.'}</p>}
+        </div>}{playingVideo && createPortal(<div className="knowledge-video-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setPlayingVideo(null) }}><section role="dialog" aria-modal="true" aria-label={playingVideo.title}><header><h2>{playingVideo.title}</h2><button type="button" onClick={() => setPlayingVideo(null)} aria-label="Закрыть видео"><X size={20} /></button></header>{playingVideo.embed_url ? <iframe title={playingVideo.title} src={playingVideo.embed_url} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen /> : playingVideo.file_url ? <video src={playingVideo.file_url} controls autoPlay /> : <p>Видео недоступно.</p>}</section></div>, document.body)}{(hasMoreArticles || pageLoading) && <div className="knowledge-page-control"><button type="button" disabled={pageLoading} onClick={() => setPageOffset(value => value + 60)}>{pageLoading ? 'Загружаем материалы…' : 'Показать ещё статьи'}</button></div>}{mode === 'admin' && viewMode !== 'video' && <p className="knowledge-help">Один щелчок или пробел выделяет, двойной щелчок или Enter открывает. Ctrl добавляет к выбору, Shift выбирает диапазон, Ctrl+A — все видимые объекты. {canManage && 'Удерживайте левую кнопку для перетаскивания.'}</p>}
         {canManage && backgroundMenu && <div ref={backgroundMenuRef} className="knowledge-object-menu knowledge-background-menu" role="menu" aria-label="Создать в текущей папке" style={{ left: backgroundMenu.x, top: backgroundMenu.y }}>
           <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('folder'); setNewTitle(''); setNewDescription('') }}>Создать папку</button>
           {canEdit && folderId && <button role="menuitem" onClick={() => { setBackgroundMenu(null); setCreateForm('article'); setNewTitle('') }}>Создать статью</button>}
