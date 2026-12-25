@@ -9,7 +9,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
       if (path.endsWith('/admin/courses')) return route.fulfill({ json: [] })
       if (path.endsWith('/admin/employees/insights')) return route.fulfill({ json: {
         employees: [{ id: 'one', bitrix_id: 36, name: 'Андрей Абрамов', position: 'Руководитель отдела контроля качества', photo_url: null, departments: ['Контроль качества'], head_departments: ['Контроль качества'], local_role: 'developer', effective_role: 'developer', active: true, score: 120, in_learning: 1, last_at: '2026-12-25T10:00:00Z' }],
-        departments: [{ id: 1, title: 'Контроль качества', parent_id: null }], totals: { employees: 1, heads: 1, learning: 1, points: 120 } } })
+        departments: [{ id: 1, title: 'Контроль качества', parent_id: null, head_bitrix_id: 36 }, { id: 2, title: 'Группа проверки', parent_id: 1, head_bitrix_id: null }], totals: { employees: 1, heads: 1, learning: 1, points: 120 } } })
       if (path.endsWith('/admin/employees/one/insights')) return route.fulfill({ json: {
         employee: { id: 'one', bitrix_id: 36, name: 'Андрей Абрамов' }, head_departments: ['Контроль качества'], accessible_articles: 28, points: 120,
         access: [{ id: 'article', type: 'article', title: 'Стандарты погрузо-разгрузочных работ', source: 'employee' }],
@@ -26,7 +26,19 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 900 
     await page.screenshot({ path: `test-results/employees-list-${viewport.width}.png`, fullPage: true })
     await page.getByRole('button', { name: 'Оргструктура' }).click()
     await expect(page.getByRole('heading', { name: 'Оргструктура' })).toBeVisible()
-    await page.getByRole('button', { name: 'К сотрудникам' }).click()
+    await expect(page.locator('.emp-org-card')).toHaveCount(2)
+    await page.screenshot({ path: `test-results/employees-org-${viewport.width}.png`, fullPage: true })
+    await page.locator('.emp-org-toggle').first().click()
+    await expect(page.locator('.emp-org-card')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Назад' }).click()
+    await page.getByRole('button', { name: 'Роль', exact: true }).click()
+    await expect(page.getByRole('listbox', { name: 'Роль' })).toBeVisible()
+    await page.getByRole('option', { name: 'Разработчик' }).click()
+    await page.locator('.emp-segment').getByRole('button', { name: 'Рейтинг' }).click()
+    await expect(page.getByRole('heading', { name: 'Рейтинг сотрудников' })).toBeVisible()
+    await expect(page.locator('.emp-metric')).toHaveCount(0)
+    await page.screenshot({ path: `test-results/employees-ranking-${viewport.width}.png`, fullPage: true })
+    await page.locator('.emp-segment').getByRole('button', { name: 'Сотрудники' }).click()
     await page.locator('.emp-list-row').first().click()
     await expect(page.getByRole('heading', { name: 'Андрей Абрамов' })).toBeVisible()
     await expect(page.locator('.emp-position')).toHaveText('Руководитель отдела контроля качества')
