@@ -2,8 +2,9 @@ import GlassSelect from './GlassSelect'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Maximize, Minimize, Pause, Play, RotateCw, Volume2 } from 'lucide-react'
+import useVideoOrientation from './useVideoOrientation'
 
-type MediaInfo = { id: string; kind: 'video' | 'audio'; source_type: 'upload' | 'rutube'; title: string; file_url: string | null; embed_url: string | null; duration_seconds?: number | null }
+type MediaInfo = { id: string; kind: 'video' | 'audio'; source_type: 'upload' | 'rutube'; title: string; file_url: string | null; embed_url: string | null; thumbnail_url?: string | null; duration_seconds?: number | null }
 type WatchStatus = { percent: number; threshold: number; complete: boolean }
 
 function AudioPlayer({ src }: { src: string }) {
@@ -31,6 +32,7 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
   const videoFrame = useRef<HTMLDivElement>(null)
   const [rotated, setRotated] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [portrait, setPortrait] = useVideoOrientation(info?.thumbnail_url)
   useEffect(() => {
     if (!expanded) return
     const previous = document.body.style.overflow
@@ -43,7 +45,7 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
     let enteredNative = false
     const changed = () => {
       if (document.fullscreenElement === videoFrame.current) enteredNative = true
-      else if (enteredNative) { enteredNative = false; setExpanded(false) }
+      else if (enteredNative) { enteredNative = false; setExpanded(false); setRotated(false) }
     }
     document.addEventListener('fullscreenchange', changed)
     return () => document.removeEventListener('fullscreenchange', changed)
@@ -75,21 +77,22 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
     if (element instanceof HTMLElement) element.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
-  function fullscreenVideo() {
+  async function fullscreenVideo(forceRotate = false) {
     const frame = videoFrame.current
     if (!frame) return
     if (expanded) {
+      if (document.fullscreenElement === frame) await document.exitFullscreen().catch(() => {})
       setExpanded(false)
-      if (document.fullscreenElement === frame) void document.exitFullscreen().catch(() => {})
+      setRotated(false)
     } else {
+      setRotated(forceRotate || (window.innerWidth <= 760 && window.innerHeight > window.innerWidth && !portrait))
       setExpanded(true)
-      if (document.fullscreenEnabled) void frame.requestFullscreen?.().catch(() => {})
+      try { await frame.requestFullscreen?.() } catch { /* Keep the app-sized fallback in Bitrix WebView. */ }
     }
   }
   function rotateVideo() {
-    setExpanded(true)
-    setRotated(value => !value)
-    if (videoFrame.current && document.fullscreenEnabled && document.fullscreenElement !== videoFrame.current) void videoFrame.current.requestFullscreen?.().catch(() => {})
+    if (expanded) setRotated(value => !value)
+    else void fullscreenVideo(true)
   }
 
   function move(direction: -1 | 1) {
@@ -178,6 +181,7 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
       setWatchError('')
     }).catch(cause => setWatchError((cause as Error).message))
   }
+  const videoControls = <div className="media-video-controls"><button type="button" aria-label={rotated ? 'Вернуть положение видео' : 'Повернуть видео'} title={rotated ? 'Вернуть положение' : 'Повернуть видео'} aria-pressed={rotated} onClick={rotateVideo}><RotateCw size={18} /></button><button type="button" aria-label={expanded ? 'Свернуть видео' : 'На весь экран'} title={expanded ? 'Свернуть' : 'На весь экран'} aria-pressed={expanded} onClick={() => void fullscreenVideo()}>{expanded ? <Minimize size={18} /> : <Maximize size={18} />}</button></div>
   return <NodeViewWrapper className="media-embed" contentEditable={false}>
     <div className="media-embed-head"><strong>{mediaTitle}</strong>{editor.isEditable && <div className="media-embed-actions">
       <button type="button" disabled={!canMoveUp || replacing} onClick={() => move(-1)}>Выше</button>
@@ -190,14 +194,15 @@ export default function MediaBlock({ node, editor, getPos, updateAttributes, del
     </div>}</div>
     {error ? <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>
       : !info ? <p>Загружаем материал…</p>
-      : info.source_type === 'rutube' && info.embed_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><iframe title={info.title} src={info.embed_url} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /><div className="media-video-fullscreen-actions"><button type="button" onClick={rotateVideo}><RotateCw size={16} /> Повернуть</button><button type="button" onClick={fullscreenVideo}><Minimize size={16} /> Свернуть</button></div></div><div className="media-video-actions"><button type="button" onClick={fullscreenVideo}><Maximize size={15} /> Во весь экран</button><button type="button" aria-pressed={rotated} onClick={rotateVideo}><RotateCw size={15} /> {rotated ? 'Обычный вид' : 'Повернуть'}</button></div></>
-      : info.kind === 'video' && info.file_url ? <><div ref={videoFrame} className={`media-video ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><video controls preload="metadata" src={info.file_url}
+      : info.source_type === 'rutube' && info.embed_url ? <div ref={videoFrame} className={`media-video ${portrait ? 'media-video-portrait' : 'media-video-landscape'} ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><iframe title={info.title} src={info.embed_url} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />{videoControls}</div>
+      : info.kind === 'video' && info.file_url ? <div ref={videoFrame} className={`media-video ${portrait ? 'media-video-portrait' : 'media-video-landscape'} ${rotated ? 'media-video-rotated' : ''} ${expanded ? 'media-video-expanded' : ''}`}><video controls preload="metadata" src={info.file_url}
+          onLoadedMetadata={event => setPortrait(event.currentTarget.videoHeight > event.currentTarget.videoWidth * 1.15)}
           onPlay={event => watchTick(event.currentTarget, true, true)}
           onTimeUpdate={event => { if (!event.currentTarget.paused && !event.currentTarget.seeking) watchTick(event.currentTarget, true) }}
           onPause={event => watchTick(event.currentTarget, false, true)}
           onSeeking={event => watchTick(event.currentTarget, false, true)}
           onSeeked={event => { if (!event.currentTarget.paused) watchTick(event.currentTarget, true, true) }}
-          onEnded={event => watchTick(event.currentTarget, false, true)} /><div className="media-video-fullscreen-actions"><button type="button" onClick={rotateVideo}><RotateCw size={16} /> Повернуть</button><button type="button" onClick={fullscreenVideo}><Minimize size={16} /> Свернуть</button></div></div><div className="media-video-actions"><button type="button" onClick={fullscreenVideo}><Maximize size={15} /> Во весь экран</button><button type="button" aria-pressed={rotated} onClick={rotateVideo}><RotateCw size={15} /> {rotated ? 'Обычный вид' : 'Повернуть'}</button></div></>
+          onEnded={event => watchTick(event.currentTarget, false, true)} />{videoControls}</div>
       : info.file_url ? <AudioPlayer src={info.file_url} /> : <p>Материал недоступен.</p>}
     {editor.isEditable ? <label>Описание<input value={String(node.attrs.caption || '')} onChange={event => updateAttributes({ caption: event.target.value })} /></label>
       : caption && caption !== mediaTitle && <p>{caption}</p>}

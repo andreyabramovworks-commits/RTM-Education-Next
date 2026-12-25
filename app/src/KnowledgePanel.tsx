@@ -20,6 +20,7 @@ import { Undo2, Redo2, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRig
 import { googleEmbedNodes } from './GoogleEmbedNode'
 import ArticleImageViewer from './ArticleImageViewer'
 import guideRailsCover from '../assets/video-covers/ustanovka-napravlyayushchih.png'
+import useVideoOrientation from './useVideoOrientation'
 
 const RevisionPanel = lazy(() => import('./RevisionPanel'))
 
@@ -49,18 +50,46 @@ function VideoCard({ assetId, title, summary, folder, onOpen, onPlay, onManageAc
   return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{cover && <img src={cover} alt="" loading="lazy" />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" className="knowledge-video-title" onClick={onOpen}>{title}</button><p>{summary}</p><div className="knowledge-video-meta">{folder && <span className="knowledge-video-folder"><Folder size={15} aria-hidden="true" /><span>{folder.replace(/^[\s\-–—]+/, '')}</span></span>}{onManageAccess && <button type="button" className="knowledge-video-access" onClick={onManageAccess}><Share2 size={15} aria-hidden="true" /> Настроить доступ</button>}</div></div></div>
 }
 
-function VideoPlayer({ video, onClose }: { video: { id: string; title: string; embed_url: string | null; file_url: string | null }; onClose: () => void }) {
+function VideoPlayer({ video, onClose }: { video: { id: string; title: string; embed_url: string | null; file_url: string | null; thumbnail_url?: string | null }; onClose: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const [rotated, setRotated] = useState(false)
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const [portrait, setPortrait] = useVideoOrientation(video.thumbnail_url || (video.embed_url?.includes('/aa247f0b275374cc6411385a4c3e2dbb/') ? guideRailsCover : null))
   const dialog = useRef<HTMLElement>(null)
+  const enteredNative = useRef(false)
+  const closeExpanded = useCallback(async () => {
+    if (document.fullscreenElement === dialog.current) await document.exitFullscreen().catch(() => {})
+    setExpanded(false)
+    setRotated(false)
+  }, [])
+  const closePlayer = useCallback(async () => {
+    if (document.fullscreenElement === dialog.current) await document.exitFullscreen().catch(() => {})
+    onClose()
+  }, [onClose])
   useEffect(() => {
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (expanded) setExpanded(false); else onClose() } }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (expanded) void closeExpanded(); else void closePlayer() } }
+    const onFullscreen = () => {
+      if (document.fullscreenElement === dialog.current) enteredNative.current = true
+      else if (enteredNative.current) { enteredNative.current = false; setExpanded(false); setRotated(false) }
+    }
     document.addEventListener('keydown', onKey)
-    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey) }
-  }, [onClose, expanded])
-  return createPortal(<div className="knowledge-video-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section ref={dialog} className={`${expanded ? 'is-expanded' : ''} ${rotated ? 'is-rotated' : ''}`} role="dialog" aria-modal="true" aria-label={video.title}><header className="knowledge-video-dialog-header"><h2>{video.title}</h2><button type="button" className="knowledge-video-close" onClick={onClose} aria-label="Закрыть видео"><X size={20} /></button></header><div className="knowledge-video-stage">{video.embed_url ? <iframe title={video.title} src={video.embed_url} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen /> : video.file_url ? <video src={video.file_url} controls autoPlay /> : <p>Видео недоступно.</p>}</div><div className="knowledge-video-controls"><button type="button" onClick={() => setRotated(value => !value)} aria-pressed={rotated}><RotateCw size={17} aria-hidden="true" /> {rotated ? 'Вернуть положение' : 'Повернуть видео'}</button><button type="button" onClick={() => setExpanded(value => !value)} aria-pressed={expanded}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}{expanded ? 'Свернуть' : 'На весь экран'}</button></div></section></div>, document.body)
+    document.addEventListener('fullscreenchange', onFullscreen)
+    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFullscreen) }
+  }, [closeExpanded, closePlayer, expanded])
+  useEffect(() => {
+    if (!expanded) return
+    setControlsVisible(true)
+    const timer = window.setTimeout(() => setControlsVisible(false), 3500)
+    return () => window.clearTimeout(timer)
+  }, [expanded])
+  const openExpanded = async () => {
+    if (window.innerWidth <= 760 && window.innerHeight > window.innerWidth && !portrait) setRotated(true)
+    setExpanded(true)
+    try { await dialog.current?.requestFullscreen?.() } catch { /* In Bitrix WebView the app viewport remains the fallback. */ }
+  }
+  return createPortal(<div className="knowledge-video-overlay" onMouseDown={event => { if (event.target === event.currentTarget) void closePlayer() }}><section ref={dialog} className={`${expanded ? 'is-expanded' : ''} ${rotated ? 'is-rotated' : ''} ${portrait ? 'is-portrait' : 'is-landscape'}`} role="dialog" aria-modal="true" aria-label={video.title} onPointerMove={() => { if (expanded && !controlsVisible) setControlsVisible(true) }}><header className="knowledge-video-dialog-header"><h2>{video.title}</h2><button type="button" className="knowledge-video-close" onClick={() => void closePlayer()} aria-label="Закрыть видео"><X size={20} /></button></header><div className="knowledge-video-stage">{video.embed_url ? <iframe title={video.title} src={video.embed_url} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen /> : video.file_url ? <video src={video.file_url} controls autoPlay onLoadedMetadata={event => setPortrait(event.currentTarget.videoHeight > event.currentTarget.videoWidth * 1.15)} /> : <p>Видео недоступно.</p>}</div><div className={`knowledge-video-controls ${controlsVisible ? '' : 'is-idle'}`}><button type="button" onClick={() => setRotated(value => !value)} aria-label={rotated ? 'Вернуть положение видео' : 'Повернуть видео'} title={rotated ? 'Вернуть положение' : 'Повернуть видео'} aria-pressed={rotated}><RotateCw size={18} aria-hidden="true" /></button><button type="button" onClick={() => { if (expanded) void closeExpanded(); else void openExpanded() }} aria-label={expanded ? 'Свернуть видео' : 'На весь экран'} title={expanded ? 'Свернуть' : 'На весь экран'} aria-pressed={expanded}>{expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button><button type="button" className="knowledge-video-full-close" onClick={() => void closePlayer()} aria-label="Закрыть видео" title="Закрыть"><X size={18} /></button></div></section></div>, document.body)
 }
 const workflowStatuses = [
   { value: 'planned', label: 'В планах' }, { value: 'draft', label: 'Черновик' },
@@ -76,35 +105,38 @@ function GrantSelect({ label, value, options, onChange, searchable = false, valu
   const [search, setSearch] = useState('')
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 280 })
   const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const updatePosition = useCallback(() => {
+    const box = trigger.current?.getBoundingClientRect()
+    if (!box) return
+    const width = Math.min(Math.max(box.width, label === 'Статус' ? 270 : box.width), window.innerWidth - 24)
+    const below = window.innerHeight - box.bottom - 12
+    const above = box.top - 12
+    const desired = Math.min(320, (searchable ? 51 : 0) + Math.min(options.length, 6) * 50 + 16)
+    const placeAbove = below < Math.min(desired, 190) && above > below
+    const available = placeAbove ? above : below
+    const maxHeight = Math.min(desired, Math.max(100, available))
+    setPosition({ top: placeAbove ? Math.max(12, box.top - maxHeight - 6) : box.bottom + 6,
+      left: Math.max(12, Math.min(box.left, window.innerWidth - width - 12)), width, maxHeight })
+  }, [label, options.length, searchable])
   useEffect(() => {
     if (!open) return
     const dismiss = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false) }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) setOpen(false) }
+    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) updatePosition() }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('keydown', escape)
     window.addEventListener('resize', scroll)
     window.addEventListener('scroll', scroll, true)
     return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); window.removeEventListener('resize', scroll); window.removeEventListener('scroll', scroll, true) }
-  }, [open])
+  }, [open, updatePosition])
   const visible = searchable ? options.filter(option => option.label.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru'))) : options
-  const selectedOptions = values?.length ? options.filter(option => values.includes(option.value)) : []
   function toggleOpen() {
-    if (!open && root.current) {
-      const box = root.current.getBoundingClientRect()
-      const width = Math.min(Math.max(box.width, label === 'Статус' ? 270 : box.width), window.innerWidth - 24)
-      const below = window.innerHeight - box.bottom - 12
-      const above = box.top - 12
-      const placeAbove = below < 220 && above > below
-      const maxHeight = Math.min(320, Math.max(120, placeAbove ? above : below))
-      setPosition({ top: placeAbove ? Math.max(12, box.top - maxHeight - 5) : box.bottom + 5,
-        left: Math.max(12, Math.min(box.left, window.innerWidth - width - 12)), width, maxHeight })
-      setSearch('')
-    }
+    if (!open) { updatePosition(); setSearch('') }
     setOpen(!open)
   }
-  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button type="button" aria-label={label} aria-expanded={open} onClick={toggleOpen}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{selectedOptions.length > 0 && <div className="grant-selected-previews">{selectedOptions.map(option => <div key={option.value}><strong>{option.label}</strong>{option.extra}</div>)}</div>}{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder="Поиск по имени" value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
+  return <div className="grant-select" ref={root}><span className="grant-select-label">{label}</span><button ref={trigger} type="button" aria-label={label} aria-expanded={open} onClick={toggleOpen}>{values?.length ? `Выбрано: ${values.length}` : options.find(option => option.value === value)?.label ?? `Выберите ${label.toLocaleLowerCase('ru')}`}<ChevronDown size={17} aria-hidden="true" /></button>{open && createPortal(<div ref={menu} className="grant-select-options grant-select-portal" role="listbox" aria-multiselectable={!!values} aria-label={label} style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}>{searchable && <input autoFocus aria-label={`Поиск: ${label}`} placeholder={label === 'Сотрудники' ? 'Поиск по имени' : 'Поиск по отделу'} value={search} onChange={event => setSearch(event.target.value)} />}{visible.map(option => <button type="button" role="option" aria-selected={values ? values.includes(option.value) : option.value === value} key={option.value} onClick={() => { if (values) { onToggle?.(option.value); setSearch('') } else { onChange(option.value); setOpen(false) } }}><span className="grant-option-name">{values && <span className="grant-option-check" aria-hidden="true">{values.includes(option.value) ? '✓' : ''}</span>}{option.label}</span>{option.extra}</button>)}{visible.length === 0 && <p>Ничего не найдено</p>}</div>, document.body)}</div>
 }
 
 function EmployeeAvatar({ person }: { person: GrantEmployee }) {
@@ -395,7 +427,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const [search, setSearch] = useState('')
   const [searchAll, setSearchAll] = useState(true)
   const [viewMode, setViewMode] = useState<'list' | 'flat' | 'video'>('list')
-  const [playingVideo, setPlayingVideo] = useState<{ id: string; title: string; embed_url: string | null; file_url: string | null } | null>(null)
+  const [playingVideo, setPlayingVideo] = useState<{ id: string; title: string; embed_url: string | null; file_url: string | null; thumbnail_url?: string | null } | null>(null)
   const [videoToggleHost, setVideoToggleHost] = useState<HTMLElement | null>(null)
   const [selectedObjects, setSelectedObjects] = useState<string[]>([])
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null)
@@ -1130,16 +1162,16 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     {grantTarget && <div className="knowledge-move-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGrantTarget(null) }}>
       <section className="knowledge-grant-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledge-grant-title">
         <div className="knowledge-grant-head"><h2 id="knowledge-grant-title">Доступ — {grantTarget.type === 'folder' ? catalog.folders.find(folder => folder.id === grantTarget.id)?.title : catalog.articles.find(article => article.id === grantTarget.id)?.title}</h2><button type="button" aria-label="Закрыть окно доступа" onClick={() => setGrantTarget(null)}><X size={20} aria-hidden="true" /></button></div>
-        <p>Выберите сотрудников и отделы. Доступ к папке распространяется на её содержимое.</p>
-        <div className="knowledge-existing-grants"><div className="knowledge-grants-heading"><h3>Действующий доступ <span>{existingGrants.length}</span></h3><button type="button" aria-expanded={grantsExpanded} onClick={() => setGrantsExpanded(value => !value)}>{grantsExpanded ? 'Скрыть доступ' : 'Показать доступ'}<ChevronDown size={16} aria-hidden="true" /></button></div>{grantsExpanded && (existingGrants.length ? existingGrants.map(grant => { const person = grantEmployees.find(item => String(item.bitrix_id) === grant.subject_id); const department = departments.find(row => String(row.id) === grant.subject_id); return <div className="knowledge-existing-grant" key={grant.id}>
+        <p>{grantTarget.type === 'folder' ? 'Выберите сотрудников и отделы. Доступ к папке распространяется на её содержимое.' : 'Выберите сотрудников и отделы, которым будет доступна эта статья.'}</p>
+        <div className="knowledge-existing-grants"><div className="knowledge-grants-heading"><h3>Действующий доступ <span>{existingGrants.length}</span></h3>{existingGrants.length > 0 && <button type="button" aria-expanded={grantsExpanded} onClick={() => setGrantsExpanded(value => !value)}>{grantsExpanded ? 'Скрыть доступ' : 'Показать доступ'}<ChevronDown size={16} aria-hidden="true" /></button>}</div>{grantsExpanded && existingGrants.length > 0 && <div className="knowledge-existing-grants-list">{existingGrants.map(grant => { const person = grantEmployees.find(item => String(item.bitrix_id) === grant.subject_id); const department = departments.find(row => String(row.id) === grant.subject_id); return <div className="knowledge-existing-grant" key={grant.id}>
           <div className="knowledge-existing-grant-info">{grant.subject_type === 'employee' && person && <EmployeeAvatar person={person} />}<strong>{grant.subject_type === 'employee' ? person?.name || `Сотрудник #${grant.subject_id}` : department?.title || `Отдел #${grant.subject_id}`}</strong>{grant.subject_type !== 'employee' && department && <DepartmentAccessPreview department={department} children={subdepartments(department.id)} employees={grantEmployees} includeChildren={grant.subject_type === 'subdepartment'} />}</div>
-          <button type="button" disabled={grantBusy} onClick={() => void removeGrant(grant.id)}>Отозвать</button></div> }) : <p>Индивидуальных назначений пока нет.</p>)}</div>
+          <button type="button" disabled={grantBusy} onClick={() => void removeGrant(grant.id)}>Отозвать</button></div> })}</div>}</div>
         <div className="knowledge-grant-groups">
           <GrantSelect label="Сотрудники" value="" onChange={() => {}} values={grantSelections.employee} onToggle={id => toggleGrantSelection('employee', id)} searchable options={grantEmployees.map(person => ({ value: String(person.bitrix_id), label: person.name, extra: <EmployeeAvatar person={person} /> }))} />
           <GrantSelect label="Только сотрудники отделов" value="" onChange={() => {}} values={grantSelections.department} onToggle={id => toggleGrantSelection('department', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={[]} employees={grantEmployees} includeChildren={false} /> }))} />
           <GrantSelect label="Отделы со всеми подотделами" value="" onChange={() => {}} values={grantSelections.subdepartment} onToggle={id => toggleGrantSelection('subdepartment', id)} searchable options={departments.map(department => ({ value: String(department.id), label: department.title, extra: <DepartmentAccessPreview department={department} children={subdepartments(department.id)} employees={grantEmployees} includeChildren /> }))} />
         </div>
-        <div className="grant-selected-list">{(Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][]).flatMap(([type, ids]) => ids.map(id => <button type="button" key={`${type}:${id}`} onClick={() => toggleGrantSelection(type, id)}>{type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title}{type === 'subdepartment' ? ' · с подотделами' : ''}<X size={13} aria-hidden="true" /></button>))}</div>
+        {Object.values(grantSelections).some(ids => ids.length > 0) && <div className="knowledge-grant-pending"><strong>Будет добавлен доступ</strong><div className="grant-selected-list">{(Object.entries(grantSelections) as ['employee' | 'department' | 'subdepartment', string[]][]).flatMap(([type, ids]) => ids.map(id => <button type="button" key={`${type}:${id}`} onClick={() => toggleGrantSelection(type, id)}>{type === 'employee' ? grantEmployees.find(person => String(person.bitrix_id) === id)?.name : departments.find(department => String(department.id) === id)?.title}{type === 'subdepartment' ? ' · с подотделами' : ''}<X size={13} aria-hidden="true" /></button>))}</div></div>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="review-actions"><button onClick={() => setGrantTarget(null)}>Отмена</button><button className="primary" disabled={!Object.values(grantSelections).some(ids => ids.length) || grantBusy} onClick={grantAccess}>Открыть доступ</button></div>
       </section>
