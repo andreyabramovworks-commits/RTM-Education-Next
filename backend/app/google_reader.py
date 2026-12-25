@@ -119,6 +119,8 @@ def verify_document(file_id: str, _actor: Employee = Depends(require_role("edito
     try:
         data = read_document(file_id)
     except GoogleReadError as exc:
+        if getattr(exc.__cause__, "response", None) is not None and exc.__cause__.response.status_code == 403:
+            raise HTTPException(403, "Google denied API access to this document") from exc
         raise HTTPException(503, "Google document is unavailable") from exc
     return {key: data[key] for key in ("file_id", "title", "revision_id", "fetched_at")}
 
