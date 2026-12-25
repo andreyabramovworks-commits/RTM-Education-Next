@@ -54,18 +54,11 @@ function VideoPlayer({ video, onClose }: { video: { id: string; title: string; e
   useEffect(() => {
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (document.fullscreenElement) void document.exitFullscreen(); else onClose() } }
-    const onFullscreen = () => { if (!document.fullscreenElement) setExpanded(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { if (expanded) setExpanded(false); else onClose() } }
     document.addEventListener('keydown', onKey)
-    document.addEventListener('fullscreenchange', onFullscreen)
-    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey); document.removeEventListener('fullscreenchange', onFullscreen) }
-  }, [onClose])
-  const toggleFullscreen = async () => {
-    if (expanded) { if (document.fullscreenElement === dialog.current) await document.exitFullscreen(); setExpanded(false); return }
-    setExpanded(true)
-    try { await dialog.current?.requestFullscreen?.() } catch { /* Bitrix webview may disallow fullscreen; expanded modal remains available. */ }
-  }
-  return createPortal(<div className="knowledge-video-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section ref={dialog} className={`${expanded ? 'is-expanded' : ''} ${rotated ? 'is-rotated' : ''}`} role="dialog" aria-modal="true" aria-label={video.title}><header className="knowledge-video-dialog-header"><h2>{video.title}</h2><button type="button" className="knowledge-video-close" onClick={onClose} aria-label="Закрыть видео"><X size={20} /></button></header><div className="knowledge-video-stage">{video.embed_url ? <iframe title={video.title} src={video.embed_url} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen /> : video.file_url ? <video src={video.file_url} controls autoPlay /> : <p>Видео недоступно.</p>}</div><div className="knowledge-video-controls"><button type="button" onClick={() => setRotated(value => !value)} aria-pressed={rotated}><RotateCw size={17} aria-hidden="true" /> {rotated ? 'Вернуть положение' : 'Повернуть видео'}</button><button type="button" onClick={() => void toggleFullscreen()} aria-pressed={expanded}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}{expanded ? 'Свернуть' : 'На весь экран'}</button></div></section></div>, document.body)
+    return () => { document.body.style.overflow = previous; document.removeEventListener('keydown', onKey) }
+  }, [onClose, expanded])
+  return createPortal(<div className="knowledge-video-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section ref={dialog} className={`${expanded ? 'is-expanded' : ''} ${rotated ? 'is-rotated' : ''}`} role="dialog" aria-modal="true" aria-label={video.title}><header className="knowledge-video-dialog-header"><h2>{video.title}</h2><button type="button" className="knowledge-video-close" onClick={onClose} aria-label="Закрыть видео"><X size={20} /></button></header><div className="knowledge-video-stage">{video.embed_url ? <iframe title={video.title} src={video.embed_url} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen /> : video.file_url ? <video src={video.file_url} controls autoPlay /> : <p>Видео недоступно.</p>}</div><div className="knowledge-video-controls"><button type="button" onClick={() => setRotated(value => !value)} aria-pressed={rotated}><RotateCw size={17} aria-hidden="true" /> {rotated ? 'Вернуть положение' : 'Повернуть видео'}</button><button type="button" onClick={() => setExpanded(value => !value)} aria-pressed={expanded}>{expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}{expanded ? 'Свернуть' : 'На весь экран'}</button></div></section></div>, document.body)
 }
 const workflowStatuses = [
   { value: 'planned', label: 'В планах' }, { value: 'draft', label: 'Черновик' },
