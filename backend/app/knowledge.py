@@ -620,12 +620,12 @@ def execute_bulk(payload: BulkKnowledge, db: Session = Depends(get_db),
 
 
 def article_data(article: Article, folder_id: uuid.UUID | None = None,
-                 revision_count: int | None = None, include_body: bool = True) -> dict:
+                 revision_count: int | None = None, include_body: bool = True, include_video: bool = True) -> dict:
     result = {"id": str(article.id), "folder_id": str(folder_id) if folder_id else None,
             "title": article.title, "summary": article.summary,
             "is_video": article.is_video,
             "video_asset_ids": [str(node.get("attrs", {}).get("assetId")) for node in article.body.get("content", [])
-                if isinstance(node, dict) and node.get("type") == "mediaEmbed" and node.get("attrs", {}).get("assetId")] if article.is_video else [],
+                if isinstance(node, dict) and node.get("type") == "mediaEmbed" and node.get("attrs", {}).get("assetId")] if article.is_video and include_video else [],
             "workflow_status": article.workflow_status,
             "row_version": article.row_version, "updated_at": article.updated_at.isoformat(),
             "revision_count": revision_count}
@@ -888,8 +888,11 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
     article_query = article_query.order_by(Article.title, Article.id)
     if limit is not None:
-        article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
-            Article.is_video, Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
+        fields = [Article.id, Article.title, Article.summary, Article.is_video,
+                  Article.workflow_status, Article.row_version, Article.updated_at]
+        if videos_only:
+            fields.append(Article.body)
+        article_query = article_query.options(load_only(*fields)).offset(offset).limit(limit + 1)
     rows = db.execute(article_query).all() if active_folder_ids else []
     has_more = limit is not None and len(rows) > limit
     if limit is not None:
@@ -897,7 +900,7 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
     revision_counts = article_revision_counts(db, [article.id for article, _folder_id in rows])
     return {"folders": [folder_data(folder) for folder in folders if folder.id in visible_folders],
             "articles": [article_data(article, placed_folder_id, revision_counts.get(article.id, 0),
-                                      include_body=limit is None) for article, placed_folder_id in rows], "has_more": has_more}
+                                      include_body=limit is None, include_video=limit is None or videos_only) for article, placed_folder_id in rows], "has_more": has_more}
 
 
 @router.get("/admin/knowledge")
@@ -919,8 +922,11 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
         article_query = article_query.where((Article.title + " " + Article.summary).ilike(f"%{term}%", escape="\\"))
     article_query = article_query.order_by(Article.title, Article.id)
     if limit is not None:
-        article_query = article_query.options(load_only(Article.id, Article.title, Article.summary,
-            Article.is_video, Article.workflow_status, Article.row_version, Article.updated_at)).offset(offset).limit(limit + 1)
+        fields = [Article.id, Article.title, Article.summary, Article.is_video,
+                  Article.workflow_status, Article.row_version, Article.updated_at]
+        if videos_only:
+            fields.append(Article.body)
+        article_query = article_query.options(load_only(*fields)).offset(offset).limit(limit + 1)
     rows = db.execute(article_query).all() if active_folder_ids else []
     has_more = limit is not None and len(rows) > limit
     if limit is not None:
@@ -928,7 +934,7 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
     revision_counts = article_revision_counts(db, [article.id for article, _folder_id in rows])
     return {"folders": [folder_data(folder) for folder in folders],
             "articles": [article_data(article, placed_folder_id, revision_counts.get(article.id, 0),
-                                      include_body=limit is None) for article, placed_folder_id in rows], "has_more": has_more}
+                                      include_body=limit is None, include_video=limit is None or videos_only) for article, placed_folder_id in rows], "has_more": has_more}
 
 
 @router.get("/knowledge/articles/{article_id}")

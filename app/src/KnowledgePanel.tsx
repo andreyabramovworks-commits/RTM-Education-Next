@@ -34,7 +34,18 @@ type TrashCatalog = { folders: (Folder & { deleted_at: string })[]; articles: (A
 type BulkAction = 'move' | 'copy' | 'trash' | 'grant'
 type BulkPreview = { item_count: number; folder_count: number; article_count: number; gained: unknown[]; lost: unknown[]; affected_article_count: number }
 type GoogleSource = { article_id: string; article_title: string; file_id: string; source_url: string; source_kind: 'google_document' | 'google_spreadsheet' }
+type VideoInfo = { id: string; embed_url: string | null; file_url: string | null; thumbnail_url?: string | null }
 const base = '/education-next/api'
+
+function VideoCard({ assetId, title, summary, folder, onOpen, onPlay }: { assetId: string; title: string; summary: string; folder: string; onOpen: () => void; onPlay: (info: VideoInfo) => void }) {
+  const [info, setInfo] = useState<VideoInfo | null>(null)
+  useEffect(() => {
+    let active = true
+    api<VideoInfo>(`/media/${assetId}/info`).then(value => { if (active) setInfo(value) }).catch(() => {})
+    return () => { active = false }
+  }, [assetId])
+  return <div className="knowledge-video-card"><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${title}`} onClick={() => { if (info) onPlay(info) }} disabled={!info}>{info?.thumbnail_url && <img src={info.thumbnail_url} alt="" loading="lazy" />}<Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" onClick={onOpen}>{title}</button><p>{summary}</p><small>{folder}</small></div></div>
+}
 const workflowStatuses = [
   { value: 'planned', label: 'В планах' }, { value: 'draft', label: 'Черновик' },
   { value: 'development', label: 'В разработке' }, { value: 'approval', label: 'На согласовании' },
@@ -510,7 +521,11 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ limit: '60', offset: String(pageOffset) })
       if (viewMode === 'video') params.set('videos_only', 'true')
-      if (viewMode !== 'list' || searchAll && search.trim()) {
+      if (viewMode === 'video') {
+        if (folderId && (!search.trim() || !searchAll)) params.set('folder_id', folderId)
+        if (search.trim()) params.set('search', search.trim())
+      }
+      else if (viewMode !== 'list' || searchAll && search.trim()) {
         if (search.trim()) params.set('search', search.trim())
       }
       else {
@@ -832,7 +847,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const visibleObjects = [
     ...catalog.folders.filter(folder => viewMode === 'list' && (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
       (!query || folder.title.toLocaleLowerCase('ru-RU').includes(query))).map(folder => ({ type: 'folder' as const, id: folder.id, title: folder.title, folder })),
-    ...catalog.articles.filter(article => (viewMode !== 'list' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
+    ...catalog.articles.filter(article => (viewMode !== 'video' || article.is_video) && (viewMode === 'video' ? !folderId || searchAll && query || article.folder_id === folderId : viewMode !== 'list' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
       (!query || `${article.title} ${article.summary}`.toLocaleLowerCase('ru-RU').includes(query))).map(article => ({ type: 'article' as const, id: article.id, title: article.title, article })),
   ].sort((left, right) => left.type === right.type ? left.type === 'folder' && right.type === 'folder'
     ? (left.folder.sort_order ?? 0) - (right.folder.sort_order ?? 0) || left.title.localeCompare(right.title, 'ru-RU')
@@ -1039,7 +1054,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
           <button type="button" data-onboarding="knowledge-search-scope" aria-pressed={searchAll} onClick={() => setSearchAll(value => !value)} title={searchAll ? 'Искать только в текущей папке' : 'Искать во всей Базе знаний'}><Filter size={16} aria-hidden="true" /> {searchAll ? 'Вся база' : 'Эта папка'}</button></div>
         </div>
         {mode === 'admin' && canManage && selectedObjects.length > 1 && <div className="knowledge-selection" role="status">Выбрано: {selectedObjects.length}.<div className="knowledge-bulk-actions"><button onClick={() => beginBulk('move')}>Переместить выбранное</button><button onClick={() => beginBulk('copy')}>Копировать выбранное</button><button onClick={() => beginBulk('grant')}>Настроить доступ</button><button onClick={() => beginBulk('trash')}>В Корзину</button></div></div>}
-        {viewMode === 'video' ? <div className="knowledge-video-grid">{visibleObjects.filter(item => item.type === 'article').flatMap(item => (item.article.video_asset_ids || []).map((assetId, index) => <div className="knowledge-video-card" key={`${item.id}:${assetId}`}><button type="button" className="knowledge-video-poster" aria-label={`Смотреть видео: ${item.title}`} onClick={() => { void api<{ id: string; embed_url: string | null; file_url: string | null }>(`/media/${assetId}/info`).then(info => setPlayingVideo({ ...info, title: item.title })).catch(cause => setError((cause as Error).message)) }}><Play size={29} fill="currentColor" /></button><div className="knowledge-video-card-body"><button type="button" onClick={() => openObject('article', item.id)}>{item.title}{(item.article.video_asset_ids || []).length > 1 ? ` · Видео ${index + 1}` : ''}</button><p>{item.article.summary}</p><small>{catalog.folders.find(folder => folder.id === item.article.folder_id)?.title}</small></div></div>))}{!pageLoading && visibleObjects.filter(item => item.type === 'article').length === 0 && <div className="empty">Доступных видео пока нет.</div>}</div> : <div key={`${folderId}:${viewMode}`} className="knowledge-objects list" onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
+        {viewMode === 'video' ? <div className="knowledge-video-grid">{visibleObjects.filter(item => item.type === 'article').flatMap(item => (item.article.video_asset_ids || []).map((assetId, index) => <VideoCard key={`${item.id}:${assetId}`} assetId={assetId} title={`${item.title}${(item.article.video_asset_ids || []).length > 1 ? ` · Видео ${index + 1}` : ''}`} summary={item.article.summary} folder={catalog.folders.find(folder => folder.id === item.article.folder_id)?.title || ''} onOpen={() => openObject('article', item.id)} onPlay={info => setPlayingVideo({ ...info, title: item.title })} />))}{!pageLoading && visibleObjects.filter(item => item.type === 'article').length === 0 && <div className="empty">Доступных видео пока нет.</div>}</div> : <div key={`${folderId}:${viewMode}`} className="knowledge-objects list" onDragOver={event => { if (canManage && dragging.current && folderId) event.preventDefault() }}
           onDrop={event => { if (folderId) dropInto(event, folderId) }}>
           {<div className="knowledge-object-head"><span>{mode === 'admin' && <button type="button" className="knowledge-select-all" aria-label="Выбрать все видимые объекты" onClick={() => setSelectedObjects(selectedObjects.length === visibleObjects.length ? [] : visibleKeys)}><span aria-hidden="true">{selectedObjects.length === visibleObjects.length && visibleObjects.length ? '✓' : ''}</span></button>}Название</span><span>Тип</span><span>Изменено</span>{canManage && <><span>Статус</span><span>Действия</span></>}</div>}
           {visibleObjects.map(item => <div key={`${item.type}:${item.id}`} className={`knowledge-object ${selectedObjects.includes(`${item.type}:${item.id}`) ? 'selected' : ''} ${dragOverFolder === item.id ? 'drop-target' : ''} ${reorderTarget?.id === item.id ? `reorder-${reorderTarget.side}` : ''}`}

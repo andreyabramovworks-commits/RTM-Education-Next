@@ -2,9 +2,11 @@ import re
 import math
 import subprocess
 import uuid
+from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
+import requests
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -53,6 +55,22 @@ def rutube_embed_url(value: str) -> str:
         raise ValueError("Private RUTUBE video needs an access key")
     suffix = f"?p={params[0][1]}" if params else ""
     return f"https://rutube.ru/play/embed/{match.group(2)}/{suffix}"
+
+
+@lru_cache(maxsize=256)
+def rutube_thumbnail(embed_url: str) -> str | None:
+    parsed = urlparse(embed_url)
+    video_id = parsed.path.rstrip('/').split('/')[-1]
+    if parsed.hostname != 'rutube.ru' or not re.fullmatch(r'[A-Za-z0-9]{32}', video_id):
+        return None
+    try:
+        response = requests.get(f'https://rutube.ru/api/video/{video_id}/', params=dict(parse_qsl(parsed.query)), timeout=5)
+        response.raise_for_status()
+        thumbnail = response.json().get('thumbnail_url')
+        url = urlparse(thumbnail or '')
+        return thumbnail if url.scheme == 'https' and url.hostname in ('pic.rtbcdn.ru', 'pic.rutube.ru') else None
+    except (requests.RequestException, ValueError, TypeError):
+        return None
 
 
 def valid_signature(extension: str, header: bytes) -> bool:
@@ -221,6 +239,7 @@ def media_info(asset_id: uuid.UUID, db: Session = Depends(get_db), employee: Emp
             "title": asset.original_filename, "mime_type": asset.mime_type,
             "duration_seconds": asset.duration_seconds,
             "embed_url": asset.rutube_url if asset.source_type == "rutube" else None,
+            "thumbnail_url": rutube_thumbnail(asset.rutube_url) if asset.source_type == "rutube" and asset.rutube_url else None,
             "file_url": f"/education-next/api/media/{asset.id}" if asset.source_type == "upload" else None}
 
 
