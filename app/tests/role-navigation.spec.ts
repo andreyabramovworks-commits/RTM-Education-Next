@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 const people = [
@@ -39,6 +40,7 @@ test('administrator switches between project maps in settings', async ({ page })
       google: { credentials_present: true, server_access_verified: true },
       delivery: { pending: 0, retry: 0, failed: 0, uncertain: 0 },
     } })
+    if (path.endsWith('/project-map/architecture')) return route.fulfill({ contentType: 'text/html', body: readFileSync(new URL('../../backend/app/static/project-map.html', import.meta.url), 'utf8') })
     if (path.includes('/project-map/')) return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>Map</title>' })
     return route.fulfill({ json: [] })
   })
@@ -50,14 +52,17 @@ test('administrator switches between project maps in settings', async ({ page })
   await page.getByRole('button', { name: 'Связи кода' }).click()
   await expect(page.getByTitle('Граф связей кода')).toHaveAttribute('src', '/education-next/api/admin/settings/project-map/code')
   await expect(page.getByRole('link', { name: 'Открыть отдельно' })).toHaveAttribute('href', '/education-next/api/admin/settings/project-map/code')
-  await page.getByRole('button', { name: 'Сценарии' }).click()
-  await page.getByRole('textbox', { name: 'Поиск по задачам' }).fill('ролик')
-  await page.getByRole('button', { name: 'Видео и обложки' }).click()
-  await expect(page.getByRole('heading', { name: 'Сотрудник запускает видео' })).toBeVisible()
-  await page.getByRole('button', { name: 'Показать связи раздела' }).click()
+  await page.getByLabel('Область кода').selectOption({ label: 'Видео и обложки' })
   await expect(page.getByTitle('Граф связей кода')).toHaveAttribute('src', /focus=backend%2Fapp%2Fmedia.py/)
-  await page.getByLabel('Область кода').selectOption('')
-  await expect(page.getByTitle('Граф связей кода')).toHaveAttribute('src', '/education-next/api/admin/settings/project-map/code')
+  await page.getByRole('button', { name: 'Схема', exact: true }).click()
+  await page.getByTitle('Схема приложения').evaluate(frame => frame.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const diagram = page.frameLocator('iframe[title="Схема приложения"]')
+  await diagram.locator('svg [data-node-id="content"]').first().click()
+  await expect(diagram.getByRole('dialog')).toHaveAccessibleName('Контент и медиа')
+  await diagram.getByRole('button', { name: 'Открыть схему модуля' }).click()
+  await expect(diagram.getByRole('list', { name: 'Порядок работы' })).toContainText('Проверка доступа')
+  await diagram.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(diagram.getByRole('dialog')).toBeHidden()
 })
 
 test('ordinary employee has no admin entry', async ({ page }) => {

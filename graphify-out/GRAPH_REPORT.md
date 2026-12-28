@@ -4,12 +4,12 @@
 - cluster-only mode — file stats not available
 
 ## Summary
-- 1487 nodes · 5002 edges · 56 communities (47 shown, 9 thin omitted)
+- 1487 nodes · 5003 edges · 54 communities (45 shown, 9 thin omitted)
 - Extraction: 85% EXTRACTED · 15% INFERRED · 0% AMBIGUOUS · INFERRED: 755 edges (avg confidence: 0.95)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Source snapshot SHA-256: `3ca415d15b3159834ec0a6a00cddc8f86d1993eb7fd8744683f8c1e265298d8c`
+- Source snapshot SHA-256: `22ee4e7091c3a94e070a1968b12075495f1d2a7ab8c97c9f84017514ee96f044`
 - Run `python scripts/check_project_map.py` to verify current source files.
 
 ## Community Hubs (Navigation)
@@ -17,14 +17,14 @@
 - knowledge.py
 - sqlalchemy
 - google_reader.py
-- react
+- SettingsPanel.tsx
 - campaigns.py
 - KnowledgePanel
 - ReviewOverview.tsx
 - media_watch.py
 - uuid
 - course_program.py
-- CourseApp.tsx
+- RevisionPanel.tsx
 - appConfirm
 - TestEditor
 - CourseApp
@@ -32,8 +32,8 @@
 - backup.py
 - worker.py
 - Employee
-- KnowledgePanel.tsx
-- ReviewStatistics.tsx
+- ArticleImageViewer
+- ReviewAssignment.tsx
 - auth.py
 - ArticleView
 - compilerOptions
@@ -42,21 +42,19 @@
 - test_bitrix_integration.py
 - employees.py
 - compilerOptions
-- SettingsPanel.tsx
+- GoogleBlock.tsx
 - RevisionPanel.tsx
 - @playwright/test
 - sqlalchemy
 - GoogleBlock.tsx
 - media.py
 - bitrix-entry
-- server.py
+- MobileOnboarding.tsx
 - courses.py
 - settings.py
-- CoursePreview.tsx
 - check_project_map.py
 - rtm_proxy
 - package.json
-- LearnerLoading
 - tests_authoring.py
 - test_catalog_import.py
 - ArticleRevision
@@ -93,7 +91,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (56 total, 9 thin omitted)
+## Communities (54 total, 9 thin omitted)
 
 ### Community 0 - "models.py"
 Cohesion: 0.07
@@ -111,9 +109,9 @@ Nodes (40): block_text(), content_text(), css_color(), document_blocks(), tabs()
 Cohesion: 0.22
 Nodes (19): activate_course(), ActivateCourse, copy_item(), CopyItem, create_course_article(), edit_course_article(), edit_item_requirement(), EditArticle (+11 more)
 
-### Community 4 - "react"
-Cohesion: 0.08
-Nodes (25): Props, Block, DocumentOutline(), DocumentTable(), GoogleBlock(), GoogleDocumentImage(), LiveDocument, Paragraph (+17 more)
+### Community 4 - "SettingsPanel.tsx"
+Cohesion: 0.29
+Nodes (4): SettingsPanel, mapTopics, SettingsPanel(), Status
 
 ### Community 5 - "campaigns.py"
 Cohesion: 0.12
@@ -125,7 +123,7 @@ Nodes (46): api(), DepartmentAccessPreview(), EmployeeAvatar(), Folder, GrantSel
 
 ### Community 7 - "ReviewOverview.tsx"
 Cohesion: 0.05
-Nodes (44): BackButton(), ReviewPanel, Action, Attempt, attemptNames, confirmationNames, Detail, History (+36 more)
+Nodes (43): DateTimeField(), commitDate(), displayDate(), parseDate(), GlassSelect(), Assignment, AssignmentPage, Attempt (+35 more)
 
 ### Community 8 - "media_watch.py"
 Cohesion: 0.08
@@ -136,24 +134,24 @@ Cohesion: 0.05
 Nodes (47): build, depends_on, environment, volumes, condition, environment, healthcheck, image (+39 more)
 
 ### Community 10 - "course_program.py"
-Cohesion: 0.07
-Nodes (43): appAlert(), appConfirm(), appPrompt(), Dialog(), DialogKind, openDialog(), Assignment, assignmentStatus (+35 more)
+Cohesion: 0.09
+Nodes (37): appAlert(), appConfirm(), appPrompt(), Dialog(), DialogKind, openDialog(), Assignment, assignmentStatus (+29 more)
 
-### Community 11 - "CourseApp.tsx"
-Cohesion: 0.14
-Nodes (12): Campaign, Course, CourseArticleEditor, CourseItem, KnowledgePanel, legacyRevisionLink(), rank, roleNames (+4 more)
+### Community 11 - "RevisionPanel.tsx"
+Cohesion: 0.11
+Nodes (17): Campaign, ArticleView(), addFile(), addGoogleDocument(), addRutube(), insertBlock(), insertSelectedGoogle(), RevisionPanel (+9 more)
 
 ### Community 12 - "appConfirm"
-Cohesion: 0.15
-Nodes (16): LearningPanel, Assignment, CompletedTest(), CompletionNote(), CourseDetail, Detail, LearningItem, LearningPanel() (+8 more)
+Cohesion: 0.09
+Nodes (26): LearningPanel, ProfilePanel, LearnerLoading(), Assignment, CompletedTest(), CompletionNote(), CourseDetail, Detail (+18 more)
 
 ### Community 13 - "TestEditor"
-Cohesion: 0.17
-Nodes (13): TestEditor, GlassSelect(), Option, Question, Test, TestEditor(), back(), copyQuestion() (+5 more)
+Cohesion: 0.33
+Nodes (8): TestEditor(), back(), copyQuestion(), moveQuestion(), update(), updateOption(), updateQuestion(), TestImageInput()
 
 ### Community 14 - "CourseApp"
-Cohesion: 0.12
-Nodes (11): CourseApp(), addArticle(), addSection(), addTest(), copyItem(), create(), dropProgram(), open() (+3 more)
+Cohesion: 0.10
+Nodes (14): CourseApp(), addArticle(), addSection(), addTest(), copyCourse(), copyItem(), create(), dropProgram() (+6 more)
 
 ### Community 15 - "worker.py"
 Cohesion: 0.13
@@ -171,21 +169,21 @@ Nodes (16): BitrixExpiredToken, configured(), deliver(), DeliveryError, refresh_
 Cohesion: 0.17
 Nodes (23): BrowserSession, Department, Employee, KnowledgeGrant, RoleChangeAudit, test_assignment_freezes_identity_and_title_when_created(), test_course_activation_campaign_launch_and_individual_visibility(), test_course_roles_and_version_conflict() (+15 more)
 
-### Community 19 - "KnowledgePanel.tsx"
-Cohesion: 0.09
-Nodes (21): articleImageNode, ArticleImageViewer(), bounded(), onTouchMove(), setZoom(), clamp(), Point, BulkAction (+13 more)
+### Community 19 - "ArticleImageViewer"
+Cohesion: 0.19
+Nodes (10): react-dom@^19.3.1, ArticleImageViewer(), bounded(), onTouchMove(), setZoom(), clamp(), Point, Props (+2 more)
 
-### Community 20 - "ReviewStatistics.tsx"
-Cohesion: 0.08
-Nodes (27): Answers, AttemptAnswers(), Question, ReviewPanel, DateTimeField(), commitDate(), displayDate(), parseDate() (+19 more)
+### Community 20 - "ReviewAssignment.tsx"
+Cohesion: 0.13
+Nodes (17): Answers, AttemptAnswers(), Question, ReviewPanel, Action, Attempt, attemptNames, confirmationNames (+9 more)
 
 ### Community 21 - "auth.py"
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowArbitraryExtensions, allowImportingTsExtensions, erasableSyntaxOnly, jsx, lib, module, moduleDetection (+11 more)
 
 ### Community 22 - "ArticleView"
-Cohesion: 0.15
-Nodes (10): CourseArticleEditor(), CoursePreview(), googleEmbedNodes(), ArticleView(), addFile(), addGoogleDocument(), addRutube(), insertBlock() (+2 more)
+Cohesion: 0.09
+Nodes (23): BackButton(), Campaign, Course, CourseArticleEditor, CourseItem, CoursePreview, rank, roleNames (+15 more)
 
 ### Community 23 - "compilerOptions"
 Cohesion: 0.22
@@ -211,17 +209,17 @@ Nodes (8): change_role(), employee_insights(), grant_directory(), list_departmen
 Cohesion: 0.15
 Nodes (9): articleText(), CopyMaterialDialog(), CourseItem, CourseSummary, MaterialPreview, Props, read(), SourceCourse (+1 more)
 
-### Community 29 - "SettingsPanel.tsx"
-Cohesion: 0.29
-Nodes (4): SettingsPanel, mapTopics, SettingsPanel(), Status
+### Community 29 - "GoogleBlock.tsx"
+Cohesion: 0.20
+Nodes (13): Block, DocumentOutline(), DocumentTable(), GoogleBlock(), GoogleDocumentImage(), LiveDocument, Paragraph, paragraphContent() (+5 more)
 
 ### Community 30 - "RevisionPanel.tsx"
 Cohesion: 0.13
 Nodes (14): command, env_file, image, networks, ports, restart, volumes, name (+6 more)
 
 ### Community 31 - "@playwright/test"
-Cohesion: 0.12
-Nodes (3): body, people, @playwright/test
+Cohesion: 0.06
+Nodes (19): devDependencies, oxlint@^1.90.0, @playwright/test@^1.65.1, @types/node@^24.19.2, @types/react@^19.3.0, @types/react-dom@^19.3.0, typescript@~7.0.2, vite@^8.3.6 (+11 more)
 
 ### Community 32 - "sqlalchemy"
 Cohesion: 0.04
@@ -239,7 +237,7 @@ Nodes (17): get_db(), _cached_rutube_thumbnail(), media_in_body(), media_info(),
 Cohesion: 0.17
 Nodes (11): name, networks, rtm_proxy, external, name, services, web, image (+3 more)
 
-### Community 36 - "server.py"
+### Community 36 - "MobileOnboarding.tsx"
 Cohesion: 0.20
 Nodes (6): MobileOnboarding, MobileOnboarding(), route, Section, Step, steps
 
@@ -251,10 +249,6 @@ Nodes (14): clone_item_content(), clone_test_content(), add_section(), copy_cour
 Cohesion: 0.32
 Nodes (3): credentials_ready(), project_map(), status()
 
-### Community 39 - "CoursePreview.tsx"
-Cohesion: 0.29
-Nodes (6): CoursePreview, Course, Item, PreviewTest, Question, Section
-
 ### Community 40 - "check_project_map.py"
 Cohesion: 0.25
 Nodes (7): networks, networks, rtm_proxy, external, name, services, frontend
@@ -264,12 +258,8 @@ Cohesion: 0.33
 Nodes (5): plugins, rules, react/only-export-components, react/rules-of-hooks, $schema
 
 ### Community 42 - "package.json"
-Cohesion: 0.05
-Nodes (47): dependencies, lucide-react@^1.91.0, react@^19.3.1, react-dom@^19.3.1, @tiptap/core@^3.35.0, @tiptap/extension-highlight@^3.35.0, @tiptap/extension-table@^3.35.0, @tiptap/extension-task-item@^3.35.0 (+39 more)
-
-### Community 43 - "LearnerLoading"
-Cohesion: 0.38
-Nodes (5): ProfilePanel, LearnerLoading(), Profile, ProfilePanel(), Reward
+Cohesion: 0.04
+Nodes (56): dependencies, lucide-react@^1.91.0, react@^19.3.1, @tiptap/core@^3.35.0, @tiptap/extension-highlight@^3.35.0, @tiptap/extension-table@^3.35.0, @tiptap/extension-task-item@^3.35.0, @tiptap/extension-task-list@^3.35.0 (+48 more)
 
 ### Community 44 - "tests_authoring.py"
 Cohesion: 0.25
@@ -290,16 +280,16 @@ Nodes (4): references_asset(), upgrade(), upgrade(), test_nested_media_reference
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Employee` connect `Employee` to `models.py`, `knowledge.py`, `sqlalchemy`, `google_reader.py`, `campaigns.py`, `media_watch.py`, `backup.py`, `worker.py`, `@playwright/test`, `test_bitrix_integration.py`, `employees.py`, `media.py`, `courses.py`, `settings.py`, `tests_authoring.py`, `test_catalog_import.py`, `test_identity.py`?**
-  _High betweenness centrality (0.085) - this node is a cross-community bridge._
+  _High betweenness centrality (0.079) - this node is a cross-community bridge._
 - **Are the 149 inferred relationships involving `Employee` (e.g. with `current_employee()` and `me()`) actually correct?**
   _`Employee` has 149 INFERRED edges - model-reasoned connections that need verification._
 - **Should `models.py` be split into smaller, more focused modules?**
   _Cohesion score 0.06992563032831489 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `ReviewOverview.tsx`, `course_program.py`, `CourseApp.tsx`, `appConfirm`, `TestEditor`, `worker.py`, `KnowledgePanel.tsx`, `ReviewStatistics.tsx`, `compilerOptions`, `SettingsPanel.tsx`, `server.py`, `CoursePreview.tsx`, `package.json`, `LearnerLoading`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `react` connect `ArticleImageViewer` to `SettingsPanel.tsx`, `ReviewOverview.tsx`, `course_program.py`, `RevisionPanel.tsx`, `appConfirm`, `worker.py`, `ReviewAssignment.tsx`, `ArticleView`, `compilerOptions`, `GoogleBlock.tsx`, `MobileOnboarding.tsx`, `package.json`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Are the 61 inferred relationships involving `Article` (e.g. with `campaign_target_title()` and `create_assignment()`) actually correct?**
   _`Article` has 61 INFERRED edges - model-reasoned connections that need verification._
 - **Should `knowledge.py` be split into smaller, more focused modules?**
   _Cohesion score 0.07029177718832891 - nodes in this community are weakly interconnected._
-- **Why does `AssignmentCampaign` connect `models.py` to `knowledge.py`, `sqlalchemy`, `campaigns.py`, `media_watch.py`, `worker.py`, `Employee`, `employees.py`, `media.py`?**
+- **Why does `lucide-react` connect `appConfirm` to `SettingsPanel.tsx`, `ReviewOverview.tsx`, `course_program.py`, `RevisionPanel.tsx`, `worker.py`, `ArticleImageViewer`, `ReviewAssignment.tsx`, `ArticleView`, `GoogleBlock.tsx`, `MobileOnboarding.tsx`, `package.json`?**
   _High betweenness centrality (0.014) - this node is a cross-community bridge._

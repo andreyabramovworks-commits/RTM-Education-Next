@@ -110,10 +110,10 @@
     "semantic_hash": "2410a263b452e5810ff2775deb52c694"
   },
   "app/src/GlassSelect.tsx": {
-    "mtime": 1797853055.7430284,
-    "seen": 1798450483.031957,
-    "ast_hash": "d8f67a32e43c47525acdc814e0c5f1a8",
-    "semantic_hash": "d8f67a32e43c47525acdc814e0c5f1a8"
+    "mtime": 1798466845.1580772,
+    "seen": 1798466898.991296,
+    "ast_hash": "ad56b9f3c44405d68f6fb26b4d3359c5",
+    "semantic_hash": ""
   },
   "app/src/GoogleBlock.tsx": {
     "mtime": 1798107050.8858402,
@@ -206,9 +206,9 @@
     "semantic_hash": "666056a8d2e3b48082a6708743f5b8e5"
   },
   "app/src/SettingsPanel.tsx": {
-    "mtime": 1798466064.2355914,
-    "seen": 1798466174.8081973,
-    "ast_hash": "1382174340ec518855722be4b68640a6",
+    "mtime": 1798466845.1470857,
+    "seen": 1798466898.9913175,
+    "ast_hash": "531aa3e11af4d5e1377e5cdfde837bce",
     "semantic_hash": ""
   },
   "app/src/TestAttemptPanel.tsx": {
@@ -291,9 +291,9 @@
     "semantic_hash": "7eda1f91910d59e33761aa03823b1628"
   },
   "app/tests/role-navigation.spec.ts": {
-    "mtime": 1798466160.610856,
-    "seen": 1798466174.808225,
-    "ast_hash": "832696a786cb3370dd7884436837fd1b",
+    "mtime": 1798467327.7786956,
+    "seen": 1798467351.1509626,
+    "ast_hash": "b69225f964bb77c783d18864c1c8d1e1",
     "semantic_hash": ""
   },
   "app/tests/video-library.spec.ts": {
@@ -1258,9 +1258,9 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-map.html": {
-    "mtime": 1798452888.3412988,
-    "seen": 1798453083.247921,
-    "ast_hash": "a55c8994577b9082f52fd2d971f6c0cd",
+    "mtime": 1798467328.1098492,
+    "seen": 1798467351.1512897,
+    "ast_hash": "321149a116a8ca2615d3b6e7814c5d81",
     "semantic_hash": ""
   },
   "backend/requirements-google-setup.txt": {
@@ -1372,9 +1372,9 @@
     "semantic_hash": ""
   },
   "app/src/SettingsPanel.css": {
-    "mtime": 1798466139.5457497,
-    "seen": 1798466174.8081949,
-    "ast_hash": "35433b7a66d933bc28688eff6af12100",
+    "mtime": 1798467327.7639096,
+    "seen": 1798467351.150932,
+    "ast_hash": "20c8986c1db1180ec880b5ffd8f537d4",
     "semantic_hash": ""
   },
   "backend/tests/test_settings_map.py": {
@@ -1402,15 +1402,15 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-graph.html": {
-    "mtime": 1798461031.1925495,
-    "seen": 1798466174.8085318,
-    "ast_hash": "d97bc8e4a7f332fb73ae98d17b3122d0",
+    "mtime": 1798467079.6191878,
+    "seen": 1798467351.1512878,
+    "ast_hash": "7526a3b7fa879d21bf5023ac947d3e3c",
     "semantic_hash": ""
   },
   "docs/project-map-state.json": {
-    "mtime": 1798461031.5426614,
-    "seen": 1798466174.8084517,
-    "ast_hash": "ab8df17db6b0e5060972a3f5aa956c18",
+    "mtime": 1798467079.7180116,
+    "seen": 1798467351.1511984,
+    "ast_hash": "21ee77967f915ee467d4885dbfaebf1f",
     "semantic_hash": ""
   },
   "scripts/normalize_project_map_report.py": {
@@ -1432,9 +1432,15 @@
     "semantic_hash": ""
   },
   "scripts/customize_project_map.py": {
-    "mtime": 1798466127.6416776,
-    "seen": 1798466174.8084571,
-    "ast_hash": "ca2d92267785eb1e367de8217a064a43",
+    "mtime": 1798466671.9057074,
+    "seen": 1798466706.030248,
+    "ast_hash": "5cef73cdae04d99a3747e308ad705cc6",
+    "semantic_hash": ""
+  },
+  "scripts/project_map_details.html": {
+    "mtime": 1798467327.7908802,
+    "seen": 1798467351.1513112,
+    "ast_hash": "ff8ed6f657476b0f8a21f91528b77910",
     "semantic_hash": ""
   },
   "app/package-lock.json": {

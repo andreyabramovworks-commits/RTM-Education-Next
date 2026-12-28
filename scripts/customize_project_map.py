@@ -35,4 +35,7 @@ if "--diagram" in sys.argv:
     html = diagram.read_text(encoding="utf-8")
     # The generated promotion describes tools that require a local Archify session.
     html = re.sub(r'<button id="code-analysis-info".*?</button>', "", html, count=1, flags=re.S)
+    if 'id="rtm-module"' not in html:
+        details = Path("scripts/project_map_details.html").read_text(encoding="utf-8")
+        html = html.replace("</body>", details + "\n</body>", 1)
     diagram.write_text(html, encoding="utf-8")

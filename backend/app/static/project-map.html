@@ -11859,5 +11859,85 @@ e.preventDefault();
 Archify.presentation.exit();
 }
 });</script>
+<style>
+#rtm-module { width:min(760px,88vw); border:1px solid #e7d6ca; border-radius:20px; padding:24px; background:#fffaf5; color:#302620; }
+#rtm-module .rtm-module-heading button { position:absolute; top:16px; right:16px; z-index:2; min-width:40px; min-height:40px; }
+#rtm-module .rtm-module-heading h2 { padding-right:52px; }
+#rtm-module::backdrop { background:#211b1766; }
+#rtm-module .rtm-module-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; }
+#rtm-module button { cursor:pointer; padding:9px 14px; border-radius:14px; border:1px solid #dec6b6; background:#fff; color:#6d3b27; }
+#rtm-module ol { display:flex; flex-wrap:wrap; gap:14px; list-style:none; padding:0; }
+#rtm-module li { flex:1 1 140px; padding:16px; border:1px solid #dec6b6; border-radius:14px; background:#fff; }
+#rtm-module li + li { border-left:4px solid #a85836; }
+</style>
+<dialog id="rtm-module" aria-labelledby="rtm-module-title">
+  <div class="rtm-module-heading"><h2 id="rtm-module-title"></h2><button type="button" aria-label="Закрыть">×</button></div>
+  <section id="rtm-module-summary">
+    <p id="rtm-module-purpose"></p>
+    <p><strong>Что проверить.</strong> <span id="rtm-module-check"></span></p>
+    <button type="button" id="rtm-module-open">Открыть схему модуля</button>
+  </section>
+  <section id="rtm-module-flow" hidden>
+    <ol aria-label="Порядок работы"></ol>
+    <button type="button" id="rtm-module-back">К описанию</button>
+  </section>
+</dialog>
+<script>
+(() => {
+  const modules = {
+    employee: ['Сотрудник', 'Здесь начинается работа с курсами, статьями и видео.', 'Проверьте, что сотрудник вошёл под нужной учётной записью.', 'Открывает приложение', 'Находит материал', 'Читает или проходит обучение'],
+    learner: ['Личный кабинет', 'Объединяет обучение, базу знаний и профиль сотрудника.', 'Проверьте доступность нужного материала и статус назначения.', 'Вход', 'Выбор раздела', 'Отображение доступных материалов'],
+    admin: ['Админка', 'Здесь администратор управляет материалами, назначениями и доступом.', 'Проверьте роль автора действия и состояние материала.', 'Выбор раздела', 'Проверка роли', 'Сохранение изменения'],
+    bitrix: ['Битрикс24', 'Предоставляет вход и сведения об организационной структуре.', 'Сравните отдел сотрудника и руководителя с Битрикс24.', 'Битрикс24', 'Вход или синхронизация', 'Учётная запись и отдел в приложении'],
+    auth: ['Сессии и роли', 'Проверяют, кто вошёл и какие действия ему доступны.', 'Проверьте роль сотрудника и права на конкретный материал.', 'Запрос сотрудника', 'Проверка сессии и роли', 'Ответ или отказ'],
+    content: ['Контент и медиа', 'Обслуживает статьи, папки и видео. Доступ к папке действует и на вложенные материалы.', 'Проверьте статус статьи и всех родительских папок, затем открытие видео.', 'Сотрудник открывает материал', 'Проверка доступа', 'Статья и доступные медиа'],
+    learning: ['Обучение и проверки', 'Хранит назначения, принимает ответы и показывает результаты.', 'Проверьте назначение, статус попытки и наличие ответов на ручной проверке.', 'Назначение', 'Попытка', 'Проверка и результат'],
+    google: ['Google Docs', 'Позволяет читать связанный документ внутри статьи.', 'Проверьте доступ серверной учётной записи Google и состояние документа.', 'Статья', 'Чтение документа сервером', 'Содержимое в приложении'],
+    rutube: ['RuTube', 'Предоставляет плеер и обложки для видеостатьи.', 'Проверьте отдельно открытие плеера и загрузку обложки.', 'Видеостатья', 'Проверка доступа к медиа', 'Встроенный плеер RuTube'],
+    database: ['PostgreSQL', 'Хранит сотрудников, материалы, назначения и результаты.', 'При расхождении данных сравните состояние объекта в админке и пользовательском разделе.', 'Запрос приложения', 'Чтение или запись данных', 'Обновлённое состояние'],
+    worker: ['Фоновые задачи', 'Синхронизируют оргструктуру и доставляют уведомления.', 'Проверьте очередь доставки и ошибки в настройках.', 'Задача в очереди', 'Обработка в фоне', 'Результат или повтор'],
+  }
+  const dialog = document.querySelector('#rtm-module')
+  const summary = dialog.querySelector('#rtm-module-summary')
+  const flow = dialog.querySelector('#rtm-module-flow')
+  const open = dialog.querySelector('#rtm-module-open')
+  const back = dialog.querySelector('#rtm-module-back')
+  function showFlow(visible) {
+    summary.hidden = visible
+    flow.hidden = !visible
+    ;(visible ? back : open).focus()
+  }
+  open.onclick = () => showFlow(true)
+  back.onclick = () => showFlow(false)
+  dialog.querySelector('.rtm-module-heading button').onclick = () => dialog.close()
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape') dialog.close()
+  })
+  function activate(event) {
+    const node = event.target.closest('svg [data-node-id]')
+    const module = node && modules[node.dataset.nodeId]
+    if (!module) return
+    event.preventDefault()
+    event.stopPropagation()
+    const [title, purpose, check, ...steps] = module
+    dialog.querySelector('h2').textContent = title
+    dialog.querySelector('#rtm-module-purpose').textContent = purpose
+    dialog.querySelector('#rtm-module-check').textContent = check
+    flow.querySelector('ol').replaceChildren(...steps.map(step => {
+      const card = document.createElement('li')
+      card.textContent = step
+      return card
+    }))
+    summary.hidden = false
+    flow.hidden = true
+    dialog.showModal()
+  }
+  document.addEventListener('click', activate, true)
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') activate(event)
+  }, true)
+})()
+</script>
+
 </body>
 </html>
