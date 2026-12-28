@@ -8,7 +8,7 @@ import re, hashlib, sys, zipfile
 ROOT=Path(__file__).resolve().parents[1]
 DOC=ROOT/'docs'
 REQUIRED=[
-    'README.md','AGENTS.md','references/AGENTS.original.md',
+    'README.md','../AGENTS.md','references/AGENTS.original.md',
     'docs/НАЧАТЬ-ЗДЕСЬ.md','docs/CURRENT_MVP_BASELINE.md',
     'docs/VISUAL_DESIGN_WORKSTREAM.md','docs/CHANGELOG.md','docs/DECISIONS.md',
     'docs/REQUIREMENTS_TRACEABILITY.md','docs/ARCHITECTURE.md','docs/DATA_MODEL.md',
@@ -89,7 +89,7 @@ keychecks={
  'docs/KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md':['одна кнопка','статья находится ровно в одной папке','Редакция принадлежит целой статье','MP4','MP3','текущие и будущие'],
  'docs/REVIEW_CENTER_NEXT.md':['**Ровно три вкладки.**','«Требует действий»','«Проверка отдельных материалов»','«Проверка курсов обучений»','**Не правый drawer.**','«Все действия»'],
  'docs/TEST_REVIEW_WORKFLOWS.md':['**A. «Исправить только свободный ответ»','**B. «Пройти тест заново»','атомарная','Просмотреть ответы и попытки'],
- 'AGENTS.md':['**На production запрещено редактировать исходный код.**','**Никаких `commit`, `push`, tag, release без отдельного явного разрешения пользователя','origin/main','docs/CURRENT_MVP_BASELINE.md'],
+ '../AGENTS.md':['**На production запрещено редактировать исходный код.**','**Никаких `commit`, `push`, tag, release без отдельного явного разрешения пользователя','origin/main','docs/CURRENT_MVP_BASELINE.md'],
  'docs/OPEN_QUESTIONS.md':['OPEN-039'],
  'docs/UI_NAVIGATION.md':['«Обучение»','«Курсы»','«Обновления»','«База знаний»','«Профиль»'],
  'docs/DATA_MODEL.md':['`articles`','`materials`','`knowledge_folders`','`knowledge_folder_articles`','`knowledge_access_grants`','`audio_assets`','`google_text_snapshots`'],
@@ -110,7 +110,7 @@ if not re.search(r'^\| ADR-038 \| SUPERSEDED \|',adr,re.M):
 # Current contracts must not contain retired models. Historical files are
 # intentionally excluded because they preserve SUPERSEDED decisions.
 active_contracts=[
-    'README.md','AGENTS.md','docs/CURRENT_MVP_BASELINE.md',
+    'README.md','../AGENTS.md','docs/CURRENT_MVP_BASELINE.md',
     'docs/ARCHITECTURE.md','docs/DATA_MODEL.md','docs/ERD.md',
     'docs/CONTENT_REVISIONS.md','docs/ACCESS_AND_ROLES.md',
     'docs/COURSES_EDITOR_UI.md','docs/KNOWLEDGE_BASE_AND_VIDEO_LIBRARY.md',
@@ -196,7 +196,7 @@ if archive.exists():
             bad=z.testzip()
             if bad: errors.append('Corrupt ZIP member '+bad)
             for path in REQUIRED:
-                if f'{ROOT.name}/{path}' not in z.namelist():errors.append('Missing ZIP member: '+path)
+                if not path.startswith('../') and f'{ROOT.name}/{path}' not in z.namelist():errors.append('Missing ZIP member: '+path)
     except Exception as ex:errors.append('Bad ZIP: '+repr(ex))
 print(f'Required files: {len(REQUIRED)}; trace rows: {len(rows)}; approved ADRs: {len(re.findall(r"^\| ADR-\\d{{3}} \\| APPROVED",adr,re.M))}; errors: {len(errors)}')
 if errors:

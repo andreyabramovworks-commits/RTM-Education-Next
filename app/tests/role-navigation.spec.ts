@@ -30,6 +30,28 @@ test('developer starts in learner view and can open role management', async ({ p
   await expect(page.getByRole('heading', { name: 'Обучение' })).toBeVisible()
 })
 
+test('administrator switches between project maps in settings', async ({ page }) => {
+  await page.route('**/education-next/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'dev', name: 'Андрей Абрамов', role: 'developer' } })
+    if (path.endsWith('/admin/settings/status')) return route.fulfill({ json: {
+      bitrix: { client_id_configured: true, installed: true, client_secret_configured: true, notification_scope_verified: true },
+      google: { credentials_present: true, server_access_verified: true },
+      delivery: { pending: 0, retry: 0, failed: 0, uncertain: 0 },
+    } })
+    if (path.includes('/project-map/')) return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>Map</title>' })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Админка' }).click()
+  await page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('button', { name: 'Настройки' }).click()
+  await expect(page.getByRole('heading', { name: 'Карта приложения' })).toBeVisible()
+  await expect(page.getByTitle('Схема приложения')).toHaveAttribute('src', '/education-next/api/admin/settings/project-map/architecture')
+  await page.getByRole('button', { name: 'Связи кода' }).click()
+  await expect(page.getByTitle('Граф связей кода')).toHaveAttribute('src', '/education-next/api/admin/settings/project-map/code')
+  await expect(page.getByRole('link', { name: 'Открыть отдельно' })).toHaveAttribute('href', '/education-next/api/admin/settings/project-map/code')
+})
+
 test('ordinary employee has no admin entry', async ({ page }) => {
   await page.route('**/education-next/api/auth/me', route => route.fulfill({ json: { id: 'student', name: 'Ученик', role: 'employee' } }))
   await page.goto('/', { waitUntil: 'domcontentloaded' })

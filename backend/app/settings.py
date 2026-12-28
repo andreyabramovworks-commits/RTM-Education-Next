@@ -1,8 +1,10 @@
 """Read-only operational status for app administrators."""
 
 import os
+from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +16,16 @@ from app.permissions import require_role
 
 
 router = APIRouter(prefix="/admin/settings", tags=["settings"])
+PROJECT_MAP_DIR = Path(__file__).parent / "static"
+
+
+@router.get("/project-map/{view}")
+def project_map(view: str, _actor: Employee = Depends(require_role("admin"))):
+    files = {"architecture": "project-map.html", "code": "project-graph.html"}
+    if view not in files:
+        raise HTTPException(status_code=404, detail="Unknown project map")
+    return FileResponse(PROJECT_MAP_DIR / files[view], media_type="text/html",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/status")

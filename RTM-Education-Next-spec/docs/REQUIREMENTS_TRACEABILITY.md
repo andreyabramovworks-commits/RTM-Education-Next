@@ -11,9 +11,9 @@
 | REQ-005 | начальный архитектурный запрос | Авторизация Bitrix24 и серверные сессии. Bitrix24 — источник сведений о сотрудниках/структуре/админах, RTM — локальные роли, назначения и результаты. | APPROVED | [ACCESS_AND_ROLES.md](ACCESS_AND_ROLES.md) | Сверить профильный контракт + QA сценарий |
 | REQ-006 | AGENTS.md/19.11 подтверждение | Роли developer > admin > editor > teacher > employee; авто-админ из Bitrix24, developer защищён. | APPROVED | [ACCESS_AND_ROLES.md](ACCESS_AND_ROLES.md) | Сверить профильный контракт + QA сценарий |
 | REQ-007 | 19.11 worker принято | Фоновый worker отдельным Python-процессом/контейнером: Bitrix sync, Google Docs, уведомления, напоминания, контроль сроков; PostgreSQL queue для MVP, без Redis. | APPROVED | [ARCHITECTURE.md](ARCHITECTURE.md) | Сверить профильный контракт + QA сценарий |
-| REQ-008 | 19.11 правки AGENTS | Код меняют только в локальном репозитории; на production правки исходников запрещены; commit/push/tag только после отдельной явной команды пользователя. | APPROVED | [../AGENTS.md](../AGENTS.md) | Сверить профильный контракт + QA сценарий |
-| REQ-009 | 19.11 автодеплой main | Одобренный push в `main` должен запускать изолированный автодеплой Next с Alembic и проверками; старое приложение `/opt/rtm-app` не менять. | APPROVED | [../AGENTS.md](../AGENTS.md) | Сверить профильный контракт + QA сценарий |
-| REQ-010 | 19.11 временная dev-БД | На временной dev-БД автоматические бэкапы не нужны; GitHub хранит код, но не фактическую БД; до реальных данных обязательны проверяемые бэкапы БД и файлов. | APPROVED | [../AGENTS.md](../AGENTS.md) | Сверить профильный контракт + QA сценарий |
+| REQ-008 | 19.11 правки AGENTS | Код меняют только в локальном репозитории; на production правки исходников запрещены; commit/push/tag только после отдельной явной команды пользователя. | APPROVED | [../AGENTS.md](../../AGENTS.md) | Сверить профильный контракт + QA сценарий |
+| REQ-009 | 19.11 автодеплой main | Одобренный push в `main` должен запускать изолированный автодеплой Next с Alembic и проверками; старое приложение `/opt/rtm-app` не менять. | APPROVED | [../AGENTS.md](../../AGENTS.md) | Сверить профильный контракт + QA сценарий |
+| REQ-010 | 19.11 временная dev-БД | На временной dev-БД автоматические бэкапы не нужны; GitHub хранит код, но не фактическую БД; до реальных данных обязательны проверяемые бэкапы БД и файлов. | APPROVED | [../AGENTS.md](../../AGENTS.md) | Сверить профильный контракт + QA сценарий |
 | REQ-011 | 23.11 отклонено «Материалы» | Отдельного админ-раздела «Материалы» нет. Главный контентный раздел — «Курсы». | APPROVED | [COURSES_EDITOR_UI.md](COURSES_EDITOR_UI.md) | Сверить профильный контракт + QA сценарий |
 | REQ-012 | 25.11.2026 новое решение | Статьи создаются в курсе или БЗ; тесты курса остаются внутри курса. | APPROVED | [COURSES_EDITOR_UI.md](COURSES_EDITOR_UI.md) | Сверить профильный контракт + QA сценарий |
 | REQ-013 | 23.11 независимое копирование | Статью или тест можно скопировать из другого курса; создать **новый самостоятельный объект/UUID**, копию содержимого и настроек; дальнейшие изменения независимы; результаты сотрудников не копировать. | APPROVED | [COURSES_EDITOR_UI.md](COURSES_EDITOR_UI.md) | Сверить профильный контракт + QA сценарий |
@@ -118,12 +118,12 @@
 | REQ-112 | 19.11 Bitrix | Администраторы Bitrix admin автоматически становятся RTM admin | APPROVED | [ACCESS_AND_ROLES.md](ACCESS_AND_ROLES.md) | QA-048 |
 | REQ-113 | 19.11 Bitrix | Преподаватель не редактирует учебный контент | APPROVED | [ACCESS_AND_ROLES.md](ACCESS_AND_ROLES.md) | QA-037 |
 | REQ-114 | 19.11 Bitrix | Редактор не назначает и не снимает системные роли | APPROVED | [ACCESS_AND_ROLES.md](ACCESS_AND_ROLES.md) | QA-048 |
-| REQ-115 | 19.11 Git | Никакого commit/push/tag без отдельного разрешения | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-049 |
-| REQ-116 | 19.11 Git | После санкционированного push в main идёт автоматический деплой Next | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-050 |
-| REQ-117 | 19.11 Git | Правки кода непосредственно production запрещены | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-049 |
-| REQ-118 | 19.11 Git | Теги vX.Y.Z и ключ RTM-YYYYMMDD-NN в выпуске | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-049 |
-| REQ-119 | 19.11 Bitrix | Секреты/OAuth только backend, никакого .env в Git | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-049 |
-| REQ-120 | 19.11 backups | Dev disposable без бэкапа, реальные результаты — бэкап DB+media | APPROVED | [../AGENTS.md](../AGENTS.md) | QA-051 |
+| REQ-115 | 19.11 Git | Никакого commit/push/tag без отдельного разрешения | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-049 |
+| REQ-116 | 19.11 Git | После санкционированного push в main идёт автоматический деплой Next | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-050 |
+| REQ-117 | 19.11 Git | Правки кода непосредственно production запрещены | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-049 |
+| REQ-118 | 19.11 Git | Теги vX.Y.Z и ключ RTM-YYYYMMDD-NN в выпуске | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-049 |
+| REQ-119 | 19.11 Bitrix | Секреты/OAuth только backend, никакого .env в Git | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-049 |
+| REQ-120 | 19.11 backups | Dev disposable без бэкапа, реальные результаты — бэкап DB+media | APPROVED | [../AGENTS.md](../../AGENTS.md) | QA-051 |
 | REQ-121 | раннее согласование | Одна PostgreSQL с 6 logical schemas, не БД на тип материала | APPROVED | [ARCHITECTURE.md](ARCHITECTURE.md) | QA-050 |
 | REQ-122 | раннее согласование | Завершённые результаты сохраняются после изменения курса и не пересчитываются | APPROVED | [CONTENT_REVISIONS.md](CONTENT_REVISIONS.md) | QA-046 |
 | REQ-123 | 19.11 редакции | Время UTC/дата UI DD.MM.YYYY и отдельный sequence № | APPROVED | [CONTENT_REVISIONS.md](CONTENT_REVISIONS.md) | QA-054 |
@@ -268,3 +268,9 @@
 6. Выполнить `scripts/validate_spec.py` и сообщить результат, что осталось OPEN.
 
 **Ограничение:** машинная проверка целостности и 140 трассировок — не автоматическое доказательство отсутствия *любых* смысловых пропусков. Человек обязан сверить этот список с исходными сообщениями перед внедрением.
+
+## Карта проекта
+
+| ID | Согласование/источник | Требование | Статус | Основной файл | Проверка |
+|---|---|---|---|---|---|
+| REQ-244 | Прямой запрос пользователя: graphify и archify | Построить поддерживаемую карту приложения: интерактивную схему частей и граф кода; использовать её для навигации по проекту, обновлять после изменений и показывать в настройках админки только администраторам. | APPROVED | [PROJECT_MAP.md](../../PROJECT_MAP.md) | QA-180; ADR-122 |

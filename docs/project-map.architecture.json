@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "RTM Education Next — карта приложения",
+    "locale": "ru",
+    "output": "backend/app/static/project-map.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/andreyabramovworks-commits/RTM-Education-Next.git", "provider": "github", "link_mode": "local-only", "revision": "ec94554ede86b1631e8ae53eff4fa2a08c0dd50a" }
+  },
+  "layout": { "mode": "grid", "cols": 4 },
+  "components": [
+    { "id": "employee", "type": "external", "icon": "person", "label": "Сотрудник", "sublabel": "Обучение, знания, профиль", "row": 0, "col": 0, "sources": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "learner", "type": "frontend", "icon": "mobile", "label": "Личный кабинет", "sublabel": "Курсы, база знаний, профиль", "row": 0, "col": 1, "sources": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "admin", "type": "frontend", "icon": "edit", "label": "Админка", "sublabel": "Контент, проверки, сотрудники, настройки", "row": 0, "col": 2, "sources": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "bitrix", "type": "external", "icon": "cloud", "label": "Битрикс24", "sublabel": "Вход и оргструктура", "row": 0, "col": 3, "sources": [{ "path": "backend/app/directory.py", "line": 29 }, { "path": "backend/app/auth.py", "line": 178 }] },
+    { "id": "auth", "type": "security", "icon": "lock", "label": "Сессии и роли", "sublabel": "Проверка доступа на API", "row": 1, "col": 0, "sources": [{ "path": "backend/app/auth.py", "line": 178 }, { "path": "backend/app/permissions.py", "line": 9 }] },
+    { "id": "content", "type": "backend", "icon": "doc", "label": "Контент и медиа", "sublabel": "Курсы, статьи, видео", "row": 1, "col": 1, "sources": [{ "path": "backend/app/main.py", "line": 51, "end_line": 62 }] },
+    { "id": "learning", "type": "backend", "icon": "star", "label": "Обучение и проверки", "sublabel": "Назначения, попытки, баллы", "row": 1, "col": 2, "sources": [{ "path": "backend/app/main.py", "line": 56, "end_line": 67 }] },
+    { "id": "google", "type": "external", "icon": "cloud", "label": "Google Docs", "sublabel": "Чтение документов сервером", "row": 1, "col": 3, "sources": [{ "path": "backend/app/google_documents.py", "line": 90 }] },
+    { "id": "rutube", "type": "external", "icon": "globe", "label": "RuTube", "sublabel": "Видео и обложки", "row": 2, "col": 0, "sources": [{ "path": "backend/app/media.py", "line": 61, "end_line": 84 }] },
+    { "id": "database", "type": "database", "icon": "database", "label": "PostgreSQL", "sublabel": "Сотрудники, контент, результаты", "row": 2, "col": 1, "sources": [{ "path": "backend/app/models.py", "line": 13 }, { "path": "backend/app/models.py", "line": 113 }, { "path": "backend/app/models.py", "line": 237 }] },
+    { "id": "worker", "type": "backend", "icon": "sync", "label": "Фоновый worker", "sublabel": "Синхронизация и доставка", "row": 2, "col": 2, "sources": [{ "path": "backend/app/worker.py", "line": 80 }] }
+  ],
+  "connections": [
+    { "id": "use", "from": "employee", "to": "learner", "label": "Работает", "variant": "emphasis", "citations": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "session", "from": "learner", "to": "auth", "label": "Сессия", "variant": "security", "citations": [{ "path": "backend/app/auth.py", "line": 178 }] },
+    { "id": "adminSession", "from": "admin", "to": "auth", "label": "Права", "variant": "security", "citations": [{ "path": "backend/app/permissions.py", "line": 9 }] },
+    { "id": "readContent", "from": "learner", "to": "content", "label": "Читает", "variant": "emphasis", "citations": [{ "path": "app/src/KnowledgePanel.tsx", "line": 1 }] },
+    { "id": "readLearning", "from": "learner", "to": "learning", "label": "Проходит", "variant": "emphasis", "citations": [{ "path": "app/src/LearningPanel.tsx", "line": 1 }] },
+    { "id": "manageContent", "from": "admin", "to": "content", "label": "Управляет", "citations": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "manageLearning", "from": "admin", "to": "learning", "label": "Проверяет", "citations": [{ "path": "app/src/CourseApp.tsx", "line": 399 }] },
+    { "id": "directory", "from": "bitrix", "to": "worker", "label": "Оргструктура", "variant": "dashed", "citations": [{ "path": "backend/app/worker.py", "line": 80 }] },
+    { "id": "authStore", "from": "auth", "to": "database", "label": "Сотрудник и сессия", "citations": [{ "path": "backend/app/models.py", "line": 13, "end_line": 50 }] },
+    { "id": "contentStore", "from": "content", "to": "database", "label": "Сохраняет", "citations": [{ "path": "backend/app/models.py", "line": 113 }] },
+    { "id": "learningStore", "from": "learning", "to": "database", "label": "Результаты", "citations": [{ "path": "backend/app/models.py", "line": 237 }] },
+    { "id": "workerStore", "from": "worker", "to": "database", "label": "Фоновые задачи", "variant": "dashed", "citations": [{ "path": "backend/app/worker.py", "line": 80 }] },
+    { "id": "googleRead", "from": "content", "to": "google", "label": "Читает", "citations": [{ "path": "backend/app/google_documents.py", "line": 90 }] },
+    { "id": "rutubeCover", "from": "content", "to": "rutube", "label": "Обложка", "citations": [{ "path": "backend/app/media.py", "line": 61 }] }
+  ],
+  "cards": [
+    { "dot": "rose", "title": "Доступ", "items": ["Роли и доступ к API проверяются сервером."] },
+    { "dot": "amber", "title": "Ориентир для разработки", "items": ["Эта схема показывает крупные части. Точные файлы и вызовы ищите в graphify-out/graph.html."] }
+  ]
+}

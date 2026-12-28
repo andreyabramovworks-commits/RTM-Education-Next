@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Map, Network, ExternalLink } from 'lucide-react'
+import './SettingsPanel.css'
 
 type Status = {
   bitrix: { client_id_configured: boolean; installed: boolean; client_secret_configured: boolean; notification_scope_verified: boolean }
@@ -10,6 +12,7 @@ export default function SettingsPanel() {
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [mapView, setMapView] = useState<'architecture' | 'code'>('architecture')
 
   async function refresh() {
     setLoading(true); setError('')
@@ -43,5 +46,20 @@ export default function SettingsPanel() {
       <section className="panel"><h2>Google Docs</h2><p>Файл серверного доступа: {status.google.credentials_present ? 'есть' : 'не настроен'}</p><p>Чтение приватных документов: {status.google.server_access_verified ? 'проверено' : 'не проверено на реальном документе'}</p><small>Публикация редакции со встроенным документом требует доступного серверного снимка.</small></section>
       <section className="panel"><h2>Доставка</h2><p>В очереди: {status.delivery.pending}</p><p>Ожидают повтора: {status.delivery.retry}</p><p>Ошибки: {status.delivery.failed}</p><p>Требуют сверки: {status.delivery.uncertain}</p><small>Статусы отдельных задач видны в их кампаниях.</small></section>
     </div>}
+    <section className="settings-map panel" aria-label="Карта приложения">
+      <div className="settings-map-heading">
+        <div className="settings-map-mark"><Map size={23} strokeWidth={1.8} /></div>
+        <div><h2>Карта приложения</h2><p>Разделы, сервисы и связи между файлами проекта.</p></div>
+      </div>
+      <div className="settings-map-toolbar">
+        <div className="settings-map-switch" role="group" aria-label="Вид карты">
+          <button type="button" className={mapView === 'architecture' ? 'is-active' : ''} aria-pressed={mapView === 'architecture'} onClick={() => setMapView('architecture')}><Map size={16} /> Схема</button>
+          <button type="button" className={mapView === 'code' ? 'is-active' : ''} aria-pressed={mapView === 'code'} onClick={() => setMapView('code')}><Network size={16} /> Связи кода</button>
+        </div>
+        <a className="settings-map-open" href={`/education-next/api/admin/settings/project-map/${mapView}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Открыть отдельно</a>
+      </div>
+      <p className="settings-map-hint">{mapView === 'architecture' ? 'Выберите блок, чтобы увидеть его роль и исходные файлы.' : 'Ищите файл или функцию, приближайте связанные узлы и открывайте подробности.'}</p>
+      <iframe key={mapView} className="settings-map-frame" title={mapView === 'architecture' ? 'Схема приложения' : 'Граф связей кода'} src={`/education-next/api/admin/settings/project-map/${mapView}`} sandbox="allow-scripts allow-downloads" loading="lazy" />
+    </section>
   </>
 }

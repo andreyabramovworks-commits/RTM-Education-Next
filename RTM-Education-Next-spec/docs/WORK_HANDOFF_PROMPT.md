@@ -4,7 +4,7 @@
 
 ## Обязательное чтение до первого изменения
 
-1. `AGENTS.md`.
+1. Корневой [AGENTS.md](../../AGENTS.md).
 2. `docs/CURRENT_MVP_BASELINE.md`.
 3. `docs/DECISIONS.md`.
 4. `docs/REQUIREMENTS_TRACEABILITY.md`.

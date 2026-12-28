@@ -4,7 +4,7 @@
 
 ## Начать работу
 
-1. Прочитать `AGENTS.md`.
+1. Прочитать [AGENTS.md](../AGENTS.md).
 2. Прочитать [текущую модель MVP](docs/CURRENT_MVP_BASELINE.md). Это краткая нормативная точка входа.
 3. Проверить решение в [DECISIONS.md](docs/DECISIONS.md) и требование в [REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).
 4. Читать профильный контракт нужной области.
