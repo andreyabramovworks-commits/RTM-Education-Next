@@ -69,7 +69,7 @@ education.rtm-app.ru {
 	handle /education-next/* {
 		header {
 			-X-Frame-Options
-			Content-Security-Policy "frame-ancestors https://rtm-group.bitrix24.ru"
+			Content-Security-Policy "frame-ancestors 'self' https://rtm-group.bitrix24.ru"
 		}
 		uri strip_prefix /education-next
 		reverse_proxy rtm-education-next-frontend-1:80
