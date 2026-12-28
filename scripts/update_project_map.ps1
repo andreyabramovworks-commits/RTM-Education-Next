@@ -17,6 +17,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Code graph update failed.' }
     graphify cluster-only .
     if ($LASTEXITCODE -ne 0) { throw 'Graphify report update failed.' }
+    python scripts/normalize_project_map_report.py
+    if ($LASTEXITCODE -ne 0) { throw 'Graph freshness normalization failed.' }
     Copy-Item -LiteralPath 'graphify-out/graph.html' -Destination 'backend/app/static/project-graph.html' -Force
 
     if ($Diagram) {

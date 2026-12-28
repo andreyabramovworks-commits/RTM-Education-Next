@@ -1024,11 +1024,10 @@
     "semantic_hash": "c7c22a03393032653f4d843801c2cfcd"
   },
   "docs/project-map.architecture.json": {
-    "mtime": 1798450785.6122725,
-    "seen": 1798452738.6488414,
-    "ast_hash": "fca0c1b824ae47aeb5794afe74a87094",
-    "semantic_hash": "fca0c1b824ae47aeb5794afe74a87094",
-    "ast_empty": true
+    "mtime": 1798452855.987289,
+    "seen": 1798453083.247872,
+    "ast_hash": "1bea849c6d2b19bc92151e3197a69732",
+    "semantic_hash": ""
   },
   "AGENTS.md": {
     "mtime": 1798451209.6069555,
@@ -1259,9 +1258,9 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-map.html": {
-    "mtime": 1798450792.6438842,
-    "seen": 1798450871.8905687,
-    "ast_hash": "2b32191801b116f64e6a4e9db8869a81",
+    "mtime": 1798452888.3412988,
+    "seen": 1798453083.247921,
+    "ast_hash": "a55c8994577b9082f52fd2d971f6c0cd",
     "semantic_hash": ""
   },
   "backend/requirements-google-setup.txt": {
@@ -1392,9 +1391,9 @@
     "semantic_hash": "3c8f75e6d15d0c7853b057c6025ca7ba"
   },
   "scripts/update_project_map.ps1": {
-    "mtime": 1798452830.653974,
-    "seen": 1798452841.3420568,
-    "ast_hash": "d3d307a4f9718d8c063fcc3ebe552013",
+    "mtime": 1798453069.4842155,
+    "seen": 1798453083.247876,
+    "ast_hash": "b9a137355e2993ce727c13a4c31101ef",
     "semantic_hash": ""
   },
   "PROJECT_MAP.md": {
@@ -1404,17 +1403,41 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-graph.html": {
-    "mtime": 1798452746.3020842,
-    "seen": 1798452841.342105,
-    "ast_hash": "c8345e8976af10d19d2f650f4b029bfc",
+    "mtime": 1798452842.4784148,
+    "seen": 1798453083.2479198,
+    "ast_hash": "18b1c8e7952809910b6a68fe093ec971",
     "semantic_hash": ""
   },
   "docs/project-map-state.json": {
-    "mtime": 1798452658.2203948,
-    "seen": 1798452738.6488392,
+    "mtime": 1798452842.7213354,
+    "seen": 1798453083.2478707,
     "ast_hash": "c5718f0d8cb978a26af14e09cfaa3db3",
     "semantic_hash": "c5718f0d8cb978a26af14e09cfaa3db3",
     "ast_empty": true
+  },
+  ".archify/project-map-review-2/project-map.browser-check.json": {
+    "mtime": 1798452890.2885332,
+    "seen": 1798453083.247677,
+    "ast_hash": "b4c3a5f10dadc831c35d43b9c77c68be",
+    "semantic_hash": ""
+  },
+  ".archify/project-map-review-2/project-map.finalize-summary.json": {
+    "mtime": 1798452890.5858278,
+    "seen": 1798453083.2476819,
+    "ast_hash": "893adc545381bfb18ff7fb510a47e3ba",
+    "semantic_hash": ""
+  },
+  ".archify/project-map-review-2/project-map.finalize.json": {
+    "mtime": 1798452890.5280404,
+    "seen": 1798453083.247684,
+    "ast_hash": "21a10a5c7ac8e893a9c126a6dae6a4d5",
+    "semantic_hash": ""
+  },
+  "scripts/normalize_project_map_report.py": {
+    "mtime": 1798453069.4837098,
+    "seen": 1798453083.2478745,
+    "ast_hash": "30085b0587d54a7eb448cc3dac4faf79",
+    "semantic_hash": ""
   },
   "app/package-lock.json": {
     "mtime": 1797236304.4862895,
