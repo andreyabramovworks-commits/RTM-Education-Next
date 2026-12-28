@@ -12,3 +12,21 @@
 .settings-map-hint{margin:0 0 12px!important;color:#8a7468!important;font-size:12px!important}
 .settings-map-frame{display:block;width:100%;height:min(70vh,700px);min-height:460px;border:1px solid #e8d7ca;border-radius:16px;background:#fff;box-shadow:inset 0 1px 3px #643f1d0b}
 @media(prefers-reduced-motion:reduce){.settings-map-switch button,.settings-map-open{transition:none}}
+.settings-map-guide {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) 2fr;
+  gap: 1.25rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #e7d6ca;
+  border-radius: 18px;
+  background: #fffaf5;
+}
+.settings-map-guide > div { display: flex; flex-wrap: wrap; gap: .45rem; align-content: start; }
+.settings-map-guide input { width: 100%; margin-bottom: .35rem; }
+.settings-map-guide button[aria-pressed="true"] { background: #efdece; }
+.settings-map-guide h3 { margin-top: 0; }
+.settings-map-filters { margin: 1rem 0; }
+@media (max-width: 720px) {
+  .settings-map-guide { grid-template-columns: 1fr; }
+}

@@ -1,5 +1,30 @@
 import { expect, test } from '@playwright/test'
 
+test('video library includes videos from nested folders after opening a parent folder', async ({ page }) => {
+  await page.route('**/education-next/api/**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/auth/me')) return route.fulfill({ json: { id: 'one', name: 'Пользователь', role: 'employee', onboarding_seen: true } })
+    if (url.pathname.endsWith('/knowledge')) return route.fulfill({ json: {
+      folders: [{ id: 'parent', parent_id: null, title: 'Обучение', description: '' },
+        { id: 'child', parent_id: 'parent', title: 'Монтаж', description: '' }],
+      articles: url.searchParams.get('videos_only') === 'true' && url.searchParams.get('folder_id') === 'parent'
+        ? [{ id: 'video', folder_id: 'child', title: 'Сборка каркаса', summary: '', is_video: true,
+          video_asset_ids: ['asset'], updated_at: '2026-12-25T00:00:00Z' }] : [], has_more: false,
+    } })
+    if (url.pathname.endsWith('/media/asset/info')) return route.fulfill({ json: {
+      id: 'asset', embed_url: 'https://rutube.ru/play/embed/example/', file_url: null, thumbnail_url: null,
+    } })
+    if (url.pathname.endsWith('/my/assignments')) return route.fulfill({ json: [] })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'База знаний' }).first().click()
+  await page.getByRole('button', { name: 'Папка Обучение' }).click()
+  await page.getByRole('button', { name: 'Видеотека' }).click()
+  await expect(page.getByRole('button', { name: 'Смотреть видео: Сборка каркаса' })).toBeVisible()
+  await expect(page.locator('.knowledge-video-folder')).toHaveText('Монтаж')
+})
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`video library renders and plays at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)

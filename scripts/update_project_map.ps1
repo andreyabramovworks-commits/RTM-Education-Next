@@ -19,7 +19,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Graphify report update failed.' }
     python scripts/normalize_project_map_report.py
     if ($LASTEXITCODE -ne 0) { throw 'Graph freshness normalization failed.' }
-    Copy-Item -LiteralPath 'graphify-out/graph.html' -Destination 'backend/app/static/project-graph.html' -Force
 
     if ($Diagram) {
         $archifyCli = Join-Path $env:USERPROFILE '.codex/skills/archify/bin/archify.mjs'
@@ -27,6 +26,9 @@ try {
         node $archifyCli finalize architecture docs/project-map.architecture.json backend/app/static/project-map.html --repo-root . --quality showcase
         if ($LASTEXITCODE -ne 0) { throw 'Architecture diagram update failed.' }
     }
+    if ($Diagram) { python scripts/customize_project_map.py --diagram }
+    else { python scripts/customize_project_map.py }
+    if ($LASTEXITCODE -ne 0) { throw 'Project map customization failed.' }
     python scripts/check_project_map.py --write
     if ($LASTEXITCODE -ne 0) { throw 'Source snapshot update failed.' }
 } finally {

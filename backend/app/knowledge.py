@@ -685,6 +685,24 @@ def employee_visible_folder_ids(folders: list[KnowledgeFolder]) -> set[uuid.UUID
     return visible
 
 
+def subtree_folder_ids(folders: list[KnowledgeFolder], root_id: uuid.UUID) -> set[uuid.UUID]:
+    """Include a selected folder and its descendants for the video library."""
+    by_id = {folder.id: folder for folder in folders}
+    if root_id not in by_id:
+        return set()
+    descendants = {root_id}
+    for folder in folders:
+        cursor = folder
+        visited: set[uuid.UUID] = set()
+        while cursor and cursor.id not in visited:
+            if cursor.id == root_id:
+                descendants.add(folder.id)
+                break
+            visited.add(cursor.id)
+            cursor = by_id.get(cursor.parent_id)
+    return descendants
+
+
 def visible_article_ids_with_data(employee: Employee, folders: list[KnowledgeFolder], placements: list[FolderArticle],
                                   departments: dict[int, Department], all_grants: list[KnowledgeGrant]) -> set[uuid.UUID]:
     if employee.effective_role in ("admin", "developer"):
@@ -886,7 +904,8 @@ def list_knowledge(limit: int | None = Query(default=None, ge=0, le=100), offset
             folder = folder_map.get(cursor)
             cursor = folder.parent_id if folder else None
     if folder_id is not None:
-        article_query = article_query.where(FolderArticle.folder_id == folder_id)
+        scoped_folder_ids = subtree_folder_ids(folders, folder_id) if videos_only else {folder_id}
+        article_query = article_query.where(FolderArticle.folder_id.in_(scoped_folder_ids))
     if videos_only:
         article_query = article_query.where(Article.is_video.is_(True))
     if search.strip():
@@ -920,7 +939,8 @@ def list_knowledge_admin(limit: int | None = Query(default=None, ge=0, le=100), 
         Article.owner_course_id.is_(None), Article.deleted_at.is_(None),
         FolderArticle.folder_id.in_(active_folder_ids))
     if folder_id is not None:
-        article_query = article_query.where(FolderArticle.folder_id == folder_id)
+        scoped_folder_ids = subtree_folder_ids(folders, folder_id) if videos_only else {folder_id}
+        article_query = article_query.where(FolderArticle.folder_id.in_(scoped_folder_ids))
     if videos_only:
         article_query = article_query.where(Article.is_video.is_(True))
     if search.strip():

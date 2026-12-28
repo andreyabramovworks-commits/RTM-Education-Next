@@ -900,7 +900,7 @@ export default function KnowledgePanel({ mode, role, initialArticleId = '', init
   const visibleObjects = [
     ...catalog.folders.filter(folder => viewMode === 'list' && (searchAll && query ? true : (folder.parent_id ?? '') === folderId) &&
       (!query || folder.title.toLocaleLowerCase('ru-RU').includes(query))).map(folder => ({ type: 'folder' as const, id: folder.id, title: folder.title, folder })),
-    ...catalog.articles.filter(article => (viewMode !== 'video' || article.is_video) && (viewMode === 'video' ? !folderId || searchAll && query || article.folder_id === folderId : viewMode !== 'list' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
+    ...catalog.articles.filter(article => (viewMode !== 'video' || article.is_video) && (viewMode === 'video' || viewMode !== 'list' || searchAll && query ? true : (article.folder_id ?? '') === folderId) &&
       (!query || `${article.title} ${article.summary}`.toLocaleLowerCase('ru-RU').includes(query))).map(article => ({ type: 'article' as const, id: article.id, title: article.title, article })),
   ].sort((left, right) => left.type === right.type ? left.type === 'folder' && right.type === 'folder'
     ? (left.folder.sort_order ?? 0) - (right.folder.sort_order ?? 0) || left.title.localeCompare(right.title, 'ru-RU')
