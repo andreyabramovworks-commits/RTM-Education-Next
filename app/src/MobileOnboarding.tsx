@@ -49,7 +49,39 @@ const route: Record<Section, { start: number; end: number }> = {
   profile: { start: steps.findIndex(item => item.title === 'Ваш прогресс'), end: steps.findIndex(item => item.title === 'Последние награды') },
 }
 
-export default function MobileOnboarding({ onClose, onSelectSection }: { onClose: () => void; onSelectSection: (section: Section) => Promise<void> }) {
+const desktopSteps = [
+  { title: 'Рабочие знания — под рукой', body: 'Познакомьтесь с тремя разделами RTM Education. Это займёт меньше минуты.' },
+  { section: 'learning', title: 'Обучение', body: 'В «Курсах» видны ваши назначения и сроки. В «Обновлениях» появляются документы, с изменениями в которых нужно ознакомиться.' },
+  { section: 'knowledge', title: 'База знаний', body: 'Начните вводить название или тему, чтобы найти рабочую инструкцию. Поиск по умолчанию охватывает всю доступную базу. В «Видеотеке» можно открыть видео прямо из карточки.' },
+  { section: 'profile', title: 'Профиль', body: 'Здесь собраны ваши результаты, баллы и награды. Чтобы повторить знакомство, нажмите «?» в шапке приложения.' },
+] as const
+
+function DesktopOnboarding({ onClose, onNavigate }: { onClose: () => void; onNavigate: (section: Section) => void }) {
+  const [index, setIndex] = useState(0)
+  const step = desktopSteps[index]
+  const last = index === desktopSteps.length - 1
+  const go = (next: number) => {
+    const target = desktopSteps[next]
+    if ('section' in target) onNavigate(target.section)
+    setIndex(next)
+  }
+
+  return <div className="onboarding-overlay onboarding-desktop-tour" role="dialog" aria-label="Знакомство с приложением">
+    <section className="onboarding-desktop" onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
+      <button type="button" className="onboarding-close" aria-label="Закрыть знакомство" onClick={onClose}><X size={18} /></button>
+      <BookOpenCheck size={26} aria-hidden="true" />
+      <span className="onboarding-progress">Шаг {index + 1} из {desktopSteps.length}</span>
+      <span className="onboarding-progress-track" aria-hidden="true"><span style={{ width: `${(index + 1) / desktopSteps.length * 100}%` }} /></span>
+      <div aria-live="polite"><h2>{step.title}</h2><p>{step.body}</p></div>
+      <div className="onboarding-actions">
+        {index > 0 && <button type="button" onClick={() => go(index - 1)}>Назад</button>}
+        <button type="button" className="primary" onClick={() => last ? onClose() : go(index + 1)}>{last ? 'Готово' : 'Далее'}</button>
+      </div>
+    </section>
+  </div>
+}
+
+export default function MobileOnboarding({ onClose, onSelectSection, onNavigate }: { onClose: () => void; onSelectSection: (section: Section) => Promise<void>; onNavigate: (section: Section) => void }) {
   const [step, setStep] = useState(0)
   const [menu, setMenu] = useState(false)
   const [section, setSection] = useState<Section | null>(null)
@@ -159,7 +191,7 @@ export default function MobileOnboarding({ onClose, onSelectSection }: { onClose
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  if (!mobile) return <div className="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Знакомство с приложением"><div className="onboarding-desktop"><BookOpenCheck size={28} /><h2>Знакомство с приложением</h2><p>Пошаговое знакомство доступно на телефоне.</p><button onClick={onClose}>Закрыть</button></div></div>
+  if (!mobile) return <DesktopOnboarding onClose={onClose} onNavigate={onNavigate} />
   if (menu) return <div className="onboarding-overlay onboarding-menu-overlay" role="region" aria-label="Подсказка по приложению">
     <div className="onboarding-dim" />
     <section className="onboarding-card onboarding-menu-card is-welcome">

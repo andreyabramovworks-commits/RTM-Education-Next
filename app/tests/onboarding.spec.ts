@@ -152,16 +152,37 @@ test('employee opens the course and article personally during phone onboarding',
   await expect(page.getByText('Курс: как пользоваться РТМ Обучением')).toHaveCount(0)
 })
 
-test('desktop entry explains phone availability', async ({ page }) => {
+test('desktop first launch opens the guide and remembers dismissal', async ({ page }) => {
+  let seen = false
   await page.route('**/education-next/api/**', route => {
     const path = new URL(route.request().url()).pathname
-    return route.fulfill({ json: path.endsWith('/auth/me') ? { id: 'employee-1', name: 'Тестовый сотрудник', role: 'employee' } : path.endsWith('/my/profile') ? { name: 'Тестовый сотрудник', position: '', points: 0, completed_assignments: 0, active_assignments: 0, rewards: [] } : [] })
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: 'employee-1', name: 'Тестовый сотрудник', role: 'employee', onboarding_seen: seen } })
+    if (path.endsWith('/knowledge')) return route.fulfill({ json: { folders: [], articles: [] } })
+    if (path.endsWith('/my/profile')) return route.fulfill({ json: { name: 'Тестовый сотрудник', position: '', points: 0, completed_assignments: 0, active_assignments: 0, rewards: [] } })
+    if (path.endsWith('/my/onboarding/end')) seen = true
+    return route.fulfill({ json: [] })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Профиль' }).click()
-  await page.getByRole('button', { name: /Как пользоваться приложением/ }).click()
-  await expect(page.getByText('Пошаговое знакомство доступно на телефоне.')).toBeVisible()
+  const guide = page.getByRole('dialog', { name: 'Знакомство с приложением' })
+  await expect(guide).toBeVisible()
+  const navigation = page.getByRole('navigation', { name: 'Разделы' })
+  for (const [heading, section] of [['Обучение', 'learning'], ['База знаний', 'knowledge'], ['Профиль', 'profile']]) {
+    await guide.getByRole('button', { name: 'Далее' }).click()
+    await expect(guide.getByRole('heading', { name: heading })).toBeVisible()
+    await expect(navigation).toHaveAttribute('data-current-tab', section)
+  }
+  await guide.getByRole('button', { name: 'Назад' }).click()
+  await expect(navigation).toHaveAttribute('data-current-tab', 'knowledge')
+  await guide.getByRole('button', { name: 'Далее' }).click()
+  await guide.getByRole('button', { name: 'Готово' }).click()
+  await expect.poll(() => seen).toBe(true)
+  await page.reload()
+  const help = page.getByRole('button', { name: 'Как пользоваться приложением' })
+  await expect(help).toHaveCSS('animation-iteration-count', '3')
+  await expect(guide).toBeHidden()
+  await help.click()
+  await expect(guide).toBeVisible()
 })
 
 test('first phone launch opens the guide once for this employee', async ({ page }) => {

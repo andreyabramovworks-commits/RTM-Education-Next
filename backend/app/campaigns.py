@@ -695,6 +695,8 @@ def restart_my_onboarding(db: Session = Depends(get_db), employee: Employee = De
 
 @router.post("/my/onboarding/end")
 def end_my_onboarding(db: Session = Depends(get_db), employee: Employee = Depends(current_employee)):
+    if employee.onboarding_seen_at is None:
+        employee.onboarding_seen_at = datetime.now(timezone.utc)
     rows = db.scalars(select(Assignment).join(AssignmentCampaign,
         AssignmentCampaign.id == Assignment.campaign_id).where(
         Assignment.employee_id == employee.id,

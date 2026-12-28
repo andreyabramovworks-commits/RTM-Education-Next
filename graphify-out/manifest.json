@@ -24,11 +24,10 @@
     "semantic_hash": "b62a0a80374d9c02debddfb534db7958"
   },
   "app/src/App.css": {
-    "mtime": 1798214298.315115,
-    "seen": 1798450483.0309114,
-    "ast_hash": "f3575e1e470f42cd1279c8da14ab09d1",
-    "semantic_hash": "f3575e1e470f42cd1279c8da14ab09d1",
-    "ast_empty": true
+    "mtime": 1798470738.025745,
+    "seen": 1798470811.3863502,
+    "ast_hash": "b1625b668dd14bb83a3453f1208c8644",
+    "semantic_hash": ""
   },
   "app/src/AppDialog.tsx": {
     "mtime": 1797347082.708608,
@@ -73,10 +72,10 @@
     "semantic_hash": "9bc386b8f879493a541817f3fde0840a"
   },
   "app/src/CourseApp.tsx": {
-    "mtime": 1798212000.3911169,
-    "seen": 1798450483.0315213,
-    "ast_hash": "e8a8b3b7fd46eadfca040293cb06cacf",
-    "semantic_hash": "e8a8b3b7fd46eadfca040293cb06cacf"
+    "mtime": 1798470738.022602,
+    "seen": 1798470811.3863606,
+    "ast_hash": "bb7b8dc74c2a1316164d2d059fff42a3",
+    "semantic_hash": ""
   },
   "app/src/CourseArticleEditor.tsx": {
     "mtime": 1797347186.5774312,
@@ -158,10 +157,10 @@
     "semantic_hash": "784238146901547b0e9cd4a9f26ef8fe"
   },
   "app/src/MobileOnboarding.tsx": {
-    "mtime": 1798100598.7371924,
-    "seen": 1798450483.0326731,
-    "ast_hash": "b70ae1f5ba9d51a7cfb89ed45177cb40",
-    "semantic_hash": "b70ae1f5ba9d51a7cfb89ed45177cb40"
+    "mtime": 1798470738.0210814,
+    "seen": 1798470811.3863776,
+    "ast_hash": "bd0d9c914e2ebd153c41c1a3e487bb21",
+    "semantic_hash": ""
   },
   "app/src/ParagraphIndent.ts": {
     "mtime": 1797235908.459653,
@@ -279,10 +278,10 @@
     "semantic_hash": "416137268de5812f885861e1e1e3cdc4"
   },
   "app/tests/onboarding.spec.ts": {
-    "mtime": 1798100647.6342697,
-    "seen": 1798450483.0349088,
-    "ast_hash": "fcd8de7898bca5001df8aba573d10d22",
-    "semantic_hash": "fcd8de7898bca5001df8aba573d10d22"
+    "mtime": 1798470790.2333515,
+    "seen": 1798470811.3864036,
+    "ast_hash": "60d8810df1c73429d9ce16390bc9be95",
+    "semantic_hash": ""
   },
   "app/tests/review-statistics.spec.ts": {
     "mtime": 1797520251.6445913,
@@ -351,10 +350,10 @@
     "semantic_hash": "6f9bb8cb190ce99b4d85106610d15b00"
   },
   "backend/app/campaigns.py": {
-    "mtime": 1798100326.269608,
-    "seen": 1798450483.0359147,
-    "ast_hash": "acef72b812adf595b40e0323d234eb71",
-    "semantic_hash": "acef72b812adf595b40e0323d234eb71"
+    "mtime": 1798470564.9384472,
+    "seen": 1798470615.1404202,
+    "ast_hash": "db87d23f5cf369467edcc8216c6fe334",
+    "semantic_hash": ""
   },
   "backend/app/catalog_import.py": {
     "mtime": 1797422798.2894888,
@@ -1402,15 +1401,15 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-graph.html": {
-    "mtime": 1798467352.6208181,
-    "seen": 1798467955.4737759,
-    "ast_hash": "7526a3b7fa879d21bf5023ac947d3e3c",
+    "mtime": 1798470616.6225977,
+    "seen": 1798470811.3866007,
+    "ast_hash": "23263ce1b8d475f01177907099a4140c",
     "semantic_hash": ""
   },
   "docs/project-map-state.json": {
-    "mtime": 1798467352.7182958,
-    "seen": 1798467955.4737241,
-    "ast_hash": "92dc9460e838793abbea401942c8e96f",
+    "mtime": 1798470616.719644,
+    "seen": 1798470811.386547,
+    "ast_hash": "30eae3bec16dda91d842d2ce19fc3936",
     "semantic_hash": ""
   },
   "scripts/normalize_project_map_report.py": {

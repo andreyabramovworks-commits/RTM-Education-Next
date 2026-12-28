@@ -367,7 +367,7 @@ export default function CourseApp() {
   const navigateLearner = useCallback((next: 'learning' | 'knowledge' | 'profile') => {
     if (next !== userTab) startTransition(() => setUserTab(next))
   }, [userTab])
-  const closeOnboarding = () => { void fetch('/education-next/api/my/onboarding/end', { method: 'POST', credentials: 'include' }); setOnboardingOpen(false); setOnboardingScene(null); setUserTab('learning'); setLearningTab('courses') }
+  const closeOnboarding = () => { void fetch('/education-next/api/my/onboarding/end', { method: 'POST', credentials: 'include' }); setOnboardingOpen(false); setOnboardingScene(null); if (onboardingScene) { setUserTab('learning'); setLearningTab('courses') } }
   const startOnboarding = async () => {
     if (window.matchMedia('(max-width:760px)').matches) {
       try {
@@ -390,8 +390,7 @@ export default function CourseApp() {
     setLearnerPanelVersion(value => value + 1)
   }
   useEffect(() => {
-    if (loading || !user || view !== 'user' || revisionLink || user.onboarding_seen !== false || autoOnboardingAttempted.current ||
-      !window.matchMedia('(max-width:760px)').matches) return
+    if (loading || !user || view !== 'user' || revisionLink || user.onboarding_seen !== false || autoOnboardingAttempted.current) return
     autoOnboardingAttempted.current = true
     void startOnboarding()
   }, [loading, user, view, revisionLink])
@@ -407,7 +406,7 @@ export default function CourseApp() {
         <div className="review-actions"><button className="primary" type="submit" disabled={saving || !titleValue.trim()}>Сохранить</button><button type="button" onClick={() => setTitleForm(null)}>Отмена</button></div>
       </form></div>}
       {!loading && user && view === 'user' && <div className="learner-screen" key={`${userTab}:${learnerPanelVersion}`}>{userTab === 'learning' ? <LearningPanel tab={learningTab} onTabChange={setLearningTab} onboardingScene={onboardingScene} /> : userTab === 'knowledge' ? <KnowledgePanel mode="user" role={user.role} /> : <ProfilePanel onOpenOnboarding={() => void startOnboarding()} />}</div>}
-      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} onSelectSection={selectOnboardingSection} />}
+      {!loading && user && view === 'user' && onboardingOpen && <MobileOnboarding onClose={closeOnboarding} onSelectSection={selectOnboardingSection} onNavigate={navigateLearner} />}
       {!loading && user && view === 'admin' && adminTab === 'settings' && rank[user.role] >= rank.admin && <SettingsPanel />}
       {!loading && user && view === 'admin' && adminTab === 'knowledge' && rank[user.role] >= rank.teacher && <KnowledgePanel key={employeeMaterial?.id || 'knowledge'} mode="admin" role={user.role} initialArticleId={employeeMaterial?.type === 'article' ? employeeMaterial.id : revisionLink?.articleId} initialFolderId={employeeMaterial?.type === 'folder' ? employeeMaterial.id : ''} initialRevisionId={revisionLink?.revisionId} legacyRevisionSearch={Boolean(revisionLink)} />}
       {!loading && user && view === 'admin' && adminTab === 'reviews' && rank[user.role] >= rank.teacher && <ReviewPanel key={employeeAssignmentId || 'reviews'} initialAssignmentId={employeeAssignmentId || undefined} />}

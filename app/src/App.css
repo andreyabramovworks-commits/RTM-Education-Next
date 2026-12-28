@@ -1249,14 +1249,12 @@ button.primary:active:not(:disabled){box-shadow:0 3px 8px #8b43271d;transform:tr
 @media(prefers-reduced-motion:reduce){.onboarding-card,.onboarding-desktop{animation:none}.onboarding-spotlight{transition:none}}
 
 /* Guided mobile tour: one calm card, a clear spotlight and a tactile tap before navigation. */
-.onboarding-header-button{display:none}
-.learner-brandline{display:contents}
-@media(max-width:760px){
-  header:has(nav[aria-label="Разделы"]) .learner-brandline{display:flex;align-items:center;min-height:31px}
-  header:has(nav[aria-label="Разделы"]) .onboarding-header-button{display:inline-grid;place-items:center;vertical-align:middle;width:31px;height:31px;margin-right:8px;border:1px solid #e2c9b5;border-radius:11px;background:linear-gradient(145deg,#fffdfa,#f2e3d6);color:#9e5032;font-size:17px;font-weight:800;box-shadow:inset 0 1px #fff,0 3px 9px #68402717;transition:transform .2s ease,box-shadow .2s ease}
-  .onboarding-header-button:active{transform:scale(.94);box-shadow:inset 0 2px 6px #6840271c}
-  header:has(nav[aria-label="Разделы"]) .brand{display:inline-block;vertical-align:middle}
-}
+header:has(nav[aria-label="Разделы"]) .learner-brandline{display:flex;align-items:center;min-height:31px}
+.onboarding-header-button{display:inline-grid;place-items:center;vertical-align:middle;width:31px;height:31px;margin-right:8px;border:1px solid #e2c9b5;border-radius:11px;background:linear-gradient(145deg,#fffdfa,#f2e3d6);color:#9e5032;font-size:17px;font-weight:800;box-shadow:inset 0 1px #fff,0 3px 9px #68402717;transition:transform .2s ease,box-shadow .2s ease;animation:onboarding-help-pulse 1s ease-in-out 3}
+.onboarding-header-button:active{transform:scale(.94);box-shadow:inset 0 2px 6px #6840271c}
+header:has(nav[aria-label="Разделы"]) .brand{display:inline-block;vertical-align:middle}
+@keyframes onboarding-help-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+@media(prefers-reduced-motion:reduce){.onboarding-header-button{animation:none}}
 .onboarding-card{min-height:0;padding:20px 21px 18px;box-shadow:0 16px 42px #24160e38,inset 0 1px #fff;animation:onboarding-enter .24s cubic-bezier(.22,.8,.25,1) both}
 .onboarding-card h2{margin:10px 24px 8px 0;font-size:20px;letter-spacing:-.025em;line-height:1.28;text-wrap:balance}
 .onboarding-card p{max-width:39ch;color:#5d5149;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
@@ -1382,3 +1380,10 @@ body:has(.app-dialog-overlay) .onboarding-card{opacity:0;pointer-events:none}
 .google-outline-trigger{display:none}.google-outline-overlay{position:fixed;inset:0;z-index:5000;display:flex;align-items:flex-end;justify-content:center;padding:12px 10px calc(12px + env(safe-area-inset-bottom));background:#241d1a9c}.google-outline-sheet{display:flex;flex-direction:column;width:min(100%,520px);max-height:min(70dvh,620px);border:1px solid #e2c9b8;border-radius:22px;background:#fffdfa;box-shadow:0 20px 60px #241d1a55;overflow:hidden}.google-outline-sheet header{display:flex;align-items:center;justify-content:space-between;flex:none;height:auto;padding:16px 18px;background:#f8eee5}.google-outline-sheet h2{margin:0;font-size:18px}.google-outline-sheet header button{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:#f0dfd1;color:#995034}.google-outline-sheet nav{display:block;min-height:0;overflow-y:auto;padding:8px 12px 18px}.google-outline-sheet nav button{display:block;width:100%;min-height:42px;padding-top:9px;padding-bottom:9px;border:0;border-radius:9px;background:transparent;color:#4b4038;text-align:left;font-size:13px;line-height:1.35;white-space:normal;overflow-wrap:break-word}.google-outline-sheet nav button:hover,.google-outline-sheet nav button:focus-visible{background:#f4e7dc;color:#91492e}@media(max-width:760px){.google-document-layout.has-outline{display:flex;flex-direction:column;gap:0}.google-document-layout.has-outline>.google-document-outline{display:none}.google-outline-trigger{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:43px;margin:2px 0 12px;padding:9px 14px;border:1px solid #e1c8b7;border-radius:12px;background:#fff8f1;color:#915033;font-size:12px;font-weight:750;box-shadow:0 4px 12px #52321e12}.google-outline-trigger:active{background:#f1e0d2}}
 .onboarding-card.is-welcome:not(.onboarding-menu-card){padding:20px 20px 19px}.onboarding-card.is-welcome:not(.onboarding-menu-card)::after{display:none}.onboarding-card.is-welcome:not(.onboarding-menu-card) h2{width:100%;margin:9px 0 8px;font-size:21px;line-height:1.25}.onboarding-card.is-welcome:not(.onboarding-menu-card) p{max-width:none}.onboarding-card.is-welcome:not(.onboarding-menu-card) .onboarding-progress-track{margin-bottom:7px}.onboarding-card.is-welcome:not(.onboarding-menu-card) .onboarding-actions{justify-content:flex-end;margin-top:16px}.onboarding-card.is-practice:not(.is-answer){top:auto!important;bottom:calc(82px + env(safe-area-inset-bottom))}.onboarding-card.is-answer-complete{top:auto!important;bottom:calc(82px + env(safe-area-inset-bottom))}.onboarding-card.is-answer-complete .onboarding-actions button:first-child{display:inline-flex}@media(max-height:630px){.onboarding-card.is-practice:not(.is-answer),.onboarding-card.is-answer-complete{bottom:calc(58px + env(safe-area-inset-bottom))}}
 .knowledge-video-overlay section.is-expanded.is-rotated .knowledge-video-stage iframe,.knowledge-video-overlay section.is-expanded.is-rotated .knowledge-video-stage video,.media-video.media-video-rotated:is(.media-video-expanded,:fullscreen)>iframe,.media-video.media-video-rotated:is(.media-video-expanded,:fullscreen)>video{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg)}
+
+
+.onboarding-desktop-tour{place-items:end}
+.onboarding-desktop-tour .onboarding-desktop{position:relative;inset:auto;width:min(420px,calc(100vw - 48px));max-width:none;margin:0 24px 24px;gap:8px}
+.onboarding-desktop-tour .onboarding-close{margin:0;padding:0}
+.onboarding-desktop-tour .onboarding-progress-track,.onboarding-desktop-tour .onboarding-actions{width:100%}
+.onboarding-desktop-tour .onboarding-actions button{margin-top:0}
