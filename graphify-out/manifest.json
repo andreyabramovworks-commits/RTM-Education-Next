@@ -291,9 +291,9 @@
     "semantic_hash": "7eda1f91910d59e33761aa03823b1628"
   },
   "app/tests/role-navigation.spec.ts": {
-    "mtime": 1798467327.7786956,
-    "seen": 1798467351.1509626,
-    "ast_hash": "b69225f964bb77c783d18864c1c8d1e1",
+    "mtime": 1798467932.7665102,
+    "seen": 1798467955.4735742,
+    "ast_hash": "b49d49188c6460f0323a559eba6d2a13",
     "semantic_hash": ""
   },
   "app/tests/video-library.spec.ts": {
@@ -1258,9 +1258,9 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-map.html": {
-    "mtime": 1798467328.1098492,
-    "seen": 1798467351.1512897,
-    "ast_hash": "321149a116a8ca2615d3b6e7814c5d81",
+    "mtime": 1798467933.099263,
+    "seen": 1798467955.4737768,
+    "ast_hash": "85103a36a709318b761dbc446e8a74f5",
     "semantic_hash": ""
   },
   "backend/requirements-google-setup.txt": {
@@ -1402,15 +1402,15 @@
     "semantic_hash": ""
   },
   "backend/app/static/project-graph.html": {
-    "mtime": 1798467079.6191878,
-    "seen": 1798467351.1512878,
+    "mtime": 1798467352.6208181,
+    "seen": 1798467955.4737759,
     "ast_hash": "7526a3b7fa879d21bf5023ac947d3e3c",
     "semantic_hash": ""
   },
   "docs/project-map-state.json": {
-    "mtime": 1798467079.7180116,
-    "seen": 1798467351.1511984,
-    "ast_hash": "21ee77967f915ee467d4885dbfaebf1f",
+    "mtime": 1798467352.7182958,
+    "seen": 1798467955.4737241,
+    "ast_hash": "92dc9460e838793abbea401942c8e96f",
     "semantic_hash": ""
   },
   "scripts/normalize_project_map_report.py": {
@@ -1438,9 +1438,9 @@
     "semantic_hash": ""
   },
   "scripts/project_map_details.html": {
-    "mtime": 1798467327.7908802,
-    "seen": 1798467351.1513112,
-    "ast_hash": "ff8ed6f657476b0f8a21f91528b77910",
+    "mtime": 1798467932.7802916,
+    "seen": 1798467955.4737892,
+    "ast_hash": "80b2ff2bb7228d4556afa4a4bdc00283",
     "semantic_hash": ""
   },
   "app/package-lock.json": {

@@ -9,7 +9,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Source snapshot SHA-256: `22ee4e7091c3a94e070a1968b12075495f1d2a7ab8c97c9f84017514ee96f044`
+- Source snapshot SHA-256: `6ba6e8b682a563c304dfb0aec0f8eefc3b3cddd9b5ccc693d2eb97346796049a`
 - Run `python scripts/check_project_map.py` to verify current source files.
 
 ## Community Hubs (Navigation)
