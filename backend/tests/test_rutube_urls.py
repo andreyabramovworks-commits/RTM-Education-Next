@@ -23,7 +23,7 @@ def test_rejects_invalid_private_links(url):
         rutube_embed_url(url)
 
 
-def test_thumbnail_uses_player_metadata_when_video_api_is_blocked(monkeypatch):
+def test_thumbnail_prefers_fresh_video_metadata(monkeypatch):
     calls = []
 
     class Response:
@@ -40,10 +40,30 @@ def test_thumbnail_uses_player_metadata_when_video_api_is_blocked(monkeypatch):
     monkeypatch.setattr("app.media.requests.get", fake_get)
     cover = rutube_thumbnail("https://rutube.ru/play/embed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/?p=sampleKey123456789")
     assert cover == "https://pic.rtbcdn.ru/video/cover.jpg"
-    assert calls[0][0] == "https://rutube.ru/api/play/options/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+    assert calls[0][0] == "https://rutube.ru/api/video/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
     assert calls[0][1]["p"] == "sampleKey123456789"
     assert isinstance(calls[0][1]["_"], int)
     assert calls[0][2]["Cache-Control"] == "no-cache"
+
+
+def test_thumbnail_falls_back_to_player_metadata(monkeypatch):
+    calls = []
+    class Response:
+        def __init__(self, status):
+            self.status = status
+        def raise_for_status(self):
+            if self.status != 200:
+                import requests
+                raise requests.HTTPError("unavailable")
+        def json(self):
+            return {"thumbnail_url": "https://pic.rtbcdn.ru/video/cover.jpg"}
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        return Response(403 if "/api/video/" in url else 200)
+    monkeypatch.setattr("app.media.requests.get", fake_get)
+    assert rutube_thumbnail("https://rutube.ru/play/embed/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/") == "https://pic.rtbcdn.ru/video/cover.jpg"
+    assert "/api/video/" in calls[0]
+    assert "/api/play/options/" in calls[1]
 
 
 def test_thumbnail_is_served_from_app_for_an_authorized_reader(monkeypatch):

@@ -68,7 +68,7 @@ def _cached_rutube_thumbnail(embed_url: str, _time_bucket: int) -> str | None:
     video_id = parsed.path.rstrip('/').split('/')[-1]
     if parsed.hostname != 'rutube.ru' or not re.fullmatch(r'[A-Za-z0-9]{32}', video_id):
         return None
-    for endpoint in (f'https://rutube.ru/api/play/options/{video_id}/', f'https://rutube.ru/api/video/{video_id}/'):
+    for endpoint in (f'https://rutube.ru/api/video/{video_id}/', f'https://rutube.ru/api/play/options/{video_id}/'):
         try:
             response = requests.get(endpoint, params={**dict(parse_qsl(parsed.query)), "_": _time_bucket},
                                     headers={"Accept": "application/json", "Cache-Control": "no-cache",
